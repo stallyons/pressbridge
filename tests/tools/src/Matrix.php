@@ -123,6 +123,19 @@ final class Matrix
     }
 
     /**
+     * Name of the container a cell runs in. Always starts with
+     * "pressbridge-cell-", so cleanup can never touch other containers.
+     *
+     * @param  array{php:string,laravel:string,db:string}  $cell
+     */
+    public static function containerName(array $cell): string
+    {
+        $service = self::dbService($cell['db'])['service'];
+
+        return 'pressbridge-cell-'.str_replace(['.', ':'], '', $cell['php'].'-l'.$cell['laravel'].'-'.$service);
+    }
+
+    /**
      * @param  array<int, array{php:string,laravel:string,db:string,passed:bool}>  $results
      */
     public static function summary(array $results): string

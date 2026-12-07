@@ -53,4 +53,33 @@ class DbGuardTest extends TestCase
     {
         $this->assertSame('No database configured (set DB_HOST)', DbGuard::message('skip'));
     }
+
+    public function test_host_reachable_with_require_runs(): void
+    {
+        $env = ['DB_HOST' => 'db', 'PRESSBRIDGE_REQUIRE_DB' => '1'];
+
+        $this->assertSame('run', DbGuard::decide($env, [self::class, 'up']));
+    }
+
+    public function test_unreachable_skip_message_names_host_and_error(): void
+    {
+        $message = DbGuard::message('skip', 'db:3306: SQLSTATE[HY000] [2002] Connection refused');
+
+        $this->assertStringContainsString('db:3306', $message);
+        $this->assertStringContainsString('Connection refused', $message);
+        $this->assertStringNotContainsString('set DB_HOST', $message);
+    }
+
+    public function test_unreachable_fail_message_names_host_and_error(): void
+    {
+        $message = DbGuard::message('fail', 'db:3306: Connection refused');
+
+        $this->assertStringContainsString('PRESSBRIDGE_REQUIRE_DB=1', $message);
+        $this->assertStringContainsString('db:3306: Connection refused', $message);
+    }
+
+    public function test_not_configured_fail_message_mentions_db_host(): void
+    {
+        $this->assertStringContainsString('DB_HOST', DbGuard::message('fail'));
+    }
 }

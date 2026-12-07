@@ -29,14 +29,21 @@ final class DbGuard
         return $require ? 'fail' : 'skip';
     }
 
-    public static function message(string $decision): string
+    /**
+     * @param  string|null  $unreachable  "host:port: error" when a configured database could not be reached
+     */
+    public static function message(string $decision, ?string $unreachable = null): string
     {
         if ($decision === 'skip') {
-            return 'No database configured (set DB_HOST)';
+            return $unreachable === null
+                ? 'No database configured (set DB_HOST)'
+                : 'Database unreachable ('.$unreachable.')';
         }
 
         if ($decision === 'fail') {
-            return 'Database required (PRESSBRIDGE_REQUIRE_DB=1) but not configured or not reachable';
+            return 'Database required (PRESSBRIDGE_REQUIRE_DB=1) but '.($unreachable === null
+                ? 'not configured (set DB_HOST)'
+                : 'unreachable ('.$unreachable.')');
         }
 
         return '';

@@ -20,23 +20,27 @@ abstract class IntegrationTestCase extends TestCase
             'PRESSBRIDGE_REQUIRE_DB' => (string) getenv('PRESSBRIDGE_REQUIRE_DB'),
         ];
 
-        $decision = DbGuard::decide($env, function (): bool {
+        $unreachable = null;
+
+        $decision = DbGuard::decide($env, function () use (&$unreachable): bool {
             try {
                 $this->connect();
 
                 return true;
             } catch (Throwable $e) {
+                $port = (string) getenv('DB_PORT');
+                $unreachable = getenv('DB_HOST').':'.($port === '' ? '3306' : $port).': '.$e->getMessage();
+
                 return false;
             }
         });
 
         if ($decision === 'skip') {
-            $this->markTestSkipped(DbGuard::message('skip'));
+            $this->markTestSkipped(DbGuard::message('skip', $unreachable));
         }
 
         if ($decision === 'fail') {
-            $host = (string) getenv('DB_HOST');
-            self::fail(DbGuard::message('fail').($host === '' ? ': DB_HOST is not set' : ': cannot connect to '.$host));
+            self::fail(DbGuard::message('fail', $unreachable));
         }
     }
 

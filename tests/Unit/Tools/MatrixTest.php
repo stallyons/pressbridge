@@ -190,6 +190,14 @@ class MatrixTest extends TestCase
         Matrix::dbService('postgres:16');
     }
 
+    public function test_container_name_always_has_pressbridge_cell_prefix(): void
+    {
+        $name = Matrix::containerName(['php' => '8.2', 'laravel' => '11', 'db' => 'mariadb:10.11']);
+
+        $this->assertSame('pressbridge-cell-82-l11-mariadb1011', $name);
+        $this->assertStringStartsWith('pressbridge-cell-', $name);
+    }
+
     public function test_summary_marks_failures(): void
     {
         $summary = Matrix::summary([

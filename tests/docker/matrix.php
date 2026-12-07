@@ -120,7 +120,11 @@ function runCell(string $root, array $cell): bool
         }
     }
 
-    $name = 'pressbridge-cell-'.str_replace(['.', ':'], '', $cell['php'].'-l'.$cell['laravel'].'-'.$db['service']);
+    $name = Matrix::containerName($cell);
+
+    // A previous run interrupted with Ctrl+C can leave this exact container
+    // behind. Remove it (exit code ignored: it usually does not exist).
+    run(['docker', 'rm', '-f', $name], true);
 
     return run([
         'docker', 'run', '--rm', '--name', $name,
