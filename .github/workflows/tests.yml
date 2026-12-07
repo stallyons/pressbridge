@@ -43,7 +43,7 @@ jobs:
           MARIADB_ROOT_PASSWORD: root
           MARIADB_DATABASE: pressbridge
         ports: ['3306:3306']
-        options: --health-cmd="mysqladmin ping -proot || healthcheck.sh --connect" --health-interval=10s --health-timeout=5s --health-retries=10
+        options: --health-cmd="mysqladmin ping -h 127.0.0.1 -proot || healthcheck.sh --connect" --health-interval=10s --health-timeout=5s --health-retries=10
     env:
       COMPOSER_ROOT_VERSION: dev-develop
     steps:
