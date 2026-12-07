@@ -21,7 +21,7 @@ No single major version of PHPUnit, or of Pest, works with every Laravel version
 3. **Portable test style:**
    - Tests are classes that extend the package's base `TestCase`, with methods named `test_*`. No `@test` annotations and no APIs only available in PHPUnit 10+.
    - Data providers are `public static`.
-   - Metadata is written in both forms: the doc-comment form, which PHPUnit 9.6 reads, and the attribute form, which 10+ reads. For example `@dataProvider cases` with `#[DataProvider('cases')]`, and `@group TC-012` with `#[Group('TC-012')]`. PHP 8.0 parses attributes, so this is safe on every cell.
+   - Metadata is written in both forms: the doc-comment form, which PHPUnit 9.6 reads, and the attribute form, which 10+ reads. For example `@dataProvider cases` with `#[DataProvider('cases')]`, and `@group TC-012` with `#[Group('TC-012')]`. PHP 8.0 parses attributes, so this is safe on every cell. The two forms must match one for one: as soon as a method or class has any attribute, PHPUnit 10+ ignores its doc-comment metadata, so a missing attribute (e.g. a `@group` with no `#[Group]`) is silently lost.
 4. **Test case IDs:** every test carries its test-case ID as a group (`TC-xxx`), so `--group TC-012` runs a single case.
 5. **Two config files:** `phpunit.xml.dist` (PHPUnit 10+ schema) and `phpunit-9.xml.dist` (PHPUnit 9.6 schema). `composer test` picks one based on the installed PHPUnit version.
 6. **Test suites:**

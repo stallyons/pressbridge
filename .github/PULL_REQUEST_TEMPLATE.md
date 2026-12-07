@@ -5,6 +5,7 @@
 
 ## Checklist
 - [ ] Test written first and passing (`composer test`)
+- [ ] Test metadata written as doc comment and attribute, matching one for one (runs on PHPUnit 9.6–12)
 - [ ] `composer analyse` and `composer format` pass
 - [ ] No WordPress/WooCommerce/ACF (GPL) source copied
 - [ ] `CHANGELOG.md` updated under Unreleased
