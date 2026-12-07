@@ -1,0 +1,81 @@
+# Moving from Corcel to PressBridge
+
+PressBridge keeps Corcel's class names, method names, scopes and config keys. For most apps, switching is one Composer command and a find-and-replace.
+
+> Corcel is MIT-licensed and was created by Junior Grossi and contributors. PressBridge builds on the ideas and API Corcel established. Thank you.
+
+## 1. Swap the package
+
+```bash
+composer remove corcel/corcel corcel/acf corcel/woocommerce
+composer require stallyons/pressbridge
+php artisan vendor:publish --tag=pressbridge-config
+```
+
+ACF and WooCommerce support are built in, so there are no extra packages to install.
+
+## 2. Find and replace
+
+| Find | Replace with |
+|---|---|
+| `Corcel\Model\` | `Stallyons\PressBridge\Model\` |
+| `Corcel\Acf\` | `Stallyons\PressBridge\Acf\` |
+| `Corcel\WooCommerce\` | `Stallyons\PressBridge\WooCommerce\` |
+| `Corcel\Laravel\CorcelServiceProvider` | `Stallyons\PressBridge\Laravel\PressBridgeServiceProvider` |
+| `Corcel\Laravel\Auth\` | `Stallyons\PressBridge\Laravel\Auth\` |
+| `Corcel\Database` | `Stallyons\PressBridge\Database` |
+| `Corcel\Shortcode` | `Stallyons\PressBridge\Shortcode` |
+| `Corcel\Corcel` | `Stallyons\PressBridge\PressBridge` |
+| `'driver' => 'corcel'` (config/auth.php) | `'driver' => 'pressbridge'` |
+| `config/corcel.php` | `config/pressbridge.php`, with the same keys (`connection`, `post_types`, `shortcodes`, `shortcode_parser`) |
+
+**Shortcut:** run `php artisan pressbridge:from-corcel --dry-run` to list every reference, then run it without `--dry-run` to rewrite them (available from 2.1).
+
+**No code changes at all:** set `'compat' => ['corcel_aliases' => true]` in `config/pressbridge.php`. Your existing `Corcel\...` imports and the `corcel` auth driver will keep working. Use this as a bridge; the aliases may be removed in a future major release.
+
+If you have no `config/pressbridge.php` yet, PressBridge reads your old `config/corcel.php` automatically.
+
+## 3. What works the same
+- Every model: `Post`, `Page`, `Attachment`, `Comment`, `User`, `Term`, `Taxonomy`, `Category`, `Tag`, `TermRelationship`, `Option`, `Menu`, `MenuItem`, `CustomLink`, and all `Meta` classes.
+- Scopes and methods:
+  - posts: `published()`, `status()`, `type()`, `slug()`, `taxonomy()`, `newest()`, `oldest()`;
+  - meta: `hasMeta()`, `hasMetaLike()`, `saveMeta()`, `createMeta()`;
+  - registration: `registerPostType()`, `addShortcode()`, `setShortcodeParser()`;
+  - other: `getFormat()`, `Option::get()`, `Option::add()`, `Option::asArray()`, `Menu::slug()`, `MenuItem::instance()`.
+- Attribute aliases (`title`, `content`, `slug`, ...) and custom aliases on your own model classes.
+- Standalone use with `Database::connect()`.
+
+## 4. What is different (on purpose)
+| Area | Corcel | PressBridge | Why |
+|---|---|---|---|
+| `published()` | Also matched `future` posts whose date has passed | `post_status = 'publish'` only; use `publishedIncludingOverdue()` for the old behaviour | The old clause caused full-table scans (#509) |
+| Passwords | Only phpass `$P$` hashes | All formats, including WordPress 6.8+ `$wp$2y$` bcrypt, plain bcrypt, Argon2 and legacy MD5 | WordPress 6.8 changed hashing (#655) |
+| New password hashes | phpass | `auto`: WP bcrypt when the site is known to be 6.8+, otherwise phpass | Never lock users out of older WordPress |
+| `MenuItem::parent()` | Could return the parent post instead of the parent menu item | Returns the parent **menu item** | Bug fix (#520, #436, #365) |
+| `ThumbnailMeta::size()` | Returned an array, or a string fallback | Always returns an `ImageSize` object (`url`, `width`, `height`, `mime_type`; array access still works) | Consistent return type (#545) |
+| Dates | `$dates` property | `$casts` | `$dates` was removed in Laravel 10 (#642) |
+| WooCommerce orders | Posts storage only | HPOS **and** posts storage, detected automatically | HPOS has been the default since WooCommerce 8.2 (woo #42) |
+| ACF | Separate `corcel/acf` package | Built in; same `$post->acf->field` API | corcel/acf has been unreleased since 2020 |
+| Meta values | Unserialized with objects allowed | Objects are never instantiated | Security |
+
+## 5. New things you get
+- `deleteMeta()`, `orderByMeta()`, `withMeta()`, and comparison operators in `hasMeta()`.
+- `attachTerms()`, `detachTerms()` and `syncTerms()`, with term counts kept correct.
+- Roles and capabilities: `hasRole()`, `hasCapability()`, `User::role()`.
+- Application-password API auth.
+- `php artisan pressbridge:doctor`.
+- WooCommerce variations, customers and coupons.
+- (2.1) Gutenberg block rendering and `rendered_content`.
+
+## 6. Version map
+| Your Laravel | Corcel you used | PressBridge |
+|---|---|---|
+| 5.1 – 5.8 | 2.1 – 2.8 | `^1.0` |
+| 6, 7, 8 | 3.x, 4.x, 5.x | `^1.0` |
+| 9, 10, 11, 12 | 6.x, 7.x, 8.x, 9.x | `^2.0` |
+| 13 | not supported | `^2.0` |
+
+`composer require stallyons/pressbridge` picks the right line for you.
+
+## 7. Problems?
+Open an issue with the output of `php artisan pressbridge:doctor` at https://github.com/stallyons/pressbridge/issues.

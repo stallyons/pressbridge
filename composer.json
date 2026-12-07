@@ -1,0 +1,58 @@
+{
+    "name": "stallyons/pressbridge",
+    "description": "Eloquent models for WordPress databases in Laravel and plain PHP: posts, meta, taxonomies, users, menus, ACF, WooCommerce (HPOS) and WordPress 6.8+ password logins. A maintained, Corcel-compatible successor.",
+    "keywords": ["laravel", "wordpress", "eloquent", "corcel", "woocommerce", "hpos", "acf", "headless", "wp-password", "bcrypt", "stallyons"],
+    "homepage": "https://github.com/stallyons/pressbridge",
+    "license": "MIT",
+    "authors": [
+        {
+            "name": "Stallyons Technologies",
+            "homepage": "https://github.com/stallyons"
+        }
+    ],
+    "support": {
+        "issues": "https://github.com/stallyons/pressbridge/issues",
+        "source": "https://github.com/stallyons/pressbridge",
+        "security": "https://github.com/stallyons/pressbridge/security/policy"
+    },
+    "require": {
+        "php": "^8.0",
+        "illuminate/database": "^9.0|^10.0|^11.0|^12.0|^13.0",
+        "illuminate/support": "^9.0|^10.0|^11.0|^12.0|^13.0",
+        "thunderer/shortcode": "^0.7.3"
+    },
+    "suggest": {
+        "ext-sodium": "Needed to verify WordPress 6.8+ application passwords ($generic$ BLAKE2b hashes).",
+        "paragonie/sodium_compat": "Pure-PHP fallback when ext-sodium is not installed."
+    },
+    "autoload": {
+        "psr-4": {
+            "Stallyons\\PressBridge\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Stallyons\\PressBridge\\Tests\\": "tests/"
+        }
+    },
+    "scripts": {
+        "test": "phpunit",
+        "analyse": "phpstan analyse",
+        "format": "pint"
+    },
+    "extra": {
+        "laravel": {
+            "providers": [
+                "Stallyons\\PressBridge\\Laravel\\PressBridgeServiceProvider"
+            ]
+        },
+        "branch-alias": {
+            "dev-main": "2.x-dev"
+        }
+    },
+    "config": {
+        "sort-packages": true
+    },
+    "minimum-stability": "stable",
+    "prefer-stable": true
+}

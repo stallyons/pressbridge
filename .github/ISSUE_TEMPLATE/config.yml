@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security vulnerability
+    url: https://github.com/stallyons/pressbridge/security/advisories/new
+    about: Please report security issues privately.
+  - name: Moving from Corcel
+    url: https://github.com/stallyons/pressbridge/blob/main/docs/moving-from-corcel.md
+    about: Read the migration guide first.

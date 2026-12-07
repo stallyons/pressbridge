@@ -1,0 +1,161 @@
+<h1 align="center">PressBridge</h1>
+
+<p align="center"><strong>Eloquent models for WordPress databases, in Laravel 5.1 to 13 and plain PHP.</strong><br>
+Posts, pages, meta, taxonomies, users, menus, ACF and WooCommerce (including HPOS orders). Your WordPress users can log in to Laravel with every password format WordPress has ever used, including WordPress 6.8+ bcrypt.</p>
+
+<p align="center">
+<a href="https://packagist.org/packages/stallyons/pressbridge"><img src="https://img.shields.io/packagist/v/stallyons/pressbridge.svg?style=flat-square&label=packagist" alt="Latest Version on Packagist"></a>
+<a href="https://github.com/stallyons/pressbridge/actions/workflows/tests.yml"><img src="https://img.shields.io/github/actions/workflow/status/stallyons/pressbridge/tests.yml?branch=main&label=tests&style=flat-square" alt="Tests"></a>
+<a href="https://github.com/stallyons/pressbridge/actions/workflows/static-analysis.yml"><img src="https://img.shields.io/github/actions/workflow/status/stallyons/pressbridge/static-analysis.yml?branch=main&label=phpstan&style=flat-square" alt="PHPStan"></a>
+<a href="https://codecov.io/gh/stallyons/pressbridge"><img src="https://img.shields.io/codecov/c/github/stallyons/pressbridge?style=flat-square" alt="Coverage"></a>
+<a href="https://packagist.org/packages/stallyons/pressbridge"><img src="https://img.shields.io/packagist/dt/stallyons/pressbridge.svg?style=flat-square" alt="Total Downloads"></a>
+<a href="https://packagist.org/packages/stallyons/pressbridge"><img src="https://img.shields.io/packagist/dependency-v/stallyons/pressbridge/php?style=flat-square" alt="PHP Version"></a>
+<img src="https://img.shields.io/badge/Laravel-5.1%20%E2%86%92%2013-FF2D20?style=flat-square&logo=laravel&logoColor=white" alt="Laravel 5.1 to 13">
+<img src="https://img.shields.io/badge/WordPress-4.4%20%E2%86%92%207.1-21759B?style=flat-square&logo=wordpress&logoColor=white" alt="WordPress 4.4 to 7.1">
+<img src="https://img.shields.io/badge/WooCommerce-HPOS%20ready-96588A?style=flat-square&logo=woocommerce&logoColor=white" alt="WooCommerce HPOS ready">
+<a href="LICENSE"><img src="https://img.shields.io/packagist/l/stallyons/pressbridge?style=flat-square" alt="License: MIT"></a>
+<a href="CONTRIBUTING.md"><img src="https://img.shields.io/badge/PRs-welcome-brightgreen?style=flat-square" alt="PRs welcome"></a>
+</p>
+
+---
+
+> **Status:** in development. The first release (2.0.0, for Laravel 9–13) is being built in the open. Star the repo to follow along.
+
+## Why PressBridge?
+
+[Corcel](https://github.com/corcel/corcel) made it easy to read WordPress data from Laravel, but it has not had a release since March 2025. PressBridge picks up where it left off:
+
+| | Corcel | PressBridge |
+|---|---|---|
+| Laravel 13 | ❌ | ✅ |
+| WordPress 6.8+ password logins (`$wp$2y$`) | ❌ (#655) | ✅ |
+| WooCommerce HPOS orders | ❌ | ✅ |
+| ACF (repeater, flexible content, group, options) | separate package, last released 2020 | ✅ built in |
+| Application-password API auth | ❌ | ✅ |
+| `deleteMeta`, `orderByMeta`, meta operators | ❌ | ✅ |
+| Roles and capabilities | ❌ | ✅ |
+| Same class and method names as Corcel | | ✅ [switch in minutes](docs/moving-from-corcel.md) |
+
+## Installation
+
+```bash
+composer require stallyons/pressbridge
+php artisan vendor:publish --tag=pressbridge-config
+```
+
+Add a connection for your WordPress database in `config/database.php`:
+
+```php
+'wordpress' => [
+    'driver'   => 'mysql',
+    'host'     => env('WP_DB_HOST', '127.0.0.1'),
+    'database' => env('WP_DB_DATABASE', 'wordpress'),
+    'username' => env('WP_DB_USERNAME', 'root'),
+    'password' => env('WP_DB_PASSWORD', ''),
+    'prefix'   => env('WP_DB_PREFIX', 'wp_'),
+    'charset'  => 'utf8mb4',
+    'collation'=> 'utf8mb4_unicode_ci',
+    'strict'   => false,
+],
+```
+
+Then check the setup:
+
+```bash
+php artisan pressbridge:doctor
+```
+
+## Quick start
+
+```php
+use Stallyons\PressBridge\Model\Post;
+
+$posts = Post::published()->type('post')->newest()->paginate(10);
+
+foreach ($posts as $post) {
+    echo $post->title;
+    echo $post->thumbnail?->size('medium')->url;
+    echo $post->meta->subtitle;
+}
+```
+
+### Log in WordPress users to Laravel
+
+```php
+// config/auth.php
+'providers' => [
+    'users' => [
+        'driver' => 'pressbridge',
+        'model'  => Stallyons\PressBridge\Model\User::class,
+    ],
+],
+```
+
+```php
+Auth::attempt(['email' => 'jane@example.com', 'password' => 'secret']); // any WordPress hash format
+```
+
+### WooCommerce orders (HPOS or classic storage, same code)
+
+```php
+use Stallyons\PressBridge\WooCommerce\Model\Order;
+
+$orders = Order::status('wc-completed')->with('items')->latest('date_created')->get();
+```
+
+Coming from Corcel? See [Moving from Corcel](docs/moving-from-corcel.md).
+
+## Compatibility
+
+| PressBridge | Laravel | PHP | Status |
+|---|---|---|---|
+| 2.x | 9, 10, 11, 12, 13 | 8.0 – 8.5 | Active |
+| 1.x | 5.1 – 8 | 5.5.9 – 8.1 | Planned. Bug and security fixes only. These Laravel versions no longer get upstream security updates. |
+
+| Platform | Versions tested |
+|---|---|
+| WordPress | 4.4 → 7.1 |
+| WooCommerce | 3.x posts storage and 8.2+ HPOS |
+| ACF | free and Pro |
+| Databases | MySQL 5.7 / 8, MariaDB 10.3+ / 11 |
+
+## Coming from Corcel?
+
+Read **[Moving from Corcel](docs/moving-from-corcel.md)**. It's mostly a find-and-replace of `Corcel\` with `Stallyons\PressBridge\`, or you can turn on `compat.corcel_aliases` and change nothing.
+
+## Roadmap
+
+| Version | Scope |
+|---|---|
+| 2.0 | Core models, every password format, application passwords, WooCommerce including HPOS, roles, menus |
+| 2.1 | ACF built in, Gutenberg block rendering, `rendered_content`, `pressbridge:from-corcel` |
+| 2.2 | Multisite, WooCommerce product writes |
+| 1.0 | Legacy line for Laravel 5.1 – 8 |
+
+## Testing
+
+```bash
+composer test
+```
+
+The suite runs against real WordPress database fixtures from WordPress 4.4 to 7.1.
+
+## Contributing
+
+Contributions are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) and our [Code of Conduct](CODE_OF_CONDUCT.md).
+
+## Security
+
+Please report vulnerabilities privately; see [SECURITY.md](SECURITY.md). Don't open public issues for security problems.
+
+## Credits
+
+- Built and maintained by [Stallyons Technologies](https://github.com/stallyons)
+- Inspired by and API-compatible with [Corcel](https://github.com/corcel/corcel) by Junior Grossi and contributors (MIT); see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)
+- [All contributors](https://github.com/stallyons/pressbridge/graphs/contributors)
+
+## License
+
+The MIT License (MIT). See [LICENSE](LICENSE).
+
+PressBridge is an independent project and is not affiliated with or endorsed by the WordPress Foundation, Automattic, WooCommerce or WP Engine (ACF). WordPress® and WooCommerce® are trademarks of their respective owners.
