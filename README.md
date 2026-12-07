@@ -5,8 +5,8 @@ Posts, pages, meta, taxonomies, users, menus, ACF and WooCommerce (including HPO
 
 <p align="center">
 <a href="https://packagist.org/packages/stallyons/pressbridge"><img src="https://img.shields.io/packagist/v/stallyons/pressbridge.svg?style=flat-square&label=packagist" alt="Latest Version on Packagist"></a>
-<a href="https://github.com/stallyons/pressbridge/actions/workflows/tests.yml"><img src="https://img.shields.io/github/actions/workflow/status/stallyons/pressbridge/tests.yml?branch=main&label=tests&style=flat-square" alt="Tests"></a>
-<a href="https://github.com/stallyons/pressbridge/actions/workflows/static-analysis.yml"><img src="https://img.shields.io/github/actions/workflow/status/stallyons/pressbridge/static-analysis.yml?branch=main&label=phpstan&style=flat-square" alt="PHPStan"></a>
+<a href="https://github.com/stallyons/pressbridge/actions/workflows/tests.yml"><img src="https://img.shields.io/github/actions/workflow/status/stallyons/pressbridge/tests.yml?branch=develop&label=tests&style=flat-square" alt="Tests"></a>
+<a href="https://github.com/stallyons/pressbridge/actions/workflows/static-analysis.yml"><img src="https://img.shields.io/github/actions/workflow/status/stallyons/pressbridge/static-analysis.yml?branch=develop&label=phpstan&style=flat-square" alt="PHPStan"></a>
 <a href="https://codecov.io/gh/stallyons/pressbridge"><img src="https://img.shields.io/codecov/c/github/stallyons/pressbridge?style=flat-square" alt="Coverage"></a>
 <a href="https://packagist.org/packages/stallyons/pressbridge"><img src="https://img.shields.io/packagist/dt/stallyons/pressbridge.svg?style=flat-square" alt="Total Downloads"></a>
 <a href="https://packagist.org/packages/stallyons/pressbridge"><img src="https://img.shields.io/packagist/dependency-v/stallyons/pressbridge/php?style=flat-square" alt="PHP Version"></a>

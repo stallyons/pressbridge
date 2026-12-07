@@ -9,11 +9,17 @@ Thanks for helping. Contributions of all sizes are welcome: bug reports, docs, t
 
 ## Workflow
 1. Open an issue first for anything bigger than a small fix.
-2. Fork, then branch from `main` (features and fixes for Laravel 9–13) or from `1.x` (legacy fixes only).
+2. Fork, then branch from `develop` (features and fixes for Laravel 9–13) or from `1.x` (legacy fixes only). Open pull requests against `develop`. `main` only receives release merges.
 3. Write a failing test, make it pass, and keep the code PHP 8.0-compatible on `main` and PHP 5.5-compatible on `1.x`.
 4. Run `composer test`, `composer analyse` and `composer format`.
 5. Use [Conventional Commits](https://www.conventionalcommits.org/) (`feat:`, `fix:`, `docs:`...), and add a line to `CHANGELOG.md` under *Unreleased*.
 6. Open a PR using the template.
+
+## Branches and versions
+- `develop`: ongoing 2.x work (installable as `2.x-dev`). CI runs on every push here.
+- `main`: stable code. Each release is merged from `develop` and tagged (`v2.0.0`, `v2.1.0`, ...).
+- `1.x`: legacy line for Laravel 5.1–8 (created after 2.0.0).
+- Versions follow [Semantic Versioning](https://semver.org/). There's no `version` field in `composer.json`: Packagist reads versions from git tags.
 
 ## Maintainers
 - Stallyons Technologies (maintainer names and weekly time budget to be published before 2.0.0).
