@@ -60,8 +60,8 @@ final class CoverageCheck
             return $this->result(false, ['coverage report unreadable: invalid clover XML']);
         }
 
-        if ($files === []) {
-            return $this->result(false, ['coverage report empty: no src/ files matched']);
+        if (array_sum(array_column($files, 0)) === 0) {
+            return $this->result(false, ['coverage report empty: no src/ files matched or none have statements']);
         }
 
         $passed = true;
