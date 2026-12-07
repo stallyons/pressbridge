@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<coverage generated="1"><project timestamp="1">
+  <package name="PressBridge">
+    <file name="/fake/root/src/Hashing/WordPressHasher.php"><metrics statements="100" coveredstatements="95"/></file>
+    <file name="/fake/root/src/Auth/Guard.php"><metrics statements="20" coveredstatements="19"/></file>
+    <file name="/fake/root/src/Model/Post.php"><metrics statements="80" coveredstatements="56"/></file>
+  </package>
+</project></coverage>

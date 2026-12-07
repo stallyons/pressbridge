@@ -26,4 +26,4 @@ jobs:
           php: '8.4'
           coverage: none
       - run: composer update --prefer-dist --no-interaction --no-progress
-      - run: vendor/bin/pint --test
+      - run: composer format:check

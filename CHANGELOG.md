@@ -11,3 +11,4 @@ Work towards **2.0.0** (Laravel 9–13, PHP 8.0–8.5).
 - Package scaffold: Composer manifest, README, Moving from Corcel guide, ADRs 0001–0004, CI workflows.
 - Branching and versioning: `develop` for ongoing work, `main` for tagged releases (Semantic Versioning).
 - ADR-0005: testing (PHPUnit 9.6–12, Testbench 7–11), PHPStan level 8 with Larastan, Pint (Laravel preset).
+- Test harness (PHPUnit 9.6–12, Unit/Integration/Laravel suites), coverage gate, PHPStan level 8, Pint, local Docker matrix runner (`composer matrix`), smoke CI matrix on push and full matrix on demand.

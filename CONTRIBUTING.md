@@ -15,6 +15,23 @@ Thanks for helping. Contributions of all sizes are welcome: bug reports, docs, t
 5. Use [Conventional Commits](https://www.conventionalcommits.org/) (`feat:`, `fix:`, `docs:`...), and add a line to `CHANGELOG.md` under *Unreleased*.
 6. Open a PR using the template.
 
+## Running the test matrix locally
+CI tests every supported PHP / Laravel / database combination. You can run the same cells on your machine with Docker; no extra PHP versions are needed on the host.
+
+Requirements: Docker with Compose v2 (`docker compose`), and `composer install` run once on the host.
+
+```bash
+composer matrix smoke                   # the four smoke cells CI runs on every push
+composer matrix full                    # every cell in tests/docker/matrix.json (slow)
+composer matrix cell 8.0 9 mysql:5.7    # one cell: <php> <laravel> <db>
+composer matrix down                    # stop and remove the database containers
+```
+
+- The cell lists live in `tests/docker/matrix.json`, shared with CI. Databases: `mysql:8.4`, `mysql:5.7`, `mariadb:11`, `mariadb:10.11`.
+- Each cell runs in a `pressbridge-php:<php>` image (built on first use) against a copy of the repository, so your local `vendor/` is never touched.
+- The databases run as the Compose project `pressbridge` (`tests/docker/compose.yml`), user `root`, password `root`, database `pressbridge`. Host ports: MySQL 8.4 on 13306, MySQL 5.7 on 13307, MariaDB 11 on 13308, MariaDB 10.11 on 13309.
+- A table of PASS/FAIL results is printed at the end; the command exits non-zero if any cell fails.
+
 ## Branches and versions
 - `develop`: ongoing 2.x work (installable as `2.x-dev`). CI runs on every push here.
 - `main`: stable code. Each release is merged from `develop` and tagged (`v2.0.0`, `v2.1.0`, ...).

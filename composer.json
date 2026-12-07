@@ -21,6 +21,12 @@
         "illuminate/support": "^9.0|^10.0|^11.0|^12.0|^13.0",
         "thunderer/shortcode": "^0.7.3"
     },
+    "require-dev": {
+        "larastan/larastan": "^2.9 || ^3.0",
+        "laravel/pint": "^1.5",
+        "orchestra/testbench": "^7.0 || ^8.0 || ^9.0 || ^10.0 || ^11.0",
+        "phpunit/phpunit": "^9.6 || ^10.5 || ^11.5 || ^12.5"
+    },
     "suggest": {
         "ext-sodium": "Needed to verify WordPress 6.8+ application passwords ($generic$ BLAKE2b hashes).",
         "paragonie/sodium_compat": "Pure-PHP fallback when ext-sodium is not installed."
@@ -32,25 +38,27 @@
     },
     "autoload-dev": {
         "psr-4": {
-            "Stallyons\\PressBridge\\Tests\\": "tests/"
+            "Stallyons\\PressBridge\\Tests\\": "tests/",
+            "Stallyons\\PressBridge\\Tools\\": "tests/tools/src/"
         }
     },
     "scripts": {
-        "test": "phpunit",
-        "analyse": "phpstan analyse",
-        "format": "pint"
+        "test": "@php tests/tools/phpunit.php",
+        "test:unit": "@php tests/tools/phpunit.php --testsuite Unit",
+        "test:coverage": "@php tests/tools/phpunit.php --with-coverage",
+        "coverage:check": "@php tests/tools/check-coverage.php build/coverage/clover.xml",
+        "analyse": "phpstan analyse --memory-limit=1G",
+        "format": "pint",
+        "format:check": "pint --test",
+        "matrix": "@php tests/docker/matrix.php"
     },
     "extra": {
-        "laravel": {
-            "providers": [
-                "Stallyons\\PressBridge\\Laravel\\PressBridgeServiceProvider"
-            ]
-        },
         "branch-alias": {
             "dev-develop": "2.x-dev"
         }
     },
     "config": {
+        "process-timeout": 0,
         "sort-packages": true
     },
     "minimum-stability": "stable",

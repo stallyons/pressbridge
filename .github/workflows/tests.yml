@@ -1,39 +1,39 @@
 name: tests
 
-# Runs only when `develop` is pushed (or by hand from the Actions tab), to save CI minutes.
+# Runs the smoke matrix when `develop` is pushed, and the smoke or full matrix
+# by hand from the Actions tab, to save CI minutes.
 on:
   push:
     branches: [develop]
   workflow_dispatch:
+    inputs:
+      matrix:
+        description: Which matrix to run
+        type: choice
+        options: [smoke, full]
+        default: full
 
 jobs:
+  plan:
+    name: Plan matrix
+    runs-on: ubuntu-latest
+    outputs:
+      cells: ${{ steps.select.outputs.cells }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: select
+        run: |
+          cells=$(jq -c --arg s "${{ github.event_name == 'push' && 'smoke' || inputs.matrix }}" '.[$s]' tests/docker/matrix.json)
+          echo "cells=$cells" >> "$GITHUB_OUTPUT"
+
   tests:
     name: PHP ${{ matrix.php }} / Laravel ${{ matrix.laravel }} / ${{ matrix.db }}
+    needs: plan
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        php: ['8.0', '8.1', '8.2', '8.3', '8.4', '8.5']
-        laravel: ['9.*', '10.*', '11.*', '12.*', '13.*']
-        db: ['mysql:8.4']
-        include:
-          - { php: '8.4', laravel: '13.*', db: 'mariadb:11' }
-          - { php: '8.2', laravel: '9.*', db: 'mysql:5.7' }
-        exclude:
-          - { laravel: '9.*', php: '8.3' }
-          - { laravel: '9.*', php: '8.4' }
-          - { laravel: '9.*', php: '8.5' }
-          - { laravel: '10.*', php: '8.0' }
-          - { laravel: '10.*', php: '8.4' }
-          - { laravel: '10.*', php: '8.5' }
-          - { laravel: '11.*', php: '8.0' }
-          - { laravel: '11.*', php: '8.1' }
-          - { laravel: '11.*', php: '8.5' }
-          - { laravel: '12.*', php: '8.0' }
-          - { laravel: '12.*', php: '8.1' }
-          - { laravel: '13.*', php: '8.0' }
-          - { laravel: '13.*', php: '8.1' }
-          - { laravel: '13.*', php: '8.2' }
+        include: ${{ fromJSON(needs.plan.outputs.cells) }}
     services:
       db:
         image: ${{ matrix.db }}
@@ -43,18 +43,35 @@ jobs:
           MARIADB_ROOT_PASSWORD: root
           MARIADB_DATABASE: pressbridge
         ports: ['3306:3306']
-        options: --health-cmd="mysqladmin ping -proot || healthcheck.sh --connect" --health-interval=10s --health-timeout=5s --health-retries=10
+        options: --health-cmd="mysqladmin ping -h 127.0.0.1 -proot || healthcheck.sh --connect" --health-interval=10s --health-timeout=5s --health-retries=10
+    env:
+      COMPOSER_ROOT_VERSION: dev-develop
     steps:
       - uses: actions/checkout@v4
       - uses: shivammathur/setup-php@v2
         with:
-          php: ${{ matrix.php }}
+          php-version: ${{ matrix.php }}
           extensions: pdo_mysql, sodium, mbstring
-          coverage: pcov
+          coverage: ${{ matrix.coverage && 'pcov' || 'none' }}
+      - name: Pick Testbench version
+        run: |
+          case "${{ matrix.laravel }}" in
+            9) T=7 ;;
+            10) T=8 ;;
+            11) T=9 ;;
+            12) T=10 ;;
+            13) T=11 ;;
+            *) echo "Unsupported Laravel version: ${{ matrix.laravel }}" >&2; exit 1 ;;
+          esac
+          echo "TESTBENCH=$T" >> "$GITHUB_ENV"
       - name: Install dependencies
         run: |
-          composer require "illuminate/database:${{ matrix.laravel }}" "illuminate/support:${{ matrix.laravel }}" --no-update --no-interaction
-          composer update --prefer-dist --no-interaction --no-progress
+          # End-of-life Laravel lines have published security advisories, and
+          # Composer refuses to install them by default. This throwaway runner
+          # must install them anyway to test the versions we support.
+          composer config --global policy.advisories.block false
+          composer require "laravel/framework:${{ matrix.laravel }}.*" "orchestra/testbench:${TESTBENCH}.*" --dev --no-update -n
+          composer update --prefer-dist -n --no-progress
       - name: Run tests
         env:
           DB_HOST: 127.0.0.1
@@ -62,4 +79,10 @@ jobs:
           DB_DATABASE: pressbridge
           DB_USERNAME: root
           DB_PASSWORD: root
-        run: composer test
+          PRESSBRIDGE_REQUIRE_DB: 1
+        run: |
+          if [ "${{ matrix.coverage }}" = "true" ]; then
+            composer test:coverage && composer coverage:check
+          else
+            composer test
+          fi
