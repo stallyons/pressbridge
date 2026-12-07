@@ -13,9 +13,7 @@ final class CoverageCheck
     /**
      * @param  array<string, float>  $thresholds  path prefix (or '*' for the total) => minimum percentage
      */
-    public function __construct(private array $thresholds)
-    {
-    }
+    public function __construct(private array $thresholds) {}
 
     /**
      * @return array<string, float>

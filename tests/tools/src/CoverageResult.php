@@ -9,9 +9,7 @@ final class CoverageResult
     /**
      * @param  list<string>  $lines
      */
-    public function __construct(private bool $passed, private array $lines)
-    {
-    }
+    public function __construct(private bool $passed, private array $lines) {}
 
     public function passed(): bool
     {

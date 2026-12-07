@@ -10,8 +10,8 @@ namespace Stallyons\PressBridge\Tools;
 final class DbGuard
 {
     /**
-     * @param array<string, mixed> $env
-     * @param callable(): bool     $canConnect
+     * @param  array<string, mixed>  $env
+     * @param  callable(): bool  $canConnect
      */
     public static function decide(array $env, callable $canConnect): string
     {
