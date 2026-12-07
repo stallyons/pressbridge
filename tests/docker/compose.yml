@@ -1,0 +1,52 @@
+# Databases for the local test matrix (composer matrix ...).
+# Host ports: mysql84 13306, mysql57 13307, mariadb11 13308, mariadb1011 13309.
+name: pressbridge
+
+x-mysql-env: &mysql-env
+  MYSQL_ROOT_PASSWORD: root
+  MYSQL_DATABASE: pressbridge
+
+x-mariadb-env: &mariadb-env
+  MARIADB_ROOT_PASSWORD: root
+  MARIADB_DATABASE: pressbridge
+
+x-mysql-healthcheck: &mysql-healthcheck
+  test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-proot"]
+  interval: 3s
+  timeout: 5s
+  retries: 40
+
+x-mariadb-healthcheck: &mariadb-healthcheck
+  test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+  interval: 3s
+  timeout: 5s
+  retries: 40
+
+services:
+  mysql84:
+    image: mysql:8.4
+    environment: *mysql-env
+    ports: ["13306:3306"]
+    healthcheck: *mysql-healthcheck
+
+  mysql57:
+    image: mysql:5.7
+    environment: *mysql-env
+    ports: ["13307:3306"]
+    healthcheck: *mysql-healthcheck
+
+  mariadb11:
+    image: mariadb:11
+    environment: *mariadb-env
+    ports: ["13308:3306"]
+    healthcheck: *mariadb-healthcheck
+
+  mariadb1011:
+    image: mariadb:10.11
+    environment: *mariadb-env
+    ports: ["13309:3306"]
+    healthcheck: *mariadb-healthcheck
+
+volumes:
+  composer-cache:
+    name: pressbridge-composer-cache

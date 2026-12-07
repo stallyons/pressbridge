@@ -49,7 +49,8 @@
         "coverage:check": "@php tests/tools/check-coverage.php build/coverage/clover.xml",
         "analyse": "phpstan analyse --memory-limit=1G",
         "format": "pint",
-        "format:check": "pint --test"
+        "format:check": "pint --test",
+        "matrix": "@php tests/docker/matrix.php"
     },
     "extra": {
         "branch-alias": {
