@@ -101,6 +101,14 @@ class CoverageCheckTest extends TestCase
         $this->assertStringContainsString('coverage report unreadable', implode("\n", $result->lines()));
     }
 
+    public function test_clover_matching_no_src_files_fails_when_src_has_code(): void
+    {
+        $result = $this->check('clover-outside-root.xml');
+
+        $this->assertFalse($result->passed());
+        $this->assertStringContainsString('coverage report empty: no src/ files matched', implode("\n", $result->lines()));
+    }
+
     public function test_src_has_php_files_detects_nested_file(): void
     {
         $dir = sys_get_temp_dir().DIRECTORY_SEPARATOR.'pb-cov-'.uniqid();
