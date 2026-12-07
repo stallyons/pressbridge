@@ -45,6 +45,8 @@
     "scripts": {
         "test": "@php tests/tools/phpunit.php",
         "test:unit": "@php tests/tools/phpunit.php --testsuite Unit",
+        "test:coverage": "@php tests/tools/phpunit.php --with-coverage",
+        "coverage:check": "@php tests/tools/check-coverage.php build/coverage/clover.xml",
         "analyse": "phpstan analyse",
         "format": "pint"
     },
