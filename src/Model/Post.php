@@ -25,6 +25,7 @@ use Stallyons\PressBridge\Model\Builder\PostBuilder;
 use Stallyons\PressBridge\Model\Meta\MetaCollection;
 use Stallyons\PressBridge\Model\Meta\PostMeta;
 use Stallyons\PressBridge\Model\Meta\ThumbnailMeta;
+use Stallyons\PressBridge\Support\TermCounter;
 use Stallyons\PressBridge\Support\TermWriter;
 
 /**
@@ -673,7 +674,56 @@ class Post extends Model
             $this->syncGmtDates();
         }
 
-        return parent::performUpdate($query);
+        $recount = $this->isDirty(['post_status', 'post_type', 'post_parent']);
+        $updated = parent::performUpdate($query);
+
+        if ($updated && $recount) {
+            $this->recountLinkedTerms();
+        }
+
+        return $updated;
+    }
+
+    /**
+     * Recounts every term linked to this post and to its attachment children,
+     * after a change of status, type or parent. The rows are locked in
+     * term_taxonomy_id order, as TermWriter does.
+     */
+    private function recountLinkedTerms(): void
+    {
+        $id = (int) $this->getKey();
+
+        $this->getConnection()->transaction(function () use ($id): void {
+            $ids = $this->newQueryWithoutScopes()->getQuery()->newQuery()
+                ->from('term_relationships as tr')
+                ->where(function (Builder $query) use ($id): void {
+                    $query->where('tr.object_id', $id)
+                        ->orWhereIn('tr.object_id', function (Builder $children) use ($id): void {
+                            $children->from('posts')->select('ID')
+                                ->where('post_parent', $id)
+                                ->where('post_type', 'attachment');
+                        });
+                })
+                ->distinct()
+                ->orderBy('tr.term_taxonomy_id')
+                ->pluck('tr.term_taxonomy_id')
+                ->map(static fn ($value): int => (int) $value)
+                ->all();
+
+            if ($ids === []) {
+                return;
+            }
+
+            sort($ids);
+
+            $this->newQueryWithoutScopes()->getQuery()->newQuery()->from('term_taxonomy')
+                ->whereIn('term_taxonomy_id', $ids)
+                ->orderBy('term_taxonomy_id')
+                ->lockForUpdate()
+                ->pluck('term_taxonomy_id');
+
+            TermCounter::recount($this, $ids);
+        });
     }
 
     /**
