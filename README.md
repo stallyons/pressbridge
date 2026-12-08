@@ -59,6 +59,8 @@ Add a connection for your WordPress database in `config/database.php`:
 ],
 ```
 
+Keep `'strict' => false` on this connection. WordPress stores `0000-00-00 00:00:00` in date columns that have no date (a draft's `post_date_gmt`, for example), and MySQL's strict mode rejects that value, so saving such a post would fail. WordPress itself turns those SQL modes off for its own connections. `Database::connect()` (below) does this for you.
+
 Then check the setup:
 
 ```bash

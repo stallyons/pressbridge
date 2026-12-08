@@ -4,8 +4,12 @@ declare(strict_types=1);
 
 namespace Stallyons\PressBridge\Model;
 
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Query\Builder;
+use Illuminate\Support\Carbon;
 use InvalidArgumentException;
+use Stallyons\PressBridge\Casts\WordPressDate;
 use Stallyons\PressBridge\Concerns\Aliases;
 use Stallyons\PressBridge\Concerns\OrderScopes;
 use Stallyons\PressBridge\Model;
@@ -27,6 +31,12 @@ use Stallyons\PressBridge\Model\Builder\PostBuilder;
  * @property string $guid
  * @property int $post_author
  * @property int $post_parent
+ * @property Carbon|null $post_date
+ * @property Carbon|null $post_date_gmt
+ * @property Carbon|null $post_modified
+ * @property Carbon|null $post_modified_gmt
+ * @property Carbon|null $created_at
+ * @property Carbon|null $updated_at
  * @property string $title
  * @property string $content
  * @property string $excerpt
@@ -47,7 +57,6 @@ use Stallyons\PressBridge\Model\Builder\PostBuilder;
  * @method static PostBuilder<static> type(string $type)
  * @method static PostBuilder<static> typeIn(array<int, string> $types)
  * @method static PostBuilder<static> slug(string $slug)
- * @method static PostBuilder<static> parent(int|string $id)
  * @method static PostBuilder<static> taxonomy(string $taxonomy, string|array<int, string> $terms)
  * @method static PostBuilder<static> search(string|array<int, string>|bool|null $terms = null)
  */
@@ -59,6 +68,20 @@ class Post extends Model
     public const CREATED_AT = 'post_date';
 
     public const UPDATED_AT = 'post_modified';
+
+    /** What WordPress stores in a date column that has no date. */
+    public const ZERO_DATE = WordPressDate::ZERO_DATE;
+
+    /** Statuses whose GMT publish date stays unset until the post is published. */
+    private const FLOATING_DATE_STATUSES = ['draft', 'pending', 'auto-draft'];
+
+    /** Casts every Post has, even when a subclass declares its own $casts. */
+    private const DATE_CASTS = [
+        'post_date' => WordPressDate::class,
+        'post_date_gmt' => WordPressDate::class,
+        'post_modified' => WordPressDate::class,
+        'post_modified_gmt' => WordPressDate::class,
+    ];
 
     protected $table = 'posts';
 
@@ -178,6 +201,46 @@ class Post extends Model
     }
 
     /**
+     * The parent post (post_parent), or null for a top-level row.
+     *
+     * @return BelongsTo<Post, $this>
+     */
+    public function parent(): BelongsTo
+    {
+        return $this->belongsTo(Post::class, 'post_parent');
+    }
+
+    /**
+     * Every row whose post_parent is this post, of any post type.
+     *
+     * @return HasMany<Post, $this>
+     */
+    public function children(): HasMany
+    {
+        return $this->hasMany(Post::class, 'post_parent');
+    }
+
+    /**
+     * Attachments of this post.
+     *
+     * @return HasMany<Attachment, $this>
+     */
+    public function attachment(): HasMany
+    {
+        return $this->hasMany(Attachment::class, 'post_parent');
+    }
+
+    /**
+     * Revisions of this post.
+     *
+     * @return HasMany<Post, $this>
+     */
+    public function revision(): HasMany
+    {
+        return $this->hasMany(Post::class, 'post_parent')->where('post_type', 'revision');
+    }
+
+    /**
      * Classes with a fixed post type only query rows of that type.
      *
      * @return PostBuilder<static>
@@ -204,7 +267,128 @@ class Post extends Model
             $this->setAttribute('post_type', $this->postType);
         }
 
+        if (! $this->usesTimestamps()) {
+            $this->syncGmtDates();
+        }
+
         return parent::performInsert($query);
+    }
+
+    /**
+     * @param  \Illuminate\Database\Eloquent\Builder<static>  $query
+     * @return bool
+     */
+    protected function performUpdate(\Illuminate\Database\Eloquent\Builder $query)
+    {
+        if (! $this->usesTimestamps()) {
+            $this->syncGmtDates();
+        }
+
+        return parent::performUpdate($query);
+    }
+
+    /**
+     * Eloquent calls this inside performInsert() and performUpdate(), after
+     * the creating/updating events, so the GMT columns follow the final
+     * post_date and post_modified values.
+     *
+     * @return $this
+     */
+    public function updateTimestamps()
+    {
+        parent::updateTimestamps();
+        $this->syncGmtDates();
+
+        return $this;
+    }
+
+    /**
+     * The WordPress date casts, under the class's own $casts: a subclass that
+     * declares $casts keeps them, and can still replace one by naming its key.
+     *
+     * @return array<string, string>
+     */
+    public function getCasts()
+    {
+        return array_merge(self::DATE_CASTS, parent::getCasts());
+    }
+
+    /**
+     * Date attributes are WordPress local times: a DateTime in another
+     * timezone is converted to the app timezone before it is formatted.
+     * Post always stores WordPress's 'Y-m-d H:i:s' format, whatever
+     * $dateFormat says, and stores '' or null as the zero date.
+     *
+     * @param  mixed  $value
+     * @return string|null
+     */
+    public function fromDateTime($value)
+    {
+        return $value === null ? null : WordPressDate::toStorage($value);
+    }
+
+    /**
+     * Dates with a class cast (all four WordPress date columns) are left to
+     * the cast, so a zero date serializes as null instead of year -1.
+     *
+     * @param  array<string, mixed>  $attributes
+     * @return array<string, mixed>
+     */
+    protected function addDateAttributesToArray(array $attributes)
+    {
+        $own = array_intersect_key($attributes, array_filter(
+            $this->getCasts(),
+            fn (string $cast, string $key): bool => $this->isClassCastable($key),
+            ARRAY_FILTER_USE_BOTH
+        ));
+
+        return array_merge(parent::addDateAttributesToArray(array_diff_key($attributes, $own)), $own);
+    }
+
+    /**
+     * Write a synced raw date and drop the cast's cached Carbon, which
+     * Eloquent would otherwise merge back over it before saving.
+     */
+    private function setSyncedDate(string $key, string $value): void
+    {
+        $this->attributes[$key] = $value;
+        unset($this->classCastCache[$key]);
+    }
+
+    /**
+     * Keep post_date_gmt and post_modified_gmt matching their local columns,
+     * as WordPress does, unless the caller set the GMT value. Drafts keep a
+     * zero post_date_gmt until they are published.
+     */
+    protected function syncGmtDates(): void
+    {
+        // Fold in-place changes to cached Carbons (post_date->addDay()) into
+        // the raw attributes read below, whatever ran before this call.
+        $this->mergeAttributesFromClassCasts();
+
+        $inserting = ! $this->exists;
+        $status = (string) ($this->attributes['post_status'] ?? '');
+        $floating = in_array($status, self::FLOATING_DATE_STATUSES, true);
+
+        if (! $this->isDirty('post_date_gmt')) {
+            $gmt = (string) ($this->attributes['post_date_gmt'] ?? '');
+            $leftDraft = ! $inserting
+                && $this->isDirty('post_status')
+                && in_array((string) $this->getOriginal('post_status'), self::FLOATING_DATE_STATUSES, true)
+                && ($gmt === '' || $gmt === self::ZERO_DATE);
+
+            if ($floating) {
+                if ($inserting) {
+                    $this->setSyncedDate('post_date_gmt', self::ZERO_DATE);
+                }
+            } elseif ($inserting || $this->isDirty('post_date') || $leftDraft) {
+                $this->setSyncedDate('post_date_gmt', WordPressDate::toGmt($this->attributes['post_date'] ?? null));
+            }
+        }
+
+        if (($inserting || $this->isDirty('post_modified')) && ! $this->isDirty('post_modified_gmt')) {
+            $this->setSyncedDate('post_modified_gmt', WordPressDate::toGmt($this->attributes['post_modified'] ?? null));
+        }
     }
 
     /**
@@ -250,5 +434,25 @@ class Post extends Model
         }
 
         return $class;
+    }
+
+    /**
+     * The post format slug ("video", "gallery"...), or false when the post has none.
+     */
+    public function getFormat(): string|false
+    {
+        $slug = $this->newQuery()->getQuery()->newQuery()
+            ->from('term_relationships')
+            ->join('term_taxonomy', 'term_taxonomy.term_taxonomy_id', '=', 'term_relationships.term_taxonomy_id')
+            ->join('terms', 'terms.term_id', '=', 'term_taxonomy.term_id')
+            ->where('term_relationships.object_id', $this->getKey())
+            ->where('term_taxonomy.taxonomy', 'post_format')
+            ->value('terms.slug');
+
+        if (! is_string($slug) || $slug === '') {
+            return false;
+        }
+
+        return str_starts_with($slug, 'post-format-') ? substr($slug, strlen('post-format-')) : $slug;
     }
 }

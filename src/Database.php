@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Stallyons\PressBridge;
 
+use Illuminate\Container\Container;
 use Illuminate\Database\Capsule\Manager as Capsule;
+use Illuminate\Events\Dispatcher;
 
 /**
  * Connects PressBridge models to a WordPress database without Laravel.
@@ -19,9 +21,12 @@ final class Database
         'charset' => 'utf8mb4',
         'collation' => 'utf8mb4_unicode_ci',
         'prefix' => 'wp_',
+        'strict' => false,
     ];
 
     private static ?Capsule $capsule = null;
+
+    private static bool $ownsDispatcher = false;
 
     /**
      * Register a database connection. Models use the one named "wordpress"
@@ -42,6 +47,12 @@ final class Database
         if ($first) {
             $capsule->getDatabaseManager()->setDefaultConnection($name);
             $capsule->setAsGlobal();
+
+            if (class_exists(Dispatcher::class) && Model::getEventDispatcher() === null) {
+                $capsule->setEventDispatcher(new Dispatcher(new Container));
+                self::$ownsDispatcher = true;
+            }
+
             $capsule->bootEloquent();
         }
 
@@ -55,6 +66,11 @@ final class Database
      */
     public static function reset(): void
     {
+        if (self::$ownsDispatcher) {
+            Model::unsetEventDispatcher();
+            self::$ownsDispatcher = false;
+        }
+
         self::$capsule = null;
         Model::unsetConnectionResolver();
     }
