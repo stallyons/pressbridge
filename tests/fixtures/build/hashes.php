@@ -5,10 +5,16 @@
  * what wp_hash_password() writes, and what wp_check_password() (and the
  * application password checker) accepts, across every known hash format.
  * Run by build.php after seeding, before normalising:
- *   wp eval-file hashes.php <output.json> [<wp-source.json>]
+ *   wp eval-file hashes.php <output.json> [<wp-source.json>|''] [<pressbridge-hashes.json>]
  *
  * <wp-source.json> is {"plain": ..., "hash": ...}: a $wp$ hash recorded by
  * WordPress 6.8, checked here on versions that do not write that format.
+ * Pass '' for it on versions that write $wp$ themselves (build.php always
+ * passes the second argument, so the third keeps its position).
+ *
+ * <pressbridge-hashes.json> is {"rows": [{label, format, plain, hash}]}: hashes
+ * made by PressBridge itself. Each is checked with wp_check_password() and the
+ * verdict is written to the "pressbridge" list. Without it that list is empty.
  *
  * PHP 7.0 syntax: it runs on every builder image. Nothing here writes to the
  * database: no check function is given a user id, so none rehashes.
@@ -19,8 +25,12 @@
 global $wp_version;
 
 if (! isset($args[0])) {
-    WP_CLI::error('Usage: wp eval-file hashes.php <output.json> [<wp-source.json>]');
+    WP_CLI::error("Usage: wp eval-file hashes.php <output.json> ['' | <wp-source.json>] [<pressbridge-hashes.json>]");
 }
+
+// '' means "no source file"; anything else must be a readable file.
+$pb_source_path = isset($args[1]) && $args[1] !== '' ? $args[1] : null;
+$pb_pressbridge_path = isset($args[2]) && $args[2] !== '' ? $args[2] : null;
 
 require_once ABSPATH.WPINC.'/class-phpass.php';
 
@@ -144,17 +154,51 @@ if (strpos($pb_own_ascii, '$wp$') === 0) {
         $pb_skipped[] = ['label' => 'wp-bcrypt-cost-other', 'reason' => 'The wp_hash_password_options filter did not change the bcrypt cost'];
     }
 } else {
-    if (! isset($args[1]) || ! is_readable($args[1])) {
+    if ($pb_source_path === null || ! is_readable($pb_source_path)) {
         WP_CLI::error('This version does not write $wp$ hashes: pass the 6.8 source file as the second argument.');
     }
-    $pb_source = json_decode((string) file_get_contents($args[1]), true);
+    $pb_source = json_decode((string) file_get_contents($pb_source_path), true);
     if (! is_array($pb_source) || ! isset($pb_source['plain'], $pb_source['hash']) || $pb_source['plain'] !== $pb_ascii || strpos($pb_source['hash'], '$wp$') !== 0) {
         WP_CLI::error('The $wp$ source file must hold the 6.8 "ascii" vector.');
     }
     $pb_pair('wp-bcrypt', $pb_ascii, $pb_source['hash']);
 }
 
-// 3. Application passwords (5.6+): the seeded one, checked the way this
+// 3. Hashes made by PressBridge itself: does this version accept them?
+$pb_pressbridge = [];
+if ($pb_pressbridge_path === null) {
+    $pb_skipped[] = ['label' => 'pressbridge', 'reason' => 'No PressBridge hashes file was given'];
+} else {
+    if (! is_readable($pb_pressbridge_path)) {
+        WP_CLI::error('Cannot read the PressBridge hashes file '.$pb_pressbridge_path);
+    }
+    $pb_own = json_decode((string) file_get_contents($pb_pressbridge_path), true);
+    if (! is_array($pb_own) || ! isset($pb_own['rows']) || ! is_array($pb_own['rows']) || $pb_own['rows'] === []) {
+        WP_CLI::error('The PressBridge hashes file must hold a non-empty "rows" list.');
+    }
+    foreach ($pb_own['rows'] as $pb_row) {
+        if (! is_array($pb_row)) {
+            WP_CLI::error('A PressBridge hashes row is not an object.');
+        }
+        foreach (['label', 'format', 'plain', 'hash'] as $pb_key) {
+            if (! isset($pb_row[$pb_key]) || ! is_string($pb_row[$pb_key])) {
+                WP_CLI::error('A PressBridge hashes row has no string "'.$pb_key.'".');
+            }
+        }
+        if ($pb_row['format'] !== 'phpass' && $pb_row['format'] !== 'wp-bcrypt') {
+            WP_CLI::error('A PressBridge hashes row has an unknown format "'.$pb_row['format'].'".');
+        }
+        $pb_pressbridge[] = [
+            'label' => $pb_row['label'],
+            'format' => $pb_row['format'],
+            'plain' => $pb_row['plain'],
+            'hash' => $pb_row['hash'],
+            'accepts' => $pb_check($pb_row['plain'], $pb_row['hash']),
+        ];
+    }
+}
+
+// 4. Application passwords (5.6+): the seeded one, checked the way this
 //    version checks application passwords.
 $pb_app_rows = [];
 if (class_exists('WP_Application_Passwords')) {
@@ -203,6 +247,7 @@ $pb_vectors = [
     'php' => $pb_php,
     'generated' => $pb_generated,
     'checks' => $pb_checks,
+    'pressbridge' => $pb_pressbridge,
     'application_passwords' => $pb_app_rows,
     'skipped' => $pb_skipped,
 ];
