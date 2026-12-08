@@ -873,13 +873,21 @@ trait MetaFields
     }
 
     /**
-     * Casts a meta value with the probe's cast. Class casts get this model,
-     * the key, the value as read and this model's attributes. Arrays that
-     * WordPress serialized are already decoded: array and json casts keep
-     * them, collection wraps them.
+     * Casts a meta value with the probe's cast. '' under a date or enum
+     * cast is null. Class casts get this model, the key, the value as read
+     * and this model's attributes. Arrays that WordPress serialized are
+     * already decoded: array and json casts keep them, collection wraps them.
      */
     private function castMetaValue(Model $probe, string $key, mixed $value): mixed
     {
+        // WordPress stores '' for "no value": date and enum casts read it as null
+        // (Laravel would give the current time, or throw a ValueError).
+        if ($value === '' && ($probe->isEnumCastable($key) || in_array($probe->getCastType($key), [
+            'date', 'datetime', 'custom_datetime', 'immutable_date', 'immutable_datetime', 'immutable_custom_datetime', 'timestamp',
+        ], true))) {
+            return null;
+        }
+
         if ($probe->isClassCastable($key) && ! $probe->isEnumCastable($key)) {
             $caster = $probe->resolveCasterClass($key);
 

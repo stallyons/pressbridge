@@ -510,7 +510,8 @@ class MetaCastsTest extends TestCase
 
     public function test_strict_mode_throws_for_every_kind_of_missing_meta_key(): void
     {
-        if (! method_exists(Model::class, 'preventAccessingMissingAttributes')) {
+        if (! method_exists(Model::class, 'preventAccessingMissingAttributes')
+            || ! method_exists(Model::class, 'throwMissingAttributeExceptionIfApplicable')) {
             $this->markTestSkipped('Strict attribute mode needs illuminate/database 9.35 or later.');
         }
 
@@ -601,5 +602,82 @@ class MetaCastsTest extends TestCase
         })->newQuery()->findOrFail(5);
         $this->assertSame(3, $corcel->failures);
         $this->assertSame(3, $corcel->fail_count);
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private static function dateCastTypes(): array
+    {
+        return [
+            'd_date' => 'date',
+            'd_datetime' => 'datetime',
+            'd_date_format' => 'date:Y-m-d',
+            'd_datetime_format' => 'datetime:Y-m-d H:i',
+            'd_immutable_date' => 'immutable_date',
+            'd_immutable_datetime' => 'immutable_datetime',
+            'd_immutable_date_format' => 'immutable_date:Y-m-d',
+            'd_immutable_datetime_format' => 'immutable_datetime:Y-m-d H:i',
+            'd_timestamp' => 'timestamp',
+        ];
+    }
+
+    private function postWithMetaCasts(int $id, array $casts): Post
+    {
+        $post = Post::query()->findOrFail($id);
+        $this->setMetaCasts($post, $casts);
+
+        return $post;
+    }
+
+    public function test_empty_dates_read_as_null(): void
+    {
+        foreach (array_keys(self::dateCastTypes()) as $key) {
+            $this->db()->table('postmeta')->insert(['post_id' => 2, 'meta_key' => $key, 'meta_value' => '']);
+            $this->db()->table('postmeta')->insert(['post_id' => 1, 'meta_key' => $key, 'meta_value' => '2026-12-08 10:30:00']);
+        }
+
+        $empty = $this->postWithMetaCasts(2, self::dateCastTypes());
+        $full = $this->postWithMetaCasts(1, self::dateCastTypes());
+
+        foreach (self::dateCastTypes() as $key => $type) {
+            $this->assertNull($empty->{$key}, $type);
+            $this->assertNull($empty->getMeta($key), $type);
+            $this->assertFalse(isset($empty->{$key}), $type);
+            $this->assertSame('', $empty->getRawMeta($key), $type);
+            $this->assertNotNull($full->{$key}, $type);
+        }
+
+        // Channel's own date casts too.
+        $this->assertNull($this->channel(2)->launch);
+        $this->assertNull($this->channel(2)->day);
+    }
+
+    /**
+     * @requires PHP >= 8.1
+     */
+    #[RequiresPhp('>= 8.1')]
+    public function test_empty_enum_reads_as_null(): void
+    {
+        $empty = $this->postWithMetaCasts(2, ['channel_status' => ChannelStatus::class]);
+
+        $this->assertNull($empty->channel_status);
+        $this->assertNull($empty->getMeta('channel_status'));
+        $this->assertFalse(isset($empty->channel_status));
+        $this->assertSame(ChannelStatus::Live, $this->postWithMetaCasts(1, ['channel_status' => ChannelStatus::class])->channel_status);
+    }
+
+    public function test_empty_dates_count_as_missing_in_strict_mode(): void
+    {
+        if (! method_exists(Model::class, 'throwMissingAttributeExceptionIfApplicable')) {
+            $this->markTestSkipped('Strict attribute mode needs illuminate/database 9.35 or later.');
+        }
+
+        Model::preventAccessingMissingAttributes(true);
+        $channel = $this->channel(2);
+
+        $this->assertThrowsWith(MissingAttributeException::class, fn () => $channel->launch, 'launch');
+        $this->assertFalse(isset($channel->launch));
+        $this->assertSame(0, $channel->count);
     }
 }
