@@ -1,0 +1,32 @@
+name: fixtures
+
+# Rebuilds every WordPress fixture (composer fixtures:build-all) when a
+# `fixtures/**` branch is pushed, or by hand from the Actions tab. The
+# rebuilt tests/fixtures folder is uploaded as the "fixtures" artifact, to be
+# reviewed and committed from a local checkout.
+on:
+  push:
+    branches: ['fixtures/**']
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          coverage: none
+      - run: composer update --prefer-dist --no-interaction --no-progress
+      - run: composer fixtures:build-all
+      - name: Show what changed
+        if: always()
+        run: git status --short tests/fixtures && git diff --stat tests/fixtures
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: fixtures
+          path: tests/fixtures
+          retention-days: 7
