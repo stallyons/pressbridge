@@ -8,6 +8,7 @@ use Illuminate\Database\Connection;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use InvalidArgumentException;
+use LogicException;
 use Stallyons\PressBridge\Support\Serialization;
 use Stallyons\PressBridge\Support\SiteOptions;
 
@@ -15,6 +16,9 @@ use Stallyons\PressBridge\Support\SiteOptions;
  * Reads WordPress roles and primitive capabilities: the role definitions in
  * the <prefix>user_roles option and the user's own entries in the
  * <prefix>capabilities usermeta row.
+ *
+ * assignRole() and removeRole() write the capabilities row and the
+ * <prefix>user_level row the way WordPress leaves them.
  *
  * Only primitive capabilities are answered. Meta capabilities (edit_post
  * with an ID), plugin filters and super admins need WordPress itself and are
@@ -132,6 +136,30 @@ trait HasRoles
     }
 
     /**
+     * Gives the user a defined role, appended after the entries already
+     * stored. A role already held leaves the capabilities row as it is.
+     *
+     * @throws InvalidArgumentException for a role that is not defined
+     * @throws LogicException for a user that is not saved
+     */
+    public function assignRole(string $role): static
+    {
+        return $this->writeRole($role, true);
+    }
+
+    /**
+     * Takes a defined role from the user. A role not held leaves the
+     * capabilities row as it is.
+     *
+     * @throws InvalidArgumentException for a role that is not defined
+     * @throws LogicException for a user that is not saved
+     */
+    public function removeRole(string $role): static
+    {
+        return $this->writeRole($role, false);
+    }
+
+    /**
      * Users holding any of the given roles, matched on the role entry stored
      * as true in their capabilities row.
      *
@@ -198,6 +226,86 @@ trait HasRoles
             default:
                 $match->orWhereRaw("{$column} LIKE ? ESCAPE '!'", [$pattern]);
         }
+    }
+
+    /**
+     * In one transaction: locks the user's capabilities rows, sets or unsets
+     * the role in the lowest one (or inserts one), then rewrites
+     * <prefix>user_level from the roles held. Other entries keep their
+     * stored values and order.
+     */
+    private function writeRole(string $role, bool $assign): static
+    {
+        if (! $this->exists || $this->getKey() === null) {
+            throw new LogicException('Save the user before changing its roles.');
+        }
+
+        $definitions = $this->roleDefinitions();
+
+        if (! isset($definitions[$role])) {
+            throw new InvalidArgumentException(sprintf('The role "%s" is not defined.', $role));
+        }
+
+        try {
+            $this->getConnection()->transaction(function () use ($role, $assign, $definitions): void {
+                $rows = $this->meta()
+                    ->where('meta_key', $this->capabilitiesKey())
+                    ->orderBy('umeta_id')
+                    ->lockForUpdate()
+                    ->get();
+                $row = $rows->first();
+                $stored = $row === null ? null : $row->getAttribute('value');
+                $entries = is_array($stored) ? $stored : [];
+                $held = self::grants($entries)[$role] ?? false;
+
+                if ($assign && ! $held) {
+                    $entries[$role] = true;
+                } elseif (! $assign && $held) {
+                    unset($entries[$role]);
+                }
+
+                $value = serialize($entries);
+
+                if ($row === null) {
+                    $this->meta()->create(['meta_key' => $this->capabilitiesKey(), 'meta_value' => $value]);
+                } elseif ($row->getAttribute('meta_value') !== $value) {
+                    $row->setAttribute('meta_value', $value);
+                    $row->save();
+                }
+
+                $this->saveMeta($this->getTablePrefix().'user_level', self::userLevel($entries, $definitions));
+            });
+        } finally {
+            $this->unsetRelation('meta');
+            $this->unsetRelation('fields');
+        }
+
+        return $this;
+    }
+
+    /**
+     * The highest level_N granted by the defined roles held, or 0.
+     *
+     * @param  array<array-key, mixed>  $entries
+     * @param  array<string, array{name: string, capabilities: array<string, bool>}>  $definitions
+     */
+    private static function userLevel(array $entries, array $definitions): int
+    {
+        $level = 0;
+
+        foreach (self::grants($entries) as $role => $held) {
+            if (! $held || ! isset($definitions[$role])) {
+                continue;
+            }
+
+            foreach ($definitions[$role]['capabilities'] as $capability => $granted) {
+                if ($granted && preg_match('/^level_(\d+)$/D', $capability, $match) === 1) {
+                    $level = max($level, (int) $match[1]);
+                }
+            }
+        }
+
+        return $level;
     }
 
     /**
