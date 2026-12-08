@@ -165,6 +165,10 @@ class Post extends Model
         /** @var static $model */
         $model = $class === static::class ? $this->newInstance([], true) : (new $class)->newInstance([], true);
 
+        if ($class !== static::class) {
+            $model->mergeCasts($this->getCasts());
+        }
+
         $model->setTablePrefix($this->tablePrefix);
         $model->setRawAttributes($attributes, true);
         $model->setConnection($connection ?: $this->getConnectionName());
@@ -218,7 +222,14 @@ class Post extends Model
 
         $configured = static::config()?->get('pressbridge.post_types');
 
-        if (is_array($configured) && isset($configured[$type]) && is_string($configured[$type])) {
+        if (is_array($configured) && isset($configured[$type])) {
+            if (! is_string($configured[$type])) {
+                throw new InvalidArgumentException(sprintf(
+                    'PressBridge config post_types.%s must be a class name.',
+                    $type
+                ));
+            }
+
             return self::checkPostClass($configured[$type]);
         }
 

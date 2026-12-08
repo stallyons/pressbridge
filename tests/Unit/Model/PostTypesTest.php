@@ -137,4 +137,14 @@ class PostTypesTest extends TestCase
         $this->assertSame('page', $db->where('ID', $page->ID)->value('post_type'));
         $this->assertSame('landing', $this->capsule->getConnection('wordpress')->table('posts')->where('ID', $other->ID)->value('post_type'));
     }
+
+    public function test_query_casts_apply_to_mapped_instances(): void
+    {
+        Post::registerPostType('video', Video::class);
+
+        $video = Post::query()->withCasts(['menu_order' => 'string'])->findOrFail(2);
+
+        $this->assertInstanceOf(Video::class, $video);
+        $this->assertSame('0', $video->menu_order);
+    }
 }

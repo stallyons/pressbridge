@@ -69,4 +69,14 @@ class PostTypesConfigTest extends TestCase
 
         Post::query()->type('video')->first();
     }
+
+    public function test_non_string_config_entry_throws_a_clear_error(): void
+    {
+        config(['pressbridge.post_types' => ['video' => [Video::class]]]);
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('video');
+
+        Post::query()->type('video')->first();
+    }
 }
