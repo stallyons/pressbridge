@@ -13,6 +13,7 @@ use Stallyons\PressBridge\Casts\WordPressDate;
 use Stallyons\PressBridge\Concerns\MetaFields;
 use Stallyons\PressBridge\Model;
 use Stallyons\PressBridge\Model\Builder\CommentBuilder;
+use Stallyons\PressBridge\Model\Builder\CommentComposer;
 use Stallyons\PressBridge\Model\Meta\CommentMeta;
 use Stallyons\PressBridge\Model\Meta\MetaCollection;
 
@@ -75,6 +76,22 @@ class Comment extends Model
     protected string $metaClass = CommentMeta::class;
 
     protected string $metaForeignKey = 'comment_id';
+
+    /**
+     * Starts writing a new comment the way WordPress writes one: every
+     * column filled, then meta, then the post's comment_count, in one
+     * transaction. Nothing is written until save(). The status defaults to
+     * pending.
+     *
+     * @return CommentComposer<static>
+     */
+    public static function compose(): CommentComposer
+    {
+        /** @var CommentComposer<static> $composer */
+        $composer = new CommentComposer(static::query()->getModel());
+
+        return $composer;
+    }
 
     /**
      * The comments of a post (comment_post_ID), of every status and type.
