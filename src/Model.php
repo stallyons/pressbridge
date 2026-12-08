@@ -154,7 +154,7 @@ abstract class Model extends Eloquent
         return is_string($this->connection) && $this->connection !== '';
     }
 
-    private static function config(): ?Repository
+    protected static function config(): ?Repository
     {
         $container = Container::getInstance();
 

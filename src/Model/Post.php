@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Stallyons\PressBridge\Model;
 
 use Illuminate\Database\Query\Builder;
+use InvalidArgumentException;
 use Stallyons\PressBridge\Concerns\Aliases;
 use Stallyons\PressBridge\Concerns\OrderScopes;
 use Stallyons\PressBridge\Model;
@@ -90,6 +91,14 @@ class Post extends Model
         'status',
     ];
 
+    /**
+     * The post type every instance of this class has (null: any type).
+     */
+    protected ?string $postType = null;
+
+    /** @var array<string, class-string<Post>> */
+    protected static array $postTypes = [];
+
     /** @var array<string, string> */
     protected static $aliases = [
         'title' => 'post_title',
@@ -116,5 +125,119 @@ class Post extends Model
         $builder = new PostBuilder($query);
 
         return $builder;
+    }
+
+    /**
+     * Load rows of this post type as the given class.
+     *
+     * @param  class-string  $class
+     */
+    public static function registerPostType(string $type, string $class): void
+    {
+        static::$postTypes[$type] = self::checkPostClass($class);
+    }
+
+    public static function clearRegisteredPostTypes(): void
+    {
+        static::$postTypes = [];
+    }
+
+    /**
+     * @return array<string, class-string<Post>>
+     */
+    public static function getRegisteredPostTypes(): array
+    {
+        return static::$postTypes;
+    }
+
+    /**
+     * Create a model for a database row, as the class mapped to its post type.
+     *
+     * @param  array<string, mixed>|object  $attributes
+     * @param  string|null  $connection
+     * @return static
+     */
+    public function newFromBuilder($attributes = [], $connection = null)
+    {
+        $attributes = (array) $attributes;
+        $class = $this->classForPostType($attributes['post_type'] ?? null);
+
+        /** @var static $model */
+        $model = $class === static::class ? $this->newInstance([], true) : (new $class)->newInstance([], true);
+
+        $model->setTablePrefix($this->tablePrefix);
+        $model->setRawAttributes($attributes, true);
+        $model->setConnection($connection ?: $this->getConnectionName());
+        $model->fireModelEvent('retrieved', false);
+
+        return $model;
+    }
+
+    /**
+     * Classes with a fixed post type only query rows of that type.
+     *
+     * @return PostBuilder<static>
+     */
+    public function newQuery()
+    {
+        /** @var PostBuilder<static> $query */
+        $query = parent::newQuery();
+
+        return $this->postType === null ? $query : $query->type($this->postType);
+    }
+
+    /**
+     * Classes with a fixed post type write it on insert when none was set.
+     * Done here rather than in a model event, so it also works without an
+     * event dispatcher (plain PHP through Database::connect()).
+     *
+     * @param  \Illuminate\Database\Eloquent\Builder<static>  $query
+     * @return bool
+     */
+    protected function performInsert(\Illuminate\Database\Eloquent\Builder $query)
+    {
+        if ($this->postType !== null && (string) $this->getAttribute('post_type') === '') {
+            $this->setAttribute('post_type', $this->postType);
+        }
+
+        return parent::performInsert($query);
+    }
+
+    /**
+     * @return class-string<Post>
+     */
+    private function classForPostType(mixed $type): string
+    {
+        if (! is_string($type) || $type === '') {
+            return static::class;
+        }
+
+        if (isset(static::$postTypes[$type])) {
+            return static::$postTypes[$type];
+        }
+
+        $configured = static::config()?->get('pressbridge.post_types');
+
+        if (is_array($configured) && isset($configured[$type]) && is_string($configured[$type])) {
+            return self::checkPostClass($configured[$type]);
+        }
+
+        return static::class;
+    }
+
+    /**
+     * @return class-string<Post>
+     */
+    private static function checkPostClass(string $class): string
+    {
+        if (! is_a($class, Post::class, true)) {
+            throw new InvalidArgumentException(sprintf(
+                'PressBridge post type class [%s] must exist and extend %s.',
+                $class,
+                Post::class
+            ));
+        }
+
+        return $class;
     }
 }
