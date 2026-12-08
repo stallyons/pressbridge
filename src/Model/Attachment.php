@@ -4,12 +4,272 @@ declare(strict_types=1);
 
 namespace Stallyons\PressBridge\Model;
 
+use Illuminate\Database\Eloquent\Builder;
+use Stallyons\PressBridge\Media\ImageSize;
+use Stallyons\PressBridge\Media\UploadUrl;
+
 /**
- * A WordPress attachment (post type "attachment").
+ * A WordPress attachment (post type "attachment"): its file URL, image
+ * sizes, srcset, alt text, caption and description.
  *
  * Portions adapted from Corcel (MIT), see THIRD_PARTY_NOTICES.md
+ *
+ * @property-read string|null $url
+ * @property-read string|null $alt
+ * @property string $caption
+ * @property string $description
  */
 class Attachment extends Post
 {
+    /** The meta keys the media methods read. */
+    public const MEDIA_META_KEYS = ['_wp_attached_file', '_wp_attachment_metadata', '_wp_attachment_image_alt'];
+
+    private const FULL = 'full';
+
     protected ?string $postType = 'attachment';
+
+    /**
+     * Post's appends plus the attachment fields.
+     *
+     * @var list<string>
+     */
+    protected $appends = [
+        'title',
+        'slug',
+        'content',
+        'type',
+        'mime_type',
+        'url',
+        'author_id',
+        'parent_id',
+        'created_at',
+        'updated_at',
+        'excerpt',
+        'status',
+        'alt',
+        'caption',
+        'description',
+    ];
+
+    /** @var array<string, string> */
+    protected static $aliases = [
+        'title' => 'post_title',
+        'type' => 'post_mime_type',
+        'description' => 'post_content',
+        'caption' => 'post_excerpt',
+    ];
+
+    /**
+     * Set the uploads base URL (a CDN, for example) without Laravel config.
+     * A null connection applies to every connection; a null URL clears it.
+     */
+    public static function useUploadBaseUrl(?string $url, ?string $connection = null): void
+    {
+        UploadUrl::override($url, $connection);
+    }
+
+    /**
+     * Eager-loads only the media meta keys, so URLs, sizes and alt text of
+     * the whole result need no further meta queries.
+     *
+     * @param  Builder<static>  $query
+     * @return Builder<static>
+     */
+    public function scopeWithMedia(Builder $query): Builder
+    {
+        $this->scopeWithMeta($query, self::MEDIA_META_KEYS);
+
+        return $query;
+    }
+
+    /**
+     * The public URL of the file; the guid when no file is recorded; null
+     * when neither is known.
+     */
+    public function getUrlAttribute(): ?string
+    {
+        $file = $this->attachedFile();
+
+        if ($file !== '') {
+            return UploadUrl::for($this, $file);
+        }
+
+        $guid = $this->attributes['guid'] ?? null;
+
+        return is_string($guid) && $guid !== '' ? $guid : null;
+    }
+
+    /**
+     * The alt text (meta _wp_attachment_image_alt), or null.
+     */
+    public function getAltAttribute(): ?string
+    {
+        $alt = $this->getMeta('_wp_attachment_image_alt');
+
+        return is_scalar($alt) ? (string) $alt : null;
+    }
+
+    /**
+     * The stored attachment metadata, or [] when missing or not an array.
+     *
+     * @return array<array-key, mixed>
+     */
+    public function metadata(): array
+    {
+        $metadata = $this->getMeta('_wp_attachment_metadata');
+
+        return is_array($metadata) ? $metadata : [];
+    }
+
+    /**
+     * A named image size, or the original file ("full") when the size is
+     * not recorded. Names compare exactly.
+     */
+    public function size(string $name = self::FULL): ImageSize
+    {
+        if ($name !== self::FULL) {
+            $size = $this->recordedSizes()[$name] ?? null;
+
+            if ($size !== null) {
+                return $size;
+            }
+        }
+
+        return $this->fullSize();
+    }
+
+    /**
+     * Every recorded size in stored order, then "full".
+     *
+     * @return array<string, ImageSize>
+     */
+    public function sizes(): array
+    {
+        $sizes = $this->recordedSizes();
+        $sizes[self::FULL] = $this->fullSize();
+
+        return $sizes;
+    }
+
+    /**
+     * A srcset of the sizes with the same aspect ratio (within 1%) as the
+     * given size, or '' when fewer than two such sizes exist.
+     */
+    public function srcset(string $name = self::FULL): string
+    {
+        $reference = $this->size($name);
+        $width = $reference->width;
+        $height = $reference->height;
+
+        if ($width === null || $height === null || $width <= 0 || $height <= 0) {
+            return '';
+        }
+
+        $ratio = $width / $height;
+        $candidates = [];
+
+        foreach ($this->sizes() as $size) {
+            $w = $size->width;
+            $h = $size->height;
+
+            if ($w === null || $h === null || $w <= 0 || $h <= 0 || isset($candidates[$w])) {
+                continue;
+            }
+
+            if (abs($w / $h - $ratio) <= 0.01 * $ratio) {
+                $candidates[$w] = $size->url.' '.$w.'w';
+            }
+        }
+
+        if (count($candidates) < 2) {
+            return '';
+        }
+
+        ksort($candidates);
+
+        return implode(', ', $candidates);
+    }
+
+    public function isImage(): bool
+    {
+        return str_starts_with($this->mimeType() ?? '', 'image/');
+    }
+
+    /**
+     * The recorded sizes that name a file, keyed by size name.
+     *
+     * @return array<string, ImageSize>
+     */
+    private function recordedSizes(): array
+    {
+        $sizes = $this->metadata()['sizes'] ?? null;
+
+        if (! is_array($sizes)) {
+            return [];
+        }
+
+        $attached = $this->attachedFile();
+        $slash = strrpos($attached, '/');
+        $folder = $slash === false ? '' : substr($attached, 0, $slash + 1);
+        $found = [];
+
+        foreach ($sizes as $name => $entry) {
+            $name = (string) $name;
+
+            if ($name === self::FULL || ! is_array($entry) || ! is_string($entry['file'] ?? null) || $entry['file'] === '') {
+                continue;
+            }
+
+            $file = $folder.$entry['file'];
+            $mime = $entry['mime-type'] ?? null;
+
+            $found[$name] = new ImageSize(
+                $name,
+                UploadUrl::for($this, $file),
+                $file,
+                self::dimension($entry['width'] ?? null),
+                self::dimension($entry['height'] ?? null),
+                is_string($mime) && $mime !== '' ? $mime : $this->mimeType(),
+            );
+        }
+
+        return $found;
+    }
+
+    private function fullSize(): ImageSize
+    {
+        $metadata = $this->metadata();
+
+        return new ImageSize(
+            self::FULL,
+            $this->getUrlAttribute() ?? '',
+            $this->attachedFile(),
+            self::dimension($metadata['width'] ?? null),
+            self::dimension($metadata['height'] ?? null),
+            $this->mimeType(),
+        );
+    }
+
+    private function attachedFile(): string
+    {
+        $file = $this->getMeta('_wp_attached_file');
+
+        return is_string($file) ? trim($file) : '';
+    }
+
+    private function mimeType(): ?string
+    {
+        $mime = $this->attributes['post_mime_type'] ?? null;
+
+        return is_string($mime) && $mime !== '' ? $mime : null;
+    }
+
+    private static function dimension(mixed $value): ?int
+    {
+        if (is_int($value)) {
+            return $value;
+        }
+
+        return is_numeric($value) ? (int) $value : null;
+    }
 }
