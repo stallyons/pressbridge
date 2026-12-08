@@ -243,4 +243,20 @@ class PostCategoryFiltersTest extends TestCase
         $this->assertSame([3, 4], self::ids((clone $query)->inCategories('sports', true)));
         $this->assertSame('Local news', (new Post)->setConnection('second')->setTablePrefix('wp_2_')->newQuery()->find(2)?->main_category);
     }
+
+    public function test_categories_without_children_read_the_post_prefix(): void
+    {
+        Database::connect(['driver' => 'sqlite', 'database' => ':memory:'], 'second');
+        WordPressSchema::create($this->db('second')->getPdo(), 'wp_2_');
+        $second = $this->db('second');
+        $second->setTablePrefix('wp_2_');
+        self::seed($second);
+        $second->setTablePrefix('wp_');
+
+        $query = (new Post)->setConnection('second')->setTablePrefix('wp_2_')->newQuery();
+
+        $this->assertSame([1, 6, 7], self::ids((clone $query)->inCategories('news')));
+        $this->assertSame([4], self::ids((clone $query)->inCategories('sports')));
+        $this->assertSame([2, 3, 5, 8], self::ids((clone $query)->notInCategories('news')->notInCategories('sports')));
+    }
 }

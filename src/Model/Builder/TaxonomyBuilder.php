@@ -69,7 +69,13 @@ class TaxonomyBuilder extends Builder
             return $this->where($model->qualifyColumn('parent'), $termId);
         }
 
-        $this->where($model->qualifyColumn('parent'), (int) $termId->getAttribute(Taxonomy::PARENT_KEY));
+        $id = (int) $termId->getAttribute(Taxonomy::PARENT_KEY);
+
+        if ($id <= 0) {
+            return $this->whereRaw('1 = 0');
+        }
+
+        $this->where($model->qualifyColumn('parent'), $id);
 
         $taxonomy = $termId->getAttribute('taxonomy');
 

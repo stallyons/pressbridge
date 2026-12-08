@@ -171,6 +171,24 @@ class TaxonomyHierarchyTest extends TestCase
         $this->assertNotContains(50, $this->ids($this->taxonomy(1)->children));
     }
 
+    public function test_a_row_without_a_term_id_has_no_descendants_or_children(): void
+    {
+        $partial = Taxonomy::query()->select('term_taxonomy_id', 'taxonomy', 'parent')->find(1);
+        $this->assertInstanceOf(Taxonomy::class, $partial);
+        $this->assertNull($partial->getAttributes()['term_id'] ?? null);
+
+        $this->assertSame([], $this->ids($partial->descendants()));
+        $this->assertSame([], $this->ids($partial->children));
+        $this->assertSame([], $this->ids(((new Taxonomy)->forceFill(['taxonomy' => 'category']))->descendants()));
+    }
+
+    public function test_children_of_a_row_without_a_term_id_match_nothing(): void
+    {
+        $unsaved = (new Taxonomy)->forceFill(['taxonomy' => 'category']);
+
+        $this->assertSame([], $this->sortedIds(Taxonomy::query()->childrenOf($unsaved)->get()));
+    }
+
     public function test_ancestors_order_and_root(): void
     {
         $this->assertSame([4, 1], $this->ids($this->taxonomy(3)->ancestors()));

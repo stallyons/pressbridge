@@ -10,7 +10,6 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Query\Builder as QueryBuilder;
-use Illuminate\Support\Collection as SupportCollection;
 use Stallyons\PressBridge\Concerns\TaxonomyScope;
 use Stallyons\PressBridge\Model;
 use Stallyons\PressBridge\Model\Builder\TaxonomyBuilder;
@@ -150,9 +149,9 @@ class Taxonomy extends Model
      * level. The walk stops at a top-level row (parent 0), a parent that
      * does not exist, a term already seen (a cycle), or after 100 levels.
      *
-     * @return SupportCollection<int, static>
+     * @return Collection<int, static>
      */
-    public function ancestors(): SupportCollection
+    public function ancestors(): Collection
     {
         $ancestors = [];
         $seen = [(int) $this->getAttribute('term_id') => true];
@@ -185,12 +184,17 @@ class Taxonomy extends Model
      * level. A term already seen (a cycle) is skipped, and the walk stops
      * after 100 levels.
      *
-     * @return SupportCollection<int, static>
+     * @return Collection<int, static>
      */
-    public function descendants(): SupportCollection
+    public function descendants(): Collection
     {
         $descendants = [];
         $termId = (int) $this->getAttribute('term_id');
+
+        if ($termId <= 0) {
+            return $this->newCollection([]);
+        }
+
         $seen = [$termId => true];
         $level = [$termId];
         $taxonomy = $this->getAttribute('taxonomy');
