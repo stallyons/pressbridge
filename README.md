@@ -330,7 +330,7 @@ Post::published()->byAuthors([1, 2])->notByAuthors(3)->get();
 - `main_category` is the name of the post's first category: the lowest `term_order`, then the lowest `term_taxonomy_id`. Tags and other taxonomies are never used. A post with no category gives `"Uncategorized"`. It uses the loaded `taxonomies` relation, so `Post::with('taxonomies')` makes it free for a list of posts.
 - `inCategories()` and `notInCategories()` take one category or a list. An `int` is a `term_id` and a `string` is a slug, so `"2024"` is a slug. Only `category` rows match; a tag with the same slug does not.
 - An unknown category matches nothing: `inCategories(['nope'])` returns no posts, and `notInCategories(['nope'])` excludes none. Neither throws.
-- Without `includeChildren`, the categories are matched inside the query, so applying the scope runs no query. With `includeChildren: true`, the categories and every category below them are read when the scope is applied (one query per level). A query built now and run later uses the tree as it was when the scope was applied.
+- Without `includeChildren`, the categories are matched inside the query, so applying the scope runs no query. With `includeChildren: true`, the categories and every category below them are read when the scope is applied: one query for the categories, then one per level below them, all branches at once. A query built now and run later uses the tree as it was when the scope was applied.
 - `byAuthors()` and `notByAuthors()` take one user ID or a list.
 - All of these combine with the other scopes, and they read the post's connection and table prefix.
 

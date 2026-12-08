@@ -176,6 +176,20 @@ class PostCategoryFiltersTest extends TestCase
         $this->assertSame([2, 3, 4], self::ids(Post::query()->inCategories([2, 'sports'], true)));
     }
 
+    public function test_include_children_reads_one_query_per_level(): void
+    {
+        $this->db()->enableQueryLog();
+        $this->db()->flushQueryLog();
+        // Overlapping roots: local-news is already below news.
+        $query = Post::query()->inCategories(['news', 2], true);
+        $queries = count($this->db()->getQueryLog());
+        $this->db()->disableQueryLog();
+
+        // Resolve the roots, read the level below them (street), then the empty level below street.
+        $this->assertSame(3, $queries);
+        $this->assertSame([1, 2, 3, 6, 7], self::ids($query));
+    }
+
     public function test_not_in_categories(): void
     {
         $this->assertSame([2, 3, 4, 5, 8], self::ids(Post::query()->notInCategories('news')));

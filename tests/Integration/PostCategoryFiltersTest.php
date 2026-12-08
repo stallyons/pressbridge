@@ -43,6 +43,7 @@ class PostCategoryFiltersTest extends IntegrationTestCase
         $this->assertGreaterThan(0, $editor);
 
         // Posts linked to the pb-news category or to a category whose parent is pb-news.
+        // The ground truth assumes the fixture's two-level tree (pb-news > pb-local-news).
         $inTree = "SELECT tr.object_id FROM {$p}term_relationships tr
             JOIN {$p}term_taxonomy tt ON tt.term_taxonomy_id = tr.term_taxonomy_id
             JOIN {$p}terms t ON t.term_id = tt.term_id
@@ -65,6 +66,24 @@ class PostCategoryFiltersTest extends IntegrationTestCase
         $this->assertSame($expectedInNotEditor, $this->ids(Post::query()->inCategories(['pb-news'], includeChildren: true)->notByAuthors([$editor])));
         $this->assertSame($expectedInByEditor, $this->ids(Post::query()->inCategories(['pb-news'], includeChildren: true)->byAuthors($editor)));
         $this->assertSame($expectedNotIn, $this->ids(Post::query()->notInCategories(['pb-news'], includeChildren: true)));
+
+        // All three scopes in one query: in the pb-news tree, not directly in
+        // pb-local-news, and not by editor1.
+        $inLocal = "SELECT tr.object_id FROM {$p}term_relationships tr
+            JOIN {$p}term_taxonomy tt ON tt.term_taxonomy_id = tr.term_taxonomy_id
+            JOIN {$p}terms t ON t.term_id = tt.term_id
+            WHERE tt.taxonomy = 'category' AND t.slug = 'pb-local-news'";
+        $expectedChained = $this->column("SELECT ID FROM {$p}posts
+            WHERE ID IN ({$inTree}) AND ID NOT IN ({$inLocal}) AND post_author <> {$editor} ORDER BY ID");
+        $this->assertSame($expectedChained, $this->ids(
+            Post::query()->inCategories(['pb-news'], includeChildren: true)->notInCategories('pb-local-news')->notByAuthors([$editor])
+        ));
+        $expectedChainedAll = $this->column("SELECT ID FROM {$p}posts
+            WHERE ID IN ({$inTree}) AND ID NOT IN ({$inLocal}) ORDER BY ID");
+        $this->assertNotSame([], $expectedChainedAll);
+        $this->assertSame($expectedChainedAll, $this->ids(
+            Post::query()->inCategories(['pb-news'], includeChildren: true)->notInCategories('pb-local-news')
+        ));
 
         // Without children, only the posts filed directly under pb-news.
         $direct = $this->column("SELECT tr.object_id FROM {$p}term_relationships tr

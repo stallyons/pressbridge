@@ -21,6 +21,9 @@ use Stallyons\PressBridge\Model\Taxonomy;
  */
 class PostBuilder extends Builder
 {
+    /** How many category levels inCategories() and notInCategories() walk at most. */
+    private const MAX_TREE_DEPTH = 100;
+
     /**
      * @return $this
      */
@@ -119,8 +122,9 @@ class PostBuilder extends Builder
      *
      * With $includeChildren, the posts of every category below them match too.
      * The categories and their trees are read when the scope is applied (one
-     * query per tree level), so a query run later uses the tree as it was
-     * then. Without it, no query runs until the posts are fetched.
+     * query for the categories, then one per level below them), so a query
+     * run later uses the tree as it was then. Without it, no query runs
+     * until the posts are fetched.
      *
      * @param  int|string|array<int, int|string>  $categories
      * @return $this
@@ -227,7 +231,10 @@ class PostBuilder extends Builder
 
     /**
      * The term_taxonomy_ids of the categories and of every category below
-     * them, read from the post's database (connection and table prefix).
+     * them, read from the post's database (connection and table prefix): one
+     * query for the categories, then one query per level below them, all
+     * branches at once. A category already seen (overlapping lists, a cycle)
+     * is walked once, and the walk stops after 100 levels.
      *
      * @param  list<int>  $ids
      * @param  list<string>  $slugs
@@ -243,19 +250,18 @@ class PostBuilder extends Builder
         $category = (new Taxonomy)
             ->setConnection($model->getConnectionName())
             ->setTablePrefix($model->getTablePrefix());
+        $rows = static fn (): QueryBuilder => $category->newModelQuery()->toBase()
+            ->select(['term_taxonomy_id', Taxonomy::PARENT_KEY])
+            ->where('taxonomy', 'category');
 
-        $roots = $category->newQuery()
-            ->without('term')
-            ->where($category->qualifyColumn('taxonomy'), 'category')
-            ->where(static function (Builder $query) use ($ids, $slugs, $category): void {
-                $termId = $category->qualifyColumn('term_id');
-
+        $found = $rows()
+            ->where(static function (QueryBuilder $query) use ($ids, $slugs): void {
                 if ($ids !== []) {
-                    $query->orWhereIn($termId, $ids);
+                    $query->orWhereIn('term_id', $ids);
                 }
 
                 if ($slugs !== []) {
-                    $query->orWhereIn($termId, static function (QueryBuilder $query) use ($slugs): void {
+                    $query->orWhereIn('term_id', static function (QueryBuilder $query) use ($slugs): void {
                         $query->select('term_id')->from('terms')->whereIn('slug', $slugs);
                     });
                 }
@@ -263,13 +269,29 @@ class PostBuilder extends Builder
             ->get();
 
         $taxonomyIds = [];
+        $seen = [];
 
-        foreach ($roots as $root) {
-            $taxonomyIds[(int) $root->getKey()] = true;
+        for ($depth = 0; $depth <= self::MAX_TREE_DEPTH; $depth++) {
+            $level = [];
 
-            foreach ($root->descendants() as $descendant) {
-                $taxonomyIds[(int) $descendant->getKey()] = true;
+            foreach ($found as $row) {
+                $row = (array) $row;
+                $key = (int) $row[Taxonomy::PARENT_KEY];
+
+                if (isset($seen[$key])) {
+                    continue;
+                }
+
+                $seen[$key] = true;
+                $taxonomyIds[(int) $row['term_taxonomy_id']] = true;
+                $level[] = $key;
             }
+
+            if ($level === [] || $depth === self::MAX_TREE_DEPTH) {
+                break;
+            }
+
+            $found = $rows()->whereIn('parent', $level)->orderBy('term_taxonomy_id')->get();
         }
 
         return array_keys($taxonomyIds);
