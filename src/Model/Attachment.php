@@ -28,7 +28,8 @@ class Attachment extends Post
 
     private const FULL = 'full';
 
-    protected ?string $postType = 'attachment';
+    /** @var string|null */
+    protected $postType = 'attachment';
 
     /**
      * The last stored metadata value read and its parsed array, so the

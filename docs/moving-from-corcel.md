@@ -43,6 +43,8 @@ If you have no `config/pressbridge.php` yet, PressBridge reads your old `config/
   - registration: `registerPostType()`, `addShortcode()`, `setShortcodeParser()`;
   - other: `getFormat()`, `Option::get()`, `Option::add()`, `Option::asArray()`, `Menu::slug()`, `MenuItem::instance()`.
 - `$post->parent` is the parent post (relation); use `Post::query()->parent($id)` for the scope, as in Corcel.
+- Taxonomies: `$post->taxonomies`, `terms`, `hasTerm()`, `keywords`, `keywords_str`; the `category()`, `menu()`, `name()`, `slug()` and `term()` scopes; `$taxonomy->name` / `slug` read through the term; `$taxonomy->parent` is the parent's ID and `parent()` the relation. As in Corcel, `Taxonomy::term('x')` cannot be called statically (it calls the `term()` relation): use `Taxonomy::slug('x')` or `Taxonomy::query()->term('x')`.
+- Subclasses that declare `protected $postType = 'video';` or `protected $taxonomy = 'genre';` without a type, as Corcel's docs show.
 - Attribute aliases (`title`, `content`, `slug`, ...) and custom aliases on your own model classes.
 - `$post->thumbnail` (with `with('thumbnail')` loading the attachment too), the `ThumbnailMeta::SIZE_*` constants, `(string) $post->thumbnail` as the image URL, and an attachment's `toArray()` fields (`title`, `url`, `type`, `description`, `caption`, `alt`).
 - Standalone use with `Database::connect()`.
@@ -79,6 +81,10 @@ If you have no `config/pressbridge.php` yet, PressBridge reads your old `config/
 | Unsupported operators | Any operator Laravel accepted was passed on | Operators outside the supported list (for example `REGEXP`, `RLIKE`, `<=>`, `ilike`) throw `InvalidArgumentException` | Operators are checked before the query is built |
 | Querying by modified date | `updated_at` looked like a column (#622) | `updated_at` / `created_at` are attribute names only; query with `Post::UPDATED_AT` (`post_modified`) or `post_modified` | The aliases do not exist in the database |
 | Model events without Laravel | Needed a dispatcher set up by hand | `Database::connect()` installs one when `illuminate/events` is installed and none is set | `retrieved`, `saving` etc. fire in plain PHP |
+| `Taxonomy::meta()` | Joined term meta on `term_taxonomy_id` | Joins on `term_id` | The two IDs only match by chance; on most sites they differ and Corcel read another term's meta |
+| `$post->terms`, `keywords`, `keywords_str` | Appended to every `toArray()` / JSON | Not appended; read them, or `$post->append('terms', 'keywords')` (`$posts->each->append(...)`), after `with('taxonomies')` for lists | Serializing posts ran taxonomy queries for every post |
+| Taxonomy subclass constraint (`protected $taxonomy = 'genre'`) | Added to the query by `newQuery()` | A global scope named `taxonomy` (`Taxonomy::SCOPE`): it also applies through relations and eager loading, and `withoutGlobalScope('taxonomy')` removes it | The constraint held only for queries started on the class |
+| Orphan `term_taxonomy` rows (term deleted) | `$taxonomy->name` and `$post->terms` failed | `term`, `name` and `slug` read null; `terms`, `hasTerm()` and `keywords` skip the row | A stray row never breaks a page |
 
 ## 5. New things you get
 - `deleteMeta()` (all rows with a key, or only those with a given value), `withMeta()`, and comparison operators and casts in `hasMeta()`.

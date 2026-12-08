@@ -245,6 +245,59 @@ Attachment::useUploadBaseUrl(null);                                         // c
 - The options are read with the model's table prefix, so a model with `$tablePrefix = 'wp_2_'` (or `setTablePrefix('wp_2_')`) reads site 2's `siteurl`.
 - Multisite: per-site upload folders (`uploads/sites/<id>`) are not resolved yet. Point `media.base_url` at each site's connection for now.
 
+### Taxonomies
+
+```php
+use Stallyons\PressBridge\Model\Category;
+use Stallyons\PressBridge\Model\Tag;
+use Stallyons\PressBridge\Model\Taxonomy;
+use Stallyons\PressBridge\Model\Term;
+
+$news = Category::slug('news')->first();        // a term_taxonomy row, constrained to "category"
+$news->name;                                    // "News" (name, slug and term_group read through the term)
+$news->posts;                                   // posts in the category (registered post types load as their classes)
+$news->meta;                                    // term meta
+
+Tag::query()->get();                            // every post_tag
+Taxonomy::category()->slug('news')->first();    // the same row through the base model
+Taxonomy::name('genre')->get();                 // any taxonomy, custom ones included
+Taxonomy::menu()->get();                        // nav_menu rows
+Term::where('slug', 'news')->first()?->taxonomy;
+
+$post = Post::find(1);
+$post->taxonomies;                              // every Taxonomy row of the post (pivot: term_order)
+$post->taxonomies()->category()->get();         // the scopes work through the relation
+$post->terms;                                   // ['category' => ['news' => 'News'], 'tag' => ['php' => 'PHP']]
+$post->hasTerm('category', 'news');             // true ("tag" and "post_tag" both name tags)
+$post->keywords;                                // ['News', 'PHP']
+$post->keywords_str;                            // "News,PHP"
+```
+
+A custom taxonomy gets its own class, constrained to its rows the way `Category` and `Tag` are:
+
+```php
+class Genre extends Taxonomy
+{
+    protected $taxonomy = 'genre';
+}
+
+Genre::slug('fiction')->first();                // only genre rows
+Genre::query()->withoutGlobalScope(Taxonomy::SCOPE)->get(); // every taxonomy
+
+$genre = new Genre;
+$genre->term_id = 7;
+$genre->save();                                 // the taxonomy column is filled with "genre"
+```
+
+- The constraint is a global scope named `taxonomy` (`Taxonomy::SCOPE`), so it also applies through relations and eager loading.
+- `Taxonomy::slug('news')` and `Taxonomy::query()->term('news')` filter by term slug. Call `term()` on a query, not statically: `Taxonomy::term(...)` would call the `term()` relation, as it does in Corcel.
+- `$taxonomy->parent` is the `parent` column (the parent's `term_taxonomy_id`, `0` at the top). The parent model is `$taxonomy->parent()->first()`, or `$taxonomy->getRelation('parent')` after `with('parent')`. Eager-loading `parent` puts the model under the `parent` key of `toArray()`, as in Laravel.
+- A `term_taxonomy` row whose term was deleted never breaks a read: its `term`, `name` and `slug` are null, `slug()` never matches it, and `terms`, `hasTerm()` and `keywords` skip it.
+- `terms`, `keywords` and `keywords_str` are not part of `toArray()` / JSON, so serializing posts never loads taxonomies. Add them with `$post->append('terms', 'keywords')` (or `$posts->each->append('terms')`) when you need them.
+- When looping over many posts, use `Post::with('taxonomies')`: the whole result's taxonomies and terms load in 2 extra queries, and `terms`, `hasTerm()` and `keywords` cost no further queries.
+- Rows read through `Taxonomy` come back as `Taxonomy`, not as `Category` or `Tag`.
+- Relations keep a model's table prefix, the `term_relationships` pivot included, so `(new Post)->setTablePrefix('wp_2_')` reads site 2's terms.
+
 ### Log in WordPress users to Laravel
 
 ```php

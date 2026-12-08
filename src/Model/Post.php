@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace Stallyons\PressBridge\Model;
 
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model as Eloquent;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Query\Builder;
@@ -58,6 +60,10 @@ use Stallyons\PressBridge\Model\Meta\ThumbnailMeta;
  * @property-read MetaCollection<int, PostMeta> $fields
  * @property-read ThumbnailMeta|null $thumbnail
  * @property-read string|null $image
+ * @property-read Collection<int, Taxonomy> $taxonomies
+ * @property-read array<string, array<int|string, string>> $terms
+ * @property-read list<string> $keywords
+ * @property-read string $keywords_str
  *
  * @method static PostBuilder<static> query()
  * @method static PostBuilder<static> newest()
@@ -149,8 +155,11 @@ class Post extends Model
 
     /**
      * The post type every instance of this class has (null: any type).
+     * Untyped, so subclasses can declare it as Corcel subclasses do.
+     *
+     * @var string|null
      */
-    protected ?string $postType = null;
+    protected $postType = null;
 
     /** @var array<string, class-string<Post>> */
     protected static array $postTypes = [];
@@ -448,6 +457,108 @@ class Post extends Model
     {
         $this->deleteMeta(self::THUMBNAIL_KEY);
         $this->unsetRelation('thumbnail');
+    }
+
+    /**
+     * The taxonomy rows (categories, tags, custom taxonomies...) the post is
+     * filed under. The pivot carries term_order.
+     *
+     * @return BelongsToMany<Taxonomy, $this>
+     */
+    public function taxonomies(): BelongsToMany
+    {
+        return $this->belongsToMany(Taxonomy::class, 'term_relationships', 'object_id', 'term_taxonomy_id')
+            ->withPivot('term_order');
+    }
+
+    /**
+     * The post's terms grouped by taxonomy, then slug => name:
+     * ['category' => ['news' => 'News'], 'tag' => ['php' => 'PHP']].
+     * post_tag is keyed as "tag". Rows without a term are skipped. Not in
+     * $appends, so serializing posts never loads taxonomies.
+     *
+     * An integer-like slug such as "2024" is an int key.
+     *
+     * @return array<string, array<int|string, string>>
+     */
+    public function getTermsAttribute(): array
+    {
+        $terms = [];
+
+        foreach ($this->loadedTaxonomies() as $taxonomy) {
+            $term = $taxonomy->getRelationValue('term');
+
+            if (! $term instanceof Term) {
+                continue;
+            }
+
+            $name = self::termGroup((string) $taxonomy->getAttribute('taxonomy'));
+            $terms[$name][(string) $term->getAttribute('slug')] = (string) $term->getAttribute('name');
+        }
+
+        return $terms;
+    }
+
+    /**
+     * Whether the post has the term with this slug in the taxonomy
+     * ("post_tag" and "tag" both name tags).
+     */
+    public function hasTerm(string $taxonomy, int|string $slug): bool
+    {
+        return isset($this->getTermsAttribute()[self::termGroup($taxonomy)][$slug]);
+    }
+
+    /**
+     * The names of all the post's terms.
+     *
+     * @return list<string>
+     */
+    public function getKeywordsAttribute(): array
+    {
+        $keywords = [];
+
+        foreach ($this->getTermsAttribute() as $terms) {
+            foreach ($terms as $name) {
+                $keywords[] = $name;
+            }
+        }
+
+        return $keywords;
+    }
+
+    /**
+     * The names of all the post's terms, joined by commas.
+     */
+    public function getKeywordsStrAttribute(): string
+    {
+        return implode(',', $this->getKeywordsAttribute());
+    }
+
+    /**
+     * The taxonomies relation, loading it on first use.
+     *
+     * @return list<Taxonomy>
+     */
+    private function loadedTaxonomies(): array
+    {
+        $taxonomies = $this->getRelationValue('taxonomies');
+
+        if (! $taxonomies instanceof Collection) {
+            return [];
+        }
+
+        return array_values(array_filter(
+            $taxonomies->all(),
+            static fn (mixed $taxonomy): bool => $taxonomy instanceof Taxonomy
+        ));
+    }
+
+    /**
+     * The key a taxonomy's terms are grouped under in $post->terms.
+     */
+    private static function termGroup(string $taxonomy): string
+    {
+        return $taxonomy === 'post_tag' ? 'tag' : $taxonomy;
     }
 
     /**

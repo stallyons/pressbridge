@@ -12,6 +12,7 @@ use Stallyons\PressBridge\Database;
 use Stallyons\PressBridge\Model\Attachment;
 use Stallyons\PressBridge\Model\Page;
 use Stallyons\PressBridge\Model\Post;
+use Stallyons\PressBridge\Tests\Support\Models\CorcelStyleVideo;
 use Stallyons\PressBridge\Tests\Support\Models\Video;
 use Stallyons\PressBridge\Tests\Support\WordPressSchema;
 use Stallyons\PressBridge\Tests\TestCase;
@@ -124,6 +125,17 @@ class PostTypesTest extends TestCase
         $this->assertTrue(Page::query()->type('post')->get()->isEmpty());
         $this->assertSame([4], Attachment::all()->pluck('ID')->all());
         $this->assertInstanceOf(Page::class, Page::query()->firstOrFail());
+    }
+
+    public function test_corcel_style_untyped_post_type_subclass(): void
+    {
+        $this->assertSame([2], CorcelStyleVideo::all()->pluck('ID')->all());
+        $this->assertNull(CorcelStyleVideo::query()->find(1));
+
+        $video = new CorcelStyleVideo;
+        $video->post_title = 'New video';
+        $video->save();
+        $this->assertSame('video', $this->capsule->getConnection('wordpress')->table('posts')->where('ID', $video->ID)->value('post_type'));
     }
 
     public function test_fixed_type_is_written_on_create(): void

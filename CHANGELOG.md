@@ -20,9 +20,11 @@ Work towards **2.0.0** (Laravel 9–13, PHP 8.0–8.5).
 - Base `Model` with a connection per model, related models on the parent's connection, a per-model table prefix and a clear `ConnectionNotConfigured` error; `Database::connect()` for use without Laravel, including several databases.
 - `Post` model with Corcel's attribute aliases (`title`, `content`, `slug`, `url`, ...; aliases can also be written), the `newest()` / `oldest()` scopes and a `PostBuilder` with `published()`, `status()`, `type()`, `typeIn()`, `slug()`, `parent()`, `taxonomy()`, `search()` and `publishedIncludingOverdue()` (overdue scheduled posts, judged by their GMT date).
 - Post type mapping (`Post::registerPostType()`, config `post_types`) and built-in `Page` and `Attachment` models, which read and create only their own post type.
+- Post type classes may declare an untyped `protected $postType = 'video';`, as Corcel's do.
 - Post relations (`parent`, `children`, `attachment`, `revision`), WordPress date handling (zero dates read as null; GMT columns kept in sync on save), `getFormat()`, and model events without Laravel when `illuminate/events` is installed.
 - Post meta: read through `meta`, `fields` and attributes; `saveMeta()`, `createMeta()`, `deleteMeta()`; meta models for posts, terms, users and comments; values stored the way WordPress stores them and never unserialized into objects.
 - Meta queries: comparison operators and casts in `hasMeta()`, `doesntHaveMeta()`, and `orderByMeta()` for one or more keys.
 - Eager meta loading: `withMeta()` loads meta for a whole result set in one query, optionally limited to some keys.
 - Meta casts and aliases: `$metaCasts` and `$metaAliases`, and `$casts` / `$aliases` entries on meta keys now apply when reading meta.
 - Media: `ImageSize`, attachment URLs from the site's upload settings, `size()`, `sizes()` and `srcset()` on any attachment, `$post->thumbnail`, `$post->image`, `withThumbnail()`, `withMedia()` and `setThumbnail()`.
+- Taxonomies: `Term`, `Taxonomy`, `Category`, `Tag` and `TermRelationship` models with Corcel's scopes, `$post->taxonomies`, `terms`, `hasTerm()` and `keywords`; orphan taxonomy rows read as null instead of failing.

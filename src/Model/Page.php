@@ -11,5 +11,6 @@ namespace Stallyons\PressBridge\Model;
  */
 class Page extends Post
 {
-    protected ?string $postType = 'page';
+    /** @var string|null */
+    protected $postType = 'page';
 }
