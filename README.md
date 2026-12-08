@@ -522,7 +522,7 @@ $service->check('secret', $hash);
 ```
 
 - `make()` trims surrounding whitespace, as WordPress does. `check()` does not, so pass what the user typed after trimming it yourself if you want the same behaviour.
-- Passwords are limited to 4,096 bytes: `make()` throws an `InvalidArgumentException`, and `check()` returns `false`.
+- Passwords are limited to 4,096 bytes: `make()` throws an `InvalidArgumentException`, and `check()` returns `false` for a longer value in every format.
 - The `$options` argument of `make()` is ignored. The bcrypt cost is PHP's default, as in WordPress.
 
 ### Log in WordPress users to Laravel

@@ -24,6 +24,22 @@ class WordPressHasherMakeTest extends TestCase
         ];
     }
 
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function formatNames(): array
+    {
+        return [
+            'phpass' => [WordPressHasher::FORMAT_PHPASS],
+            'wp-bcrypt' => [WordPressHasher::FORMAT_WP_BCRYPT],
+        ];
+    }
+
+    /**
+     * @dataProvider formats
+     *
+     * @group TC-070
+     */
     #[DataProvider('formats')]
     #[Group('TC-070')]
     public function test_make_round_trips_and_has_the_right_shape(string $format, string $shape): void
@@ -39,7 +55,10 @@ class WordPressHasherMakeTest extends TestCase
         }
     }
 
-    #[DataProvider('formats')]
+    /**
+     * @dataProvider formatNames
+     */
+    #[DataProvider('formatNames')]
     public function test_make_trims_surrounding_whitespace(string $format): void
     {
         $hasher = new WordPressHasher($format);
@@ -49,7 +68,10 @@ class WordPressHasherMakeTest extends TestCase
         $this->assertFalse($hasher->check('  pw  ', $hash));
     }
 
-    #[DataProvider('formats')]
+    /**
+     * @dataProvider formatNames
+     */
+    #[DataProvider('formatNames')]
     public function test_make_limits_the_trimmed_value_to_4096_bytes(string $format): void
     {
         $hasher = new WordPressHasher($format);
@@ -67,7 +89,10 @@ class WordPressHasherMakeTest extends TestCase
         }
     }
 
-    #[DataProvider('formats')]
+    /**
+     * @dataProvider formatNames
+     */
+    #[DataProvider('formatNames')]
     public function test_make_rejects_non_strings(string $format): void
     {
         $this->expectException(InvalidArgumentException::class);
@@ -128,5 +153,41 @@ class WordPressHasherMakeTest extends TestCase
         $this->assertTrue($hasher->needsRehash('*'));
         $this->assertTrue($hasher->needsRehash(''));
         $this->assertTrue($hasher->needsRehash(123));
+    }
+
+    public function test_the_wp_hash_is_the_documented_prehashed_bcrypt(): void
+    {
+        $hasher = new WordPressHasher(WordPressHasher::FORMAT_WP_BCRYPT);
+        $prehash = base64_encode(hash_hmac('sha384', 'pb', 'wp-sha384', true));
+
+        $this->assertTrue(password_verify($prehash, substr($hasher->make('pb'), 3)));
+    }
+
+    public function test_needs_rehash_for_an_h_hash(): void
+    {
+        $hash = '$H$B'.str_repeat('a', 30);
+
+        $this->assertTrue((new WordPressHasher(WordPressHasher::FORMAT_WP_BCRYPT))->needsRehash($hash));
+        $this->assertFalse((new WordPressHasher)->needsRehash($hash));
+    }
+
+    public function test_check_refuses_values_over_4096_bytes_in_every_format(): void
+    {
+        $hasher = new WordPressHasher;
+        $long = str_repeat('a', 4097);
+        $hashes = [
+            '$wp'.password_hash(base64_encode(hash_hmac('sha384', $long, 'wp-sha384', true)), PASSWORD_BCRYPT),
+            password_hash($long, PASSWORD_BCRYPT),
+            md5($long),
+        ];
+
+        foreach ($hashes as $hash) {
+            $this->assertFalse($hasher->check($long, $hash), substr($hash, 0, 4));
+        }
+
+        $exact = str_repeat('a', 4096);
+
+        $this->assertTrue($hasher->check($exact, '$wp'.password_hash(base64_encode(hash_hmac('sha384', $exact, 'wp-sha384', true)), PASSWORD_BCRYPT)));
+        $this->assertTrue($hasher->check($exact, md5($exact)));
     }
 }

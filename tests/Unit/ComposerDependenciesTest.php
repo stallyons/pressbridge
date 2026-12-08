@@ -9,6 +9,9 @@ use Stallyons\PressBridge\Tests\TestCase;
 
 class ComposerDependenciesTest extends TestCase
 {
+    /**
+     * @group TC-069
+     */
     #[Group('TC-069')]
     public function test_no_phpass_package_is_required(): void
     {

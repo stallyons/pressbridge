@@ -91,6 +91,10 @@ final class WordPressHasher implements Hasher
                 return false;
             }
 
+            if (strlen($value) > Phpass::MAX_LENGTH) {
+                return false;
+            }
+
             if (strpos($hashedValue, self::WP_PREFIX) === 0) {
                 $prehash = base64_encode(hash_hmac('sha384', $value, 'wp-sha384', true));
 
