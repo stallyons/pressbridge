@@ -172,7 +172,7 @@ class Attachment extends Post
             $w = $size->width;
             $h = $size->height;
 
-            if ($w === null || $h === null || $w <= 0 || $h <= 0 || isset($candidates[$w])) {
+            if ($size->url === '' || $w === null || $h === null || $w <= 0 || $h <= 0 || isset($candidates[$w])) {
                 continue;
             }
 
@@ -208,9 +208,7 @@ class Attachment extends Post
             return [];
         }
 
-        $attached = $this->attachedFile();
-        $slash = strrpos($attached, '/');
-        $folder = $slash === false ? '' : substr($attached, 0, $slash + 1);
+        $folder = $this->sizesFolder();
         $found = [];
 
         foreach ($sizes as $name => $entry) {
@@ -234,6 +232,24 @@ class Attachment extends Post
         }
 
         return $found;
+    }
+
+    /**
+     * The folder the size files sit in: that of _wp_attached_file, or of
+     * the metadata "file" when no attached file is recorded.
+     */
+    private function sizesFolder(): string
+    {
+        $path = $this->attachedFile();
+
+        if ($path === '') {
+            $file = $this->metadata()['file'] ?? null;
+            $path = is_string($file) ? trim($file) : '';
+        }
+
+        $slash = strrpos($path, '/');
+
+        return $slash === false ? '' : substr($path, 0, $slash + 1);
     }
 
     private function fullSize(): ImageSize

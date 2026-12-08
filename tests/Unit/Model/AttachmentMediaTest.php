@@ -372,4 +372,55 @@ class AttachmentMediaTest extends TestCase
         $this->assertNull($pdf->size()->width);
         $this->assertSame('application/pdf', $pdf->size()->mime_type);
     }
+
+    public function test_srcset_skips_sizes_without_url(): void
+    {
+        $this->attachment(60, 'image/jpeg', null, serialize(self::photoMetadata()), ['guid' => '']);
+        $attachment = $this->find(60);
+
+        $this->assertSame('', $attachment->size()->url);
+        $this->assertSame(
+            self::BASE.'2024/05/photo-300x200.jpg 300w, '.self::BASE.'2024/05/photo-1024x683.jpg 1024w',
+            $attachment->srcset('medium')
+        );
+    }
+
+    public function test_sizes_use_the_metadata_folder_without_an_attached_file(): void
+    {
+        $this->attachment(61, 'image/jpeg', null, serialize(self::photoMetadata()), ['guid' => 'http://example.test/?attachment_id=61']);
+
+        $medium = $this->find(61)->size('medium');
+
+        $this->assertSame(self::BASE.'2024/05/photo-300x200.jpg', $medium->url);
+        $this->assertSame('2024/05/photo-300x200.jpg', $medium->file);
+    }
+
+    public function test_partial_meta_load_reads_metadata_lazily_once(): void
+    {
+        $attachment = Attachment::query()->withMeta('_wp_attached_file')->find(10);
+        $this->assertInstanceOf(Attachment::class, $attachment);
+
+        $this->db()->flushQueryLog();
+        $this->db()->enableQueryLog();
+
+        $this->assertSame(self::BASE.'2024/05/photo-300x200.jpg', $attachment->size('medium')->url);
+        $this->assertSame(300, $attachment->size('medium')->width);
+        $attachment->sizes();
+        $attachment->srcset();
+
+        $metaQueries = array_filter(
+            $this->db()->getQueryLog(),
+            static fn (array $entry): bool => str_contains((string) $entry['query'], 'postmeta')
+        );
+        $this->assertCount(1, $metaQueries);
+    }
+
+    public function test_offloaded_attached_file_keeps_its_folder_for_sizes(): void
+    {
+        $this->attachment(62, 'image/jpeg', 'https://cdn.x/2024/05/photo.jpg', serialize(self::photoMetadata()));
+        $attachment = $this->find(62);
+
+        $this->assertSame('https://cdn.x/2024/05/photo.jpg', $attachment->url);
+        $this->assertSame('https://cdn.x/2024/05/photo-300x200.jpg', $attachment->size('medium')->url);
+    }
 }
