@@ -357,7 +357,7 @@ class EagerMetaTest extends TestCase
         $this->assertStringContainsString('order by "wp_postmeta"."meta_id" asc', $this->db()->getQueryLog()[0]['query']);
     }
 
-    public function test_meta_id_order_stays_off_queries_that_do_not_read_meta(): void
+    public function test_meta_id_order_is_on_reads_only(): void
     {
         $post = Post::query()->find(3);
         $this->assertInstanceOf(Post::class, $post);
@@ -369,8 +369,11 @@ class EagerMetaTest extends TestCase
         $this->startCounting();
         $keys = $post->meta()->orderBy('meta_key')->get()->pluck('meta_key')->all();
         $this->assertSame(['color', 'price', 'price'], $keys);
-        $this->assertStringContainsString('order by "meta_key" asc', $this->db()->getQueryLog()[0]['query']);
-        $this->assertStringNotContainsString('meta_id', $this->db()->getQueryLog()[0]['query']);
+        $this->assertStringContainsString('order by "meta_key" asc, "wp_postmeta"."meta_id" asc', $this->db()->getQueryLog()[0]['query']);
+
+        $this->startCounting();
+        $this->assertSame('30', $post->meta()->get()->first()?->meta_value);
+        $this->assertStringContainsString('order by "wp_postmeta"."meta_id" asc', $this->db()->getQueryLog()[0]['query']);
 
         $this->startCounting();
         $this->assertSame(2, $post->deleteMeta('price'));

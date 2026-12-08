@@ -70,6 +70,17 @@ class MetaRelation extends HasMany
     }
 
     /**
+     * @param  array<array-key, mixed>  $columns
+     * @return Collection<int, TRelatedModel>
+     */
+    public function get($columns = ['*'])
+    {
+        $this->orderByMetaId();
+
+        return parent::get($columns);
+    }
+
+    /**
      * @param  array<int, TDeclaringModel>  $models
      * @param  Collection<int, TRelatedModel>  $results
      * @param  string  $relation
@@ -95,9 +106,11 @@ class MetaRelation extends HasMany
     }
 
     /**
-     * Loading meta reads the rows in meta id order, so the first row of a
-     * key is the same on every path, as in WordPress. The id comes after
-     * any order already set (a with() constraint's, for example).
+     * Reading meta (lazy, eager or an explicit get()) reads the rows in
+     * meta id order, so the first row of a key is the same on every path,
+     * as in WordPress. The id comes after any order already set (a with()
+     * constraint's or the caller's, for example). Counts and deletes are
+     * left unordered.
      */
     private function orderByMetaId(): void
     {
