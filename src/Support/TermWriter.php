@@ -197,9 +197,10 @@ final class TermWriter
     }
 
     /**
-     * The name a new term is stored with: HTML tags removed, then "&"
-     * written "&amp;" (an "&amp;" already there is kept, so the form is
-     * stable). A "<" or ">" that starts no tag is kept as typed. Throws when
+     * The name a new term is stored with: HTML tags removed (see
+     * stripTags()), then "&" written "&amp;" (an "&amp;" already there is
+     * kept, so the form is stable). A "<" or ">" that starts no tag is kept
+     * as typed. Throws when
      * nothing is left or the result does not fit the terms.name column.
      */
     private static function newName(string $name): string
@@ -230,7 +231,24 @@ final class TermWriter
      */
     private static function storedName(string $name): string
     {
-        return self::escapeAmpersands(trim(strip_tags($name)));
+        return self::escapeAmpersands(trim(self::stripTags($name)));
+    }
+
+    /**
+     * The name without tag-shaped runs: "<", an optional "/", a letter, then
+     * anything up to the next ">" with no "<" or ">" in between ("<b>",
+     * "</b>", "<a href=x>"). Any other "<" or ">" is kept ("Size<10",
+     * "1 < 2"). Repeated until nothing changes, so removing a tag never
+     * leaves a new one behind ("<<b>i>") and the result is stable.
+     */
+    private static function stripTags(string $name): string
+    {
+        do {
+            $before = $name;
+            $name = (string) preg_replace('/<\/?[A-Za-z][^<>]*>/', '', $name);
+        } while ($name !== $before);
+
+        return $name;
     }
 
     /**
@@ -438,15 +456,19 @@ final class TermWriter
      * The stored forms a name may have: as it is; as WordPress stores it
      * ("A & <b>B</b>" as "A &amp; B"); and with &, < and > all HTML-escaped
      * ("<Code>" as "&lt;Code&gt;"), a form kept for names written by other
-     * tools.
+     * tools. An empty form (a name that is only tags) is left out, so it
+     * never matches a term with an empty name.
      *
-     * @return non-empty-list<string>
+     * @return list<string>
      */
     private static function nameForms(string $name): array
     {
         $escaped = strtr(self::escapeAmpersands($name), ['<' => '&lt;', '>' => '&gt;']);
 
-        return array_values(array_unique([$name, self::storedName($name), $escaped]));
+        return array_values(array_unique(array_filter(
+            [$name, self::storedName($name), $escaped],
+            static fn (string $form): bool => $form !== ''
+        )));
     }
 
     /**

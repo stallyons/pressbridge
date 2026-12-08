@@ -97,6 +97,14 @@ class PostTermWritesTest extends TestCase
         return $connection;
     }
 
+    private function addCategory(int $id, string $name, string $slug): void
+    {
+        $this->db()->table('terms')->insert(['term_id' => $id, 'name' => $name, 'slug' => $slug, 'term_group' => 0]);
+        $this->db()->table('term_taxonomy')->insert([
+            'term_taxonomy_id' => $id, 'term_id' => $id, 'taxonomy' => 'category', 'description' => '', 'parent' => 0, 'count' => 0,
+        ]);
+    }
+
     private function post(int $id): Post
     {
         $post = Post::query()->find($id);
@@ -620,6 +628,45 @@ class PostTermWritesTest extends TestCase
         $this->post(1)->attachTerms('category', ['1 < 2 > 0'], create: true);
 
         $this->assertSame('1-2-0', $this->created('1 < 2 > 0', 'category')['slug']);
+    }
+
+    public function test_angle_bracket_that_starts_no_tag_is_kept(): void
+    {
+        $this->post(1)->attachTerms('category', ['Size<10', 'a<b', 'x <'], create: true);
+
+        $this->assertSame('size10', $this->created('Size<10', 'category')['slug']);
+        $this->assertSame('ab', $this->created('a<b', 'category')['slug']);
+        $this->assertSame('x', $this->created('x <', 'category')['slug']);
+    }
+
+    public function test_angle_bracket_name_does_not_match_the_name_before_it(): void
+    {
+        $this->addCategory(90, 'Size', 'size');
+        $before = $this->snapshot();
+
+        try {
+            $this->post(1)->attachTerms('category', ['Size<10']);
+            $this->fail('TermNotFound expected');
+        } catch (TermNotFound $e) {
+            $this->assertSame(['Size<10'], $e->missing());
+        }
+
+        $this->assertSame($before, $this->snapshot());
+    }
+
+    public function test_name_left_empty_by_removing_tags_matches_no_empty_name(): void
+    {
+        $this->addCategory(91, '', 'empty-name');
+        $before = $this->snapshot();
+
+        try {
+            $this->post(1)->attachTerms('category', ['<b></b>']);
+            $this->fail('TermNotFound expected');
+        } catch (TermNotFound $e) {
+            $this->assertSame(['<b></b>'], $e->missing());
+        }
+
+        $this->assertSame($before, $this->snapshot());
     }
 
     public function test_name_left_empty_by_removing_tags_throws(): void
