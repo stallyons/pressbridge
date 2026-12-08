@@ -131,6 +131,10 @@ class CommentComposeEvidenceTest extends IntegrationTestCase
                 $this->without($actual),
                 "{$label}: {$name} row"
             );
+            // The seed's dates have local time equal to GMT and this test
+            // runs in UTC, so the offset is 0 on both sides: this checks the
+            // pair is written and well formed, not a timezone conversion
+            // (the unit tests cover that).
             $this->assertSame(
                 strtotime($expected['comment_date_gmt']) - strtotime($expected['comment_date']),
                 strtotime($actual['comment_date_gmt']) - strtotime($actual['comment_date']),
