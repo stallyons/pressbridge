@@ -11,7 +11,6 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Query\Builder;
-use Illuminate\Database\Query\Expression;
 use Illuminate\Support\Carbon;
 use InvalidArgumentException;
 use LogicException;
@@ -502,9 +501,13 @@ class Post extends Model
             ->where($this->getKeyName(), $id);
 
         // Built by hand rather than with update(['comment_count' => $count]):
-        // a query as an update value needs illuminate 10 or later.
+        // a query as an update value needs illuminate 10 or later. Every name
+        // is quoted by the grammar and every value is a binding.
         $connection = $post->getConnection();
-        $sql = $post->getGrammar()->compileUpdate($post, ['comment_count' => new Expression('('.$count->toSql().')')]);
+        $grammar = $post->getGrammar();
+        $sql = 'update '.$grammar->wrapTable($this->getTable())
+            .' set '.$grammar->wrap('comment_count').' = ('.$count->toSql().')'
+            .' where '.$grammar->wrap($this->getKeyName()).' = ?';
 
         $stored = $connection->transaction(static function () use ($connection, $sql, $count, $post): int {
             // The post row first, as Comment::compose() locks it: writers on

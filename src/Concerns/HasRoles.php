@@ -236,23 +236,24 @@ trait HasRoles
     {
         $needle = serialize($role).'b:1;';
         $pattern = '%'.strtr($needle, ['!' => '!!', '%' => '!%', '_' => '!_']).'%';
-        $column = $match->getGrammar()->wrap('usermeta.meta_value');
         $connection = $match->getConnection();
+        // The SQL stays a fixed string: inside this subquery meta_value can only
+        // be usermeta's column, because the users table has none.
 
         switch ($connection instanceof Connection ? $connection->getDriverName() : '') {
             case 'mysql':
             case 'mariadb':
                 // Compared as bytes, so the column's case- and accent-insensitive collation is not used.
-                $match->orWhereRaw("{$column} LIKE CAST(? AS BINARY) ESCAPE '!'", [$pattern]);
+                $match->orWhereRaw("meta_value LIKE CAST(? AS BINARY) ESCAPE '!'", [$pattern]);
 
                 break;
             case 'sqlite':
                 // SQLite's LIKE ignores ASCII case; instr() does not.
-                $match->orWhereRaw("({$column} LIKE ? ESCAPE '!' AND instr({$column}, ?) > 0)", [$pattern, $needle]);
+                $match->orWhereRaw("(meta_value LIKE ? ESCAPE '!' AND instr(meta_value, ?) > 0)", [$pattern, $needle]);
 
                 break;
             default:
-                $match->orWhereRaw("{$column} LIKE ? ESCAPE '!'", [$pattern]);
+                $match->orWhereRaw("meta_value LIKE ? ESCAPE '!'", [$pattern]);
         }
     }
 
