@@ -127,6 +127,7 @@ Notes:
 - Reading an unknown attribute such as `$post->subtitle` loads the post's meta once. When looping over many posts, use `Post::withMeta(['price', 'color'])` (only the keys you read) or `Post::with('meta')` to avoid one query per post. With `Model::preventLazyLoading()` on, Laravel throws for posts loaded as part of a multi-row result; a post fetched on its own (such as with `find()`) still loads its meta lazily.
 - Writing meta on a post that is not saved yet throws a `LogicException`.
 - Meta keys must be non-empty strings (WordPress refuses `''` and `'0'`). Keys and values are checked before anything is written, so an invalid pair in `saveMeta([...])` or `createMeta([...])` throws an `InvalidArgumentException` and writes nothing. Numeric keys such as `'5'` must be saved one at a time, because PHP turns them into integer array keys.
+- If a model event cancels a meta write (a `creating`, `saving` or `updating` listener returns `false`), `saveMeta()` returns `false` and `createMeta()` throws a `RuntimeException`. Pairs written before the cancelled one stay written; wrap the call in a transaction to make it all-or-nothing.
 
 #### Meta casts and aliases
 

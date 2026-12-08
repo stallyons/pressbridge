@@ -43,5 +43,6 @@ Work towards **2.0.0** (Laravel 9–13, PHP 8.0–8.5).
 - `Comment::compose()` writes a comment the way WordPress writes one (every column, both dates, meta) and updates the post's `comment_count`, in one transaction; the status defaults to pending. `$post->recountComments()` recomputes the count.
 
 ### Fixed
+- A meta insert cancelled by a `creating` or `saving` listener is reported: `saveMeta()` returns `false`, `createMeta()` throws a `RuntimeException`, and `Post::compose()->meta([...])->save()` throws and rolls the whole post back. Before, the cancelled row was silently skipped.
 - `Taxonomy::parent()` joins on the parent term's `term_id`, which is what WordPress stores in the `parent` column. Corcel joined on `term_taxonomy_id` and returned the wrong row wherever the two IDs differ.
 - `$post->main_category` is always a category, never a tag or another taxonomy (Corcel #557).
