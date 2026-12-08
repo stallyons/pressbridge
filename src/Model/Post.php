@@ -22,6 +22,7 @@ use Stallyons\PressBridge\Concerns\OrderScopes;
 use Stallyons\PressBridge\Exceptions\TermNotFound;
 use Stallyons\PressBridge\Model;
 use Stallyons\PressBridge\Model\Builder\PostBuilder;
+use Stallyons\PressBridge\Model\Builder\PostComposer;
 use Stallyons\PressBridge\Model\Meta\MetaCollection;
 use Stallyons\PressBridge\Model\Meta\PostMeta;
 use Stallyons\PressBridge\Model\Meta\ThumbnailMeta;
@@ -314,6 +315,32 @@ class Post extends Model
         $builder = new PostBuilder($query);
 
         return $builder;
+    }
+
+    /**
+     * Starts writing a complete post: a new one of this class's post type,
+     * or the given saved post. Nothing is written until save().
+     *
+     * @return PostComposer<static>
+     *
+     * @throws InvalidArgumentException for an unsaved post or one of another class
+     */
+    public static function compose(?Post $post = null): PostComposer
+    {
+        if ($post !== null && (! $post->exists || ! $post instanceof static)) {
+            throw new InvalidArgumentException(sprintf(
+                '%s::compose() takes a saved %s.',
+                static::class,
+                static::class
+            ));
+        }
+
+        $model = $post ?? static::query()->getModel();
+
+        /** @var PostComposer<static> $composer */
+        $composer = new PostComposer($model, $model->postType);
+
+        return $composer;
     }
 
     /**
