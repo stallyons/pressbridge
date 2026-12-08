@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Stallyons\PressBridge\Tests\Unit\Tools\Fixtures;
+namespace Stallyons\PressBridge\Tests\Unit\Tools\FixtureBuilder;
 
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -47,6 +47,14 @@ class BuildPlanTest extends TestCase
         $this->assertMatchesRegularExpression('/^[a-z0-9_]+$/', $name);
     }
 
+    public function test_database_name_over_mysql_limit_throws(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('64');
+
+        BuildPlan::databaseName('7.1-'.str_repeat('a', 60));
+    }
+
     public function test_output_dir(): void
     {
         $this->assertSame('/repo/tests/fixtures/wp/7.1-xyz', BuildPlan::outputDir('/repo', '7.1-xyz'));
@@ -69,7 +77,8 @@ class BuildPlanTest extends TestCase
         return [
             'no trailing underscore' => ['wp'],
             'empty' => [''],
-            'only underscore' => ['_x'],
+            'leading underscore without end' => ['_x'],
+            'only underscore' => ['_'],
             'uppercase' => ['WP_'],
             'dash' => ['a-b_'],
             'quote' => ["a'_"],

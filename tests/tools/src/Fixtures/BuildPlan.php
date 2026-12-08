@@ -18,7 +18,13 @@ final class BuildPlan
 
     public static function databaseName(string $label): string
     {
-        return 'pressbridge_'.preg_replace('/[^a-z0-9]+/', '_', strtolower($label));
+        $name = 'pressbridge_'.preg_replace('/[^a-z0-9]+/', '_', strtolower($label));
+
+        if (strlen($name) > 64) {
+            throw new InvalidArgumentException("Database name \"{$name}\" is longer than MySQL's 64-character limit.");
+        }
+
+        return $name;
     }
 
     public static function outputDir(string $root, string $label): string

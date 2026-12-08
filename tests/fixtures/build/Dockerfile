@@ -5,14 +5,20 @@ FROM php:${PHP}-cli
 
 ARG WP_CLI=3.0.1
 
-# Old PHP images are based on end-of-life Debian releases (stretch, buster,
-# bullseye): their packages now live on archive.debian.org.
-RUN if grep -qsE 'stretch|buster|bullseye' /etc/apt/sources.list; then \
-        sed -i -e 's#deb.debian.org#archive.debian.org#g' -e 's#security.debian.org#archive.debian.org#g' -e '/-updates/d' /etc/apt/sources.list; \
+# Old PHP images sit on end-of-life Debian releases (jessie, stretch, buster,
+# bullseye): their packages live on archive.debian.org, and the archived
+# Release files and keys are expired, so the sources are marked trusted.
+RUN if grep -qsE '(jessie|stretch|buster|bullseye)' /etc/apt/sources.list; then \
+        sed -i -E \
+            -e 's#https?://security\.debian\.org(/debian-security)?/?#http://archive.debian.org/debian-security/#' \
+            -e 's#https?://deb\.debian\.org/debian#http://archive.debian.org/debian#' \
+            -e '/-updates/d' \
+            -e 's#^deb #deb [trusted=yes] #' \
+            /etc/apt/sources.list; \
         echo 'Acquire::Check-Valid-Until "false";' > /etc/apt/apt.conf.d/99archive; \
     fi \
     && apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates curl unzip libzip-dev \
+    && apt-get install -y --no-install-recommends --allow-unauthenticated ca-certificates curl unzip libzip-dev \
     && rm -rf /var/lib/apt/lists/*
 
 RUN docker-php-ext-install mysqli zip \

@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Stallyons\PressBridge\Tests\Unit\Tools\Fixtures;
+namespace Stallyons\PressBridge\Tests\Unit\Tools\FixtureBuilder;
 
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
