@@ -53,6 +53,9 @@ trait MetaFields
     /** @var array<class-string, array<string, string>> */
     private static array $resolvedMetaAliases = [];
 
+    /** @var array<class-string, array<string, bool>> */
+    private static array $metaCastSupport = [];
+
     /**
      * The key lists of the withMeta() eager loads, by their constraint.
      *
@@ -108,10 +111,10 @@ trait MetaFields
      */
     public function getMeta(string $key): mixed
     {
-        [$metaKey, $castKey, $probe] = $this->resolveMetaRead($key);
+        [$metaKey, $castKey, $type] = $this->resolveMetaRead($key);
         $value = $this->getRawMeta($metaKey);
 
-        return $probe === null ? $value : $this->castMetaValue($probe, $castKey, $value);
+        return $type === null ? $value : $this->castMetaValue($this->newMetaCastProbe($castKey, $type), $castKey, $value);
     }
 
     /**
@@ -789,20 +792,20 @@ trait MetaFields
 
     /**
      * Resolves a read: the meta key to fetch, the key whose cast applies and
-     * a model that casts it (null: no cast). The cast type is checked here,
-     * before anything is fetched.
+     * its cast type (null: no cast). The cast type is checked here, before
+     * anything is fetched.
      *
-     * @return array{string, string, Model|null}
+     * @return array{string, string, string|null}
      */
     private function resolveMetaRead(string $name): array
     {
         $metaKey = $this->metaAliases()[$name] ?? $this->aliasedMetaKey($name) ?? $name;
 
-        foreach (array_unique([$name, $metaKey]) as $key) {
-            $probe = $this->metaCastFor($key);
+        foreach ($name === $metaKey ? [$name] : [$name, $metaKey] as $key) {
+            $type = $this->metaCastFor($key);
 
-            if ($probe !== null) {
-                return [$metaKey, $key, $probe];
+            if ($type !== null) {
+                return [$metaKey, $key, $type];
             }
         }
 
@@ -810,22 +813,24 @@ trait MetaFields
     }
 
     /**
-     * The cast model for a key's $metaCasts entry, or its meta-eligible
+     * The cast type of a key's $metaCasts entry, or of its meta-eligible
      * $casts entry. A $metaCasts entry of an unsupported type throws.
      */
-    private function metaCastFor(string $key): ?Model
+    private function metaCastFor(string $key): ?string
     {
-        // Read as declared: a subclass may hold any value, which is checked here.
-        $casts = $this->metaSetting('metaCasts');
-
-        if (! is_array($casts) || ! array_key_exists($key, $casts)) {
-            return $this->metaCastFromCasts($key);
+        if (array_key_exists($key, $this->metaCasts)) {
+            return $this->checkedMetaCast($key, $this->metaCasts[$key]);
         }
 
-        $type = $casts[$key];
-        $probe = is_string($type) ? $this->metaCastProbe($key, $type) : null;
+        return $this->metaCastFromCasts($key);
+    }
 
-        if ($probe === null) {
+    /**
+     * A $metaCasts type, checked: a subclass may declare any value.
+     */
+    private function checkedMetaCast(string $key, mixed $type): string
+    {
+        if (! is_string($type) || ! $this->supportsMetaCast($key, $type)) {
             throw new InvalidArgumentException(sprintf(
                 'The meta cast for "%s" has the unsupported type "%s": use a cast type that $casts takes, other than encrypted and hashed.',
                 $key,
@@ -833,15 +838,20 @@ trait MetaFields
             ));
         }
 
-        return $probe;
+        return $type;
     }
 
-    private function metaCastFromCasts(string $key): ?Model
+    private function metaCastFromCasts(string $key): ?string
     {
-        $type = $this->getCasts()[$key] ?? null;
+        $casts = $this->getCasts();
 
-        if (! is_string($type)
-            || array_key_exists($key, $this->attributes)
+        if (! isset($casts[$key])) {
+            return null;
+        }
+
+        $type = $casts[$key];
+
+        if (array_key_exists($key, $this->attributes)
             || $this->isTableColumn($key)
             || method_exists($this, $key)
             || $this->relationLoaded($key)
@@ -852,42 +862,51 @@ trait MetaFields
             return null;
         }
 
-        return $this->metaCastProbe($key, $type);
+        return $this->supportsMetaCast($key, $type) ? $type : null;
+    }
+
+    /**
+     * Whether the meta read supports the cast type: not encrypted, hashed,
+     * an unknown type or a class that is neither a cast nor a backed enum.
+     * The answer depends only on the class and the type, so it is kept.
+     */
+    private function supportsMetaCast(string $key, string $type): bool
+    {
+        $cached = self::$metaCastSupport[static::class][$type] ?? null;
+
+        if ($cached !== null) {
+            return $cached;
+        }
+
+        $probe = $this->newMetaCastProbe($key, $type);
+        $normalized = $probe->getCastType($key);
+
+        if (str_starts_with($normalized, 'encrypted') || $normalized === 'hashed') {
+            $supported = false;
+        } elseif (in_array($normalized, static::$primitiveCastTypes, true)) {
+            $supported = true;
+        } else {
+            $class = $probe->parseCasterClass($type);
+            $supported = class_exists($class) && (is_subclass_of($class, 'BackedEnum')
+                || is_subclass_of($class, CastsAttributes::class)
+                || is_subclass_of($class, CastsInboundAttributes::class)
+                || is_subclass_of($class, Castable::class));
+        }
+
+        return self::$metaCastSupport[static::class][$type] = $supported;
     }
 
     /**
      * A throwaway copy of this model whose only cast is $type on $key, so
-     * Laravel's own cast code runs on meta values without touching this
-     * model's casts, attributes or cast cache. Null when the meta read does
-     * not support the type (encrypted, hashed, unknown types and classes
-     * that are not casts or backed enums).
+     * Laravel's own cast code runs on a meta value without touching this
+     * model's casts, attributes or cast cache. A new one for every read.
      */
-    private function metaCastProbe(string $key, string $type): ?Model
+    private function newMetaCastProbe(string $key, string $type): Model
     {
         $probe = clone $this;
         $probe->casts = [$key => $type];
-        $normalized = $probe->getCastType($key);
 
-        if (str_starts_with($normalized, 'encrypted') || $normalized === 'hashed') {
-            return null;
-        }
-
-        if (in_array($normalized, static::$primitiveCastTypes, true)) {
-            return $probe;
-        }
-
-        $class = $probe->parseCasterClass($type);
-
-        if (! class_exists($class)) {
-            return null;
-        }
-
-        $supported = is_subclass_of($class, 'BackedEnum')
-            || is_subclass_of($class, CastsAttributes::class)
-            || is_subclass_of($class, CastsInboundAttributes::class)
-            || is_subclass_of($class, Castable::class);
-
-        return $supported ? $probe : null;
+        return $probe;
     }
 
     /**

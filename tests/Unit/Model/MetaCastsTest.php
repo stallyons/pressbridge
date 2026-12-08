@@ -20,6 +20,7 @@ use Stallyons\PressBridge\Model\Post;
 use Stallyons\PressBridge\Tests\Support\Casts\RecordingCast;
 use Stallyons\PressBridge\Tests\Support\Enums\ChannelStatus;
 use Stallyons\PressBridge\Tests\Support\Models\Channel;
+use Stallyons\PressBridge\Tests\Support\Models\CloneCountingChannel;
 use Stallyons\PressBridge\Tests\Support\Models\ReadmeProduct;
 use Stallyons\PressBridge\Tests\Support\WordPressSchema;
 use Stallyons\PressBridge\Tests\TestCase;
@@ -723,5 +724,38 @@ class MetaCastsTest extends TestCase
 
         $both = Channel::withMeta(['cost', 'price', 'count'])->findOrFail(1);
         $this->assertSame(['price', 'count'], $both->meta->loadedKeys());
+    }
+
+    public function test_meta_reads_do_cast_work_only_when_a_cast_applies(): void
+    {
+        $this->db()->table('postmeta')->insert(['post_id' => 1, 'meta_key' => 'subtitle', 'meta_value' => 'Hello']);
+        $channel = CloneCountingChannel::query()->with('meta')->findOrFail(1);
+        $this->assertInstanceOf(CloneCountingChannel::class, $channel);
+
+        // Warm up: the first read of each cast type may check it once.
+        foreach (['subtitle', 'price', 'cost', 'channel_failures', 'failures', 'missing'] as $key) {
+            $channel->{$key};
+        }
+
+        $clones = function (string $key) use ($channel): int {
+            CloneCountingChannel::$clones = 0;
+            $channel->{$key};
+            $channel->getMeta($key);
+
+            return CloneCountingChannel::$clones;
+        };
+
+        $this->assertSame(0, $clones('subtitle'));
+        $this->assertSame(0, $clones('missing'));
+        $this->assertSame(2, $clones('price'));
+        $this->assertSame(2, $clones('cost'));
+        $this->assertSame(2, $clones('channel_failures'));
+        $this->assertSame(2, $clones('failures'));
+
+        // A $metaCasts change on the instance applies to the next read.
+        $this->setMetaCasts($channel, ['price' => 'string']);
+        $this->assertSame('9.5', $channel->price);
+        $this->setMetaCasts($channel, ['price' => 'nope']);
+        $this->assertThrowsWith(InvalidArgumentException::class, fn () => $channel->price, 'price', 'nope');
     }
 }
