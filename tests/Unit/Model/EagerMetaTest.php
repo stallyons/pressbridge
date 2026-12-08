@@ -357,6 +357,31 @@ class EagerMetaTest extends TestCase
         $this->assertStringContainsString('order by "wp_postmeta"."meta_id" asc', $this->db()->getQueryLog()[0]['query']);
     }
 
+    public function test_meta_id_order_stays_off_queries_that_do_not_read_meta(): void
+    {
+        $post = Post::query()->find(3);
+        $this->assertInstanceOf(Post::class, $post);
+
+        $this->startCounting();
+        $this->assertSame(3, $post->meta()->count());
+        $this->assertStringNotContainsString('order by', $this->db()->getQueryLog()[0]['query']);
+
+        $this->startCounting();
+        $keys = $post->meta()->orderBy('meta_key')->get()->pluck('meta_key')->all();
+        $this->assertSame(['color', 'price', 'price'], $keys);
+        $this->assertStringContainsString('order by "meta_key" asc', $this->db()->getQueryLog()[0]['query']);
+        $this->assertStringNotContainsString('meta_id', $this->db()->getQueryLog()[0]['query']);
+
+        $this->startCounting();
+        $this->assertSame(2, $post->deleteMeta('price'));
+        $deletes = array_values(array_filter(
+            $this->db()->getQueryLog(),
+            static fn (array $entry): bool => str_starts_with((string) $entry['query'], 'delete'),
+        ));
+        $this->assertCount(1, $deletes);
+        $this->assertStringNotContainsString('order by', $deletes[0]['query']);
+    }
+
     public function test_lazy_meta_is_still_complete(): void
     {
         $post = Post::query()->find(1);

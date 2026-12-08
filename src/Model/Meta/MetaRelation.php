@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Stallyons\PressBridge\Model\Meta;
 
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -23,22 +22,6 @@ class MetaRelation extends HasMany
 {
     /** @var list<string>|null */
     private ?array $keys = null;
-
-    /**
-     * Every load reads the rows in meta id order, so the first row of a key
-     * is the same on every path, as in WordPress.
-     *
-     * @param  Builder<TRelatedModel>  $query
-     * @param  TDeclaringModel  $parent
-     * @param  string  $foreignKey
-     * @param  string  $localKey
-     */
-    public function __construct(Builder $query, Model $parent, $foreignKey, $localKey)
-    {
-        parent::__construct($query, $parent, $foreignKey, $localKey);
-
-        $this->query->orderBy($this->related->getQualifiedKeyName());
-    }
 
     /**
      * Limits the rows to these meta keys; null means all meta. Meant for the eager load that withMeta() sets up.
@@ -67,6 +50,26 @@ class MetaRelation extends HasMany
     }
 
     /**
+     * @return Collection<int, TRelatedModel>
+     */
+    public function getResults()
+    {
+        $this->orderByMetaId();
+
+        return parent::getResults();
+    }
+
+    /**
+     * @return Collection<int, TRelatedModel>
+     */
+    public function getEager()
+    {
+        $this->orderByMetaId();
+
+        return parent::getEager();
+    }
+
+    /**
      * @param  array<int, TDeclaringModel>  $models
      * @param  Collection<int, TRelatedModel>  $results
      * @param  string  $relation
@@ -89,5 +92,23 @@ class MetaRelation extends HasMany
         }
 
         return $models;
+    }
+
+    /**
+     * Loading meta reads the rows in meta id order, so the first row of a
+     * key is the same on every path, as in WordPress. The id comes after
+     * any order already set (a with() constraint's, for example).
+     */
+    private function orderByMetaId(): void
+    {
+        $column = $this->related->getQualifiedKeyName();
+
+        foreach ($this->query->getQuery()->orders ?? [] as $order) {
+            if (($order['column'] ?? null) === $column) {
+                return;
+            }
+        }
+
+        $this->query->orderBy($column);
     }
 }
