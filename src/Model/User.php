@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Stallyons\PressBridge\Model;
 
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Stallyons\PressBridge\Concerns\Aliases;
 use Stallyons\PressBridge\Concerns\HasRoles;
@@ -38,6 +39,8 @@ use Stallyons\PressBridge\Model\Meta\UserMeta;
  * @property-read string|null $last_name
  * @property-read string|null $description
  * @property-read string $avatar
+ * @property-read Collection<int, Post> $posts
+ * @property-read Collection<int, Comment> $comments
  * @property-read MetaCollection<int, UserMeta> $meta
  * @property-read MetaCollection<int, UserMeta> $fields
  *
@@ -97,6 +100,16 @@ class User extends Model
     public function posts(): HasMany
     {
         return $this->hasMany(Post::class, 'post_author');
+    }
+
+    /**
+     * The comments the user wrote while logged in (user_id), of every status.
+     *
+     * @return HasMany<Comment, $this>
+     */
+    public function comments(): HasMany
+    {
+        return $this->hasMany(Comment::class, 'user_id');
     }
 
     public function getNicknameAttribute(): ?string

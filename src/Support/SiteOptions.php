@@ -26,4 +26,15 @@ final class SiteOptions
 
         return $value === null ? null : (string) $value;
     }
+
+    /**
+     * The site's db_version option as a number, or null when it is missing
+     * or not numeric.
+     */
+    public static function dbVersion(Model $context): ?int
+    {
+        $value = self::get($context, 'db_version');
+
+        return $value !== null && is_numeric($value) ? (int) $value : null;
+    }
 }

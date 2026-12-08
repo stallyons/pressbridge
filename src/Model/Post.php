@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Query\Builder;
+use Illuminate\Database\Query\Expression;
 use Illuminate\Support\Carbon;
 use InvalidArgumentException;
 use LogicException;
@@ -27,6 +28,7 @@ use Stallyons\PressBridge\Model\Meta\MetaCollection;
 use Stallyons\PressBridge\Model\Meta\PostMeta;
 use Stallyons\PressBridge\Model\Meta\ThumbnailMeta;
 use Stallyons\PressBridge\Support\LinkedTerms;
+use Stallyons\PressBridge\Support\SiteOptions;
 use Stallyons\PressBridge\Support\TermCounter;
 use Stallyons\PressBridge\Support\TermWriter;
 
@@ -66,6 +68,7 @@ use Stallyons\PressBridge\Support\TermWriter;
  * @property-read MetaCollection<int, PostMeta> $fields
  * @property-read ThumbnailMeta|null $thumbnail
  * @property-read string|null $image
+ * @property-read Collection<int, Comment> $comments
  * @property-read Collection<int, Taxonomy> $taxonomies
  * @property-read array<string, array<int|string, string>> $terms
  * @property-read list<string> $keywords
@@ -128,6 +131,15 @@ class Post extends Model
      * @internal
      */
     public const RECOUNT_COLUMNS = ['post_status', 'post_type', 'post_parent'];
+
+    /**
+     * The first db_version from which comments of type "note" are left out
+     * of comment_count. Taken from fixture evidence: the fixtures show
+     * approved notes counted at db_version 60421 (WordPress 6.8) and left
+     * out at 60717 (6.9), the first value at which they show the change.
+     * A missing or non-numeric db_version is read as a current site.
+     */
+    public const NOTES_UNCOUNTED_FROM_DB_VERSION = 60717;
 
     /** The meta key of the featured image. */
     private const THUMBNAIL_KEY = '_thumbnail_id';
@@ -440,6 +452,73 @@ class Post extends Model
     public function children(): HasMany
     {
         return $this->hasMany(Post::class, 'post_parent');
+    }
+
+    /**
+     * The comments on this post (comment_post_ID), of every status and type.
+     * Chain a scope to narrow them: $post->comments()->approved().
+     *
+     * @return HasMany<Comment, $this>
+     */
+    public function comments(): HasMany
+    {
+        return $this->hasMany(Comment::class, 'comment_post_ID');
+    }
+
+    /**
+     * Recomputes comment_count the way WordPress stores it, writes it and
+     * returns it: the post's approved comments (comment_approved '1') of
+     * every type, replies included, except notes on WordPress 6.9 and later
+     * (see NOTES_UNCOUNTED_FROM_DB_VERSION).
+     *
+     * One UPDATE with a COUNT(*) subquery, so the count is never computed
+     * from a stale read. Call it after deleting a comment or changing its
+     * comment_approved, comment_post_ID or comment_type outside
+     * Comment::compose().
+     *
+     * @throws LogicException for a post that is not saved
+     */
+    public function recountComments(): int
+    {
+        if (! $this->exists || ! is_numeric($this->getKey())) {
+            throw new LogicException('Save the post before recounting its comments.');
+        }
+
+        $id = (int) $this->getKey();
+        $version = SiteOptions::dbVersion($this);
+
+        $count = $this->newQueryWithoutScopes()->getQuery()->newQuery()
+            ->from('comments')
+            ->selectRaw('count(*)')
+            ->where('comment_post_ID', $id)
+            ->where('comment_approved', '1');
+
+        if ($version === null || $version >= self::NOTES_UNCOUNTED_FROM_DB_VERSION) {
+            $count->where('comment_type', '!=', 'note');
+        }
+
+        $post = $this->newQueryWithoutScopes()->getQuery()->newQuery()
+            ->from($this->getTable())
+            ->where($this->getKeyName(), $id);
+
+        // Built by hand rather than with update(['comment_count' => $count]):
+        // a query as an update value needs illuminate 10 or later.
+        $connection = $post->getConnection();
+        $sql = $post->getGrammar()->compileUpdate($post, ['comment_count' => new Expression('('.$count->toSql().')')]);
+
+        $stored = $connection->transaction(static function () use ($connection, $sql, $count, $post): int {
+            // The post row first, as Comment::compose() locks it: writers on
+            // one post then queue instead of deadlocking on its comment rows.
+            (clone $post)->lockForUpdate()->value('comment_count');
+            $connection->update($sql, array_merge($count->getBindings(), $post->getBindings()));
+
+            return (int) (clone $post)->value('comment_count');
+        });
+
+        $this->setAttribute('comment_count', $stored);
+        $this->syncOriginalAttribute('comment_count');
+
+        return $stored;
     }
 
     /**

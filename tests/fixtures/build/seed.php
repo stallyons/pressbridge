@@ -440,4 +440,72 @@ foreach ($pb_cap_logins as $pb_login => $pb_id) {
 update_option('pb_cap_evidence', $pb_cap_evidence);
 update_option('pb_user_ids', $pb_role_ids);
 
+// 13. Comment evidence, appended so the rows above keep their ids.
+//     Two posts: one gets five comments written by wp_insert_comment (guest,
+//     reply, pending, pingback, note), the twin stays empty. The ids, the
+//     count WordPress reports and the stored comment_count go to the option
+//     pb_comment_evidence.
+$pb_evidence_post = $pb_post('pb-comment-evidence', 'PB Comment Evidence', '<p>Comment evidence.</p>', [
+    'post_author' => $pb_users['admin'],
+]);
+$pb_twin_post = $pb_post('pb-comment-evidence-twin', 'PB Comment Evidence Twin', '<p>Comment evidence twin.</p>', [
+    'post_author' => $pb_users['admin'],
+]);
+$pb_evidence_user = get_userdata($pb_users['editor1']);
+$pb_evidence_comment = function ($row) use ($pb_fail, $pb_evidence_post, $pb_date) {
+    return (int) $pb_fail('evidence comment', wp_insert_comment(array_merge([
+        'comment_post_ID' => $pb_evidence_post,
+        'comment_date' => $pb_date,
+        'comment_date_gmt' => $pb_date,
+    ], $row)));
+};
+$pb_evidence_guest = $pb_evidence_comment([
+    'comment_author' => 'PB Guest',
+    'comment_author_email' => 'guest@pressbridge.test',
+    'comment_content' => 'PB evidence comment',
+    'comment_approved' => 1,
+]);
+$pb_evidence_reply = $pb_evidence_comment([
+    'user_id' => $pb_users['editor1'],
+    'comment_author' => $pb_evidence_user->display_name,
+    'comment_author_email' => $pb_evidence_user->user_email,
+    'comment_author_url' => $pb_evidence_user->user_url,
+    'comment_content' => 'PB evidence reply',
+    'comment_parent' => $pb_evidence_guest,
+    'comment_approved' => 1,
+]);
+$pb_evidence_pending = $pb_evidence_comment([
+    'comment_author' => 'PB Pending',
+    'comment_author_email' => 'pending@pressbridge.test',
+    'comment_content' => 'PB pending comment',
+    'comment_approved' => 0,
+]);
+$pb_evidence_pingback = $pb_evidence_comment([
+    'comment_author' => 'PB Ping',
+    'comment_author_url' => 'https://example.com/ping',
+    'comment_content' => 'PB pingback',
+    'comment_type' => 'pingback',
+    'comment_approved' => 1,
+]);
+$pb_evidence_note = $pb_evidence_comment([
+    'comment_author' => 'PB Note',
+    'comment_content' => 'PB note',
+    'comment_type' => 'note',
+    'comment_approved' => 1,
+]);
+clean_post_cache($pb_evidence_post);
+update_option('pb_comment_evidence', [
+    'post' => $pb_evidence_post,
+    'twin' => $pb_twin_post,
+    'ids' => [
+        'guest' => $pb_evidence_guest,
+        'reply' => $pb_evidence_reply,
+        'pending' => $pb_evidence_pending,
+        'pingback' => $pb_evidence_pingback,
+        'note' => $pb_evidence_note,
+    ],
+    'count' => (int) get_comments_number($pb_evidence_post),
+    'stored' => (int) get_post($pb_evidence_post)->comment_count,
+]);
+
 WP_CLI::success('Seeded the fixture site.');

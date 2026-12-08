@@ -39,6 +39,8 @@ Work towards **2.0.0** (Laravel 9–13, PHP 8.0–8.5).
 - Roles and capabilities: `roles()`, `hasRole()`, `capabilities()`, `hasCapability()` and `roleDefinitions()` read what WordPress stores (custom roles included), and the `User::role()` scope finds users by role.
 - `assignRole()` and `removeRole()` write the capabilities row and `user_level` the way WordPress writes them, in one transaction.
 - `hasCapability()` denies the capabilities WordPress decides from its configuration (`do_not_allow`, file editing, plugin, theme, core and language updates, unfiltered HTML and uploads) unless they are listed in the new config key `capabilities.allow`, and on a multisite database also the user, plugin, theme, core and `unfiltered_html` capabilities WordPress keeps for super admins.
+- Comments: the `Comment` model with Corcel's `findByPostId()`, `post`, `parent` / `original`, `replies`, `isApproved()`, `isReply()`, `hasReplies()` and the `approved()` scope, plus the new `pending()`, `spam()`, `inTrash()`, `ofType()` and `topLevel()` scopes, `$comment->user`, commentmeta, `$post->comments` and `$user->comments`.
+- `Comment::compose()` writes a comment the way WordPress writes one (every column, both dates, meta) and updates the post's `comment_count`, in one transaction; the status defaults to pending. `$post->recountComments()` recomputes the count.
 
 ### Fixed
 - `Taxonomy::parent()` joins on the parent term's `term_id`, which is what WordPress stores in the `parent` column. Corcel joined on `term_taxonomy_id` and returned the wrong row wherever the two IDs differ.
