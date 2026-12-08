@@ -423,6 +423,16 @@ class Post extends Model
     }
 
     /**
+     * The user who wrote the post (post_author).
+     *
+     * @return BelongsTo<User, $this>
+     */
+    public function author(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'post_author');
+    }
+
+    /**
      * Every row whose post_parent is this post, of any post type.
      *
      * @return HasMany<Post, $this>
