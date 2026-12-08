@@ -287,7 +287,7 @@
                 "pb_file": {
                     "formatted": "http://pressbridge.test/wp-content/uploads/pb-acf-file.txt",
                     "key": "field_pb_file",
-                    "raw": "26",
+                    "raw": "29",
                     "type": "file"
                 },
                 "pb_google_map": {
@@ -320,21 +320,21 @@
                 },
                 "pb_image": {
                     "formatted": {
-                        "ID": 25,
+                        "ID": 28,
                         "alt": "",
                         "author": "2",
                         "caption": "",
-                        "date": "2026-01-01 10:25:00",
+                        "date": "2026-01-01 10:28:00",
                         "description": "",
                         "filename": "pb-acf-image.png",
                         "filesize": 73,
                         "height": 2,
                         "icon": "http://pressbridge.test/wp-includes/images/media/default.png",
-                        "id": 25,
-                        "link": "http://pressbridge.test/?attachment_id=25",
+                        "id": 28,
+                        "link": "http://pressbridge.test/?attachment_id=28",
                         "menu_order": 0,
                         "mime_type": "image/png",
-                        "modified": "2026-01-01 10:25:00",
+                        "modified": "2026-01-01 10:28:00",
                         "name": "pb-acf-image",
                         "sizes": {
                             "1536x1536": "http://pressbridge.test/wp-content/uploads/pb-acf-image.png",
@@ -365,7 +365,7 @@
                         "width": 2
                     },
                     "key": "field_pb_image",
-                    "raw": "25",
+                    "raw": "28",
                     "type": "image"
                 },
                 "pb_link": {
@@ -409,10 +409,10 @@
                 "pb_post_object": {
                     "formatted": {
                         "class": "WP_Post",
-                        "id": 27
+                        "id": 30
                     },
                     "key": "field_pb_post_object",
-                    "raw": "27",
+                    "raw": "30",
                     "type": "post_object"
                 },
                 "pb_radio": {
@@ -429,12 +429,12 @@
                 },
                 "pb_relationship": {
                     "formatted": [
-                        27,
+                        30,
                         6
                     ],
                     "key": "field_pb_relationship",
                     "raw": [
-                        "27",
+                        "30",
                         "6"
                     ],
                     "type": "relationship"
@@ -524,11 +524,11 @@
             "post:pb-post-sticky": {
                 "pb_relationship": {
                     "formatted": [
-                        127
+                        130
                     ],
                     "key": "field_pb_relationship",
                     "raw": [
-                        "127"
+                        "130"
                     ],
                     "type": "relationship"
                 }
@@ -547,9 +547,9 @@
                     "type": "true_false"
                 },
                 "pb_term_image": {
-                    "formatted": 25,
+                    "formatted": 28,
                     "key": "field_pb_term_image",
-                    "raw": "25",
+                    "raw": "28",
                     "type": "image"
                 },
                 "pb_term_text": {
@@ -587,8 +587,8 @@
             }
         },
         "pro": false,
-        "relationship_decoy": 127,
-        "relationship_target": 27,
+        "relationship_decoy": 130,
+        "relationship_target": 30,
         "version": "6.8.12"
     },
     "application_passwords": {
@@ -601,8 +601,10 @@
         ]
     },
     "attachments": {
-        "pb-acf-file": 26,
-        "pb-acf-image": 25,
+        "pb-acf-file": 29,
+        "pb-acf-image": 28,
+        "pb-media-draft": 26,
+        "pb-media-published": 25,
         "pb-pixel": 5
     },
     "counts": {
@@ -614,12 +616,13 @@
                 "publish": 4
             },
             "attachment": {
-                "inherit": 3
+                "inherit": 5
             },
             "book": {
                 "publish": 3
             },
             "nav_menu_item": {
+                "draft": 1,
                 "publish": 4
             },
             "page": {
@@ -702,252 +705,252 @@
     "php": "8.4.28",
     "posts": {
         "field_pb_button_group": {
-            "id": 144,
-            "status": "publish",
-            "type": "acf-field"
-        },
-        "field_pb_checkbox": {
-            "id": 142,
-            "status": "publish",
-            "type": "acf-field"
-        },
-        "field_pb_color": {
-            "id": 158,
-            "status": "publish",
-            "type": "acf-field"
-        },
-        "field_pb_comment_email": {
-            "id": 175,
-            "status": "publish",
-            "type": "acf-field"
-        },
-        "field_pb_comment_rating": {
-            "id": 174,
-            "status": "publish",
-            "type": "acf-field"
-        },
-        "field_pb_comment_text": {
-            "id": 173,
-            "status": "publish",
-            "type": "acf-field"
-        },
-        "field_pb_date": {
-            "id": 153,
-            "status": "publish",
-            "type": "acf-field"
-        },
-        "field_pb_date_empty": {
-            "id": 154,
-            "status": "publish",
-            "type": "acf-field"
-        },
-        "field_pb_datetime": {
-            "id": 156,
-            "status": "publish",
-            "type": "acf-field"
-        },
-        "field_pb_datetime_empty": {
-            "id": 157,
-            "status": "publish",
-            "type": "acf-field"
-        },
-        "field_pb_email": {
-            "id": 133,
-            "status": "publish",
-            "type": "acf-field"
-        },
-        "field_pb_file": {
-            "id": 139,
-            "status": "publish",
-            "type": "acf-field"
-        },
-        "field_pb_google_map": {
-            "id": 152,
-            "status": "publish",
-            "type": "acf-field"
-        },
-        "field_pb_group": {
-            "id": 159,
-            "status": "publish",
-            "type": "acf-field"
-        },
-        "field_pb_group_count": {
-            "id": 161,
-            "status": "publish",
-            "type": "acf-field"
-        },
-        "field_pb_group_title": {
-            "id": 160,
-            "status": "publish",
-            "type": "acf-field"
-        },
-        "field_pb_image": {
-            "id": 138,
-            "status": "publish",
-            "type": "acf-field"
-        },
-        "field_pb_link": {
-            "id": 146,
-            "status": "publish",
-            "type": "acf-field"
-        },
-        "field_pb_number": {
-            "id": 131,
-            "status": "publish",
-            "type": "acf-field"
-        },
-        "field_pb_oembed": {
-            "id": 137,
-            "status": "publish",
-            "type": "acf-field"
-        },
-        "field_pb_page_link": {
-            "id": 148,
-            "status": "publish",
-            "type": "acf-field"
-        },
-        "field_pb_password": {
-            "id": 135,
-            "status": "publish",
-            "type": "acf-field"
-        },
-        "field_pb_post_object": {
             "id": 147,
             "status": "publish",
             "type": "acf-field"
         },
-        "field_pb_radio": {
-            "id": 143,
-            "status": "publish",
-            "type": "acf-field"
-        },
-        "field_pb_range": {
-            "id": 132,
-            "status": "publish",
-            "type": "acf-field"
-        },
-        "field_pb_relationship": {
-            "id": 149,
-            "status": "publish",
-            "type": "acf-field"
-        },
-        "field_pb_select": {
-            "id": 140,
-            "status": "publish",
-            "type": "acf-field"
-        },
-        "field_pb_select_multiple": {
-            "id": 141,
-            "status": "publish",
-            "type": "acf-field"
-        },
-        "field_pb_taxonomy": {
-            "id": 150,
-            "status": "publish",
-            "type": "acf-field"
-        },
-        "field_pb_term_color": {
-            "id": 164,
-            "status": "publish",
-            "type": "acf-field"
-        },
-        "field_pb_term_flag": {
-            "id": 166,
-            "status": "publish",
-            "type": "acf-field"
-        },
-        "field_pb_term_image": {
-            "id": 165,
-            "status": "publish",
-            "type": "acf-field"
-        },
-        "field_pb_term_text": {
-            "id": 163,
-            "status": "publish",
-            "type": "acf-field"
-        },
-        "field_pb_text": {
-            "id": 129,
-            "status": "publish",
-            "type": "acf-field"
-        },
-        "field_pb_textarea": {
-            "id": 130,
-            "status": "publish",
-            "type": "acf-field"
-        },
-        "field_pb_time": {
-            "id": 155,
-            "status": "publish",
-            "type": "acf-field"
-        },
-        "field_pb_true_false": {
+        "field_pb_checkbox": {
             "id": 145,
             "status": "publish",
             "type": "acf-field"
         },
-        "field_pb_url": {
-            "id": 134,
+        "field_pb_color": {
+            "id": 161,
             "status": "publish",
             "type": "acf-field"
         },
-        "field_pb_user": {
-            "id": 151,
+        "field_pb_comment_email": {
+            "id": 178,
             "status": "publish",
             "type": "acf-field"
         },
-        "field_pb_user_date": {
-            "id": 170,
+        "field_pb_comment_rating": {
+            "id": 177,
             "status": "publish",
             "type": "acf-field"
         },
-        "field_pb_user_manager": {
-            "id": 171,
+        "field_pb_comment_text": {
+            "id": 176,
             "status": "publish",
             "type": "acf-field"
         },
-        "field_pb_user_select": {
-            "id": 169,
+        "field_pb_date": {
+            "id": 156,
             "status": "publish",
             "type": "acf-field"
         },
-        "field_pb_user_text": {
-            "id": 168,
+        "field_pb_date_empty": {
+            "id": 157,
             "status": "publish",
             "type": "acf-field"
         },
-        "field_pb_wysiwyg": {
+        "field_pb_datetime": {
+            "id": 159,
+            "status": "publish",
+            "type": "acf-field"
+        },
+        "field_pb_datetime_empty": {
+            "id": 160,
+            "status": "publish",
+            "type": "acf-field"
+        },
+        "field_pb_email": {
             "id": 136,
             "status": "publish",
             "type": "acf-field"
         },
-        "group_pb_comment_fields": {
+        "field_pb_file": {
+            "id": 142,
+            "status": "publish",
+            "type": "acf-field"
+        },
+        "field_pb_google_map": {
+            "id": 155,
+            "status": "publish",
+            "type": "acf-field"
+        },
+        "field_pb_group": {
+            "id": 162,
+            "status": "publish",
+            "type": "acf-field"
+        },
+        "field_pb_group_count": {
+            "id": 164,
+            "status": "publish",
+            "type": "acf-field"
+        },
+        "field_pb_group_title": {
+            "id": 163,
+            "status": "publish",
+            "type": "acf-field"
+        },
+        "field_pb_image": {
+            "id": 141,
+            "status": "publish",
+            "type": "acf-field"
+        },
+        "field_pb_link": {
+            "id": 149,
+            "status": "publish",
+            "type": "acf-field"
+        },
+        "field_pb_number": {
+            "id": 134,
+            "status": "publish",
+            "type": "acf-field"
+        },
+        "field_pb_oembed": {
+            "id": 140,
+            "status": "publish",
+            "type": "acf-field"
+        },
+        "field_pb_page_link": {
+            "id": 151,
+            "status": "publish",
+            "type": "acf-field"
+        },
+        "field_pb_password": {
+            "id": 138,
+            "status": "publish",
+            "type": "acf-field"
+        },
+        "field_pb_post_object": {
+            "id": 150,
+            "status": "publish",
+            "type": "acf-field"
+        },
+        "field_pb_radio": {
+            "id": 146,
+            "status": "publish",
+            "type": "acf-field"
+        },
+        "field_pb_range": {
+            "id": 135,
+            "status": "publish",
+            "type": "acf-field"
+        },
+        "field_pb_relationship": {
+            "id": 152,
+            "status": "publish",
+            "type": "acf-field"
+        },
+        "field_pb_select": {
+            "id": 143,
+            "status": "publish",
+            "type": "acf-field"
+        },
+        "field_pb_select_multiple": {
+            "id": 144,
+            "status": "publish",
+            "type": "acf-field"
+        },
+        "field_pb_taxonomy": {
+            "id": 153,
+            "status": "publish",
+            "type": "acf-field"
+        },
+        "field_pb_term_color": {
+            "id": 167,
+            "status": "publish",
+            "type": "acf-field"
+        },
+        "field_pb_term_flag": {
+            "id": 169,
+            "status": "publish",
+            "type": "acf-field"
+        },
+        "field_pb_term_image": {
+            "id": 168,
+            "status": "publish",
+            "type": "acf-field"
+        },
+        "field_pb_term_text": {
+            "id": 166,
+            "status": "publish",
+            "type": "acf-field"
+        },
+        "field_pb_text": {
+            "id": 132,
+            "status": "publish",
+            "type": "acf-field"
+        },
+        "field_pb_textarea": {
+            "id": 133,
+            "status": "publish",
+            "type": "acf-field"
+        },
+        "field_pb_time": {
+            "id": 158,
+            "status": "publish",
+            "type": "acf-field"
+        },
+        "field_pb_true_false": {
+            "id": 148,
+            "status": "publish",
+            "type": "acf-field"
+        },
+        "field_pb_url": {
+            "id": 137,
+            "status": "publish",
+            "type": "acf-field"
+        },
+        "field_pb_user": {
+            "id": 154,
+            "status": "publish",
+            "type": "acf-field"
+        },
+        "field_pb_user_date": {
+            "id": 173,
+            "status": "publish",
+            "type": "acf-field"
+        },
+        "field_pb_user_manager": {
+            "id": 174,
+            "status": "publish",
+            "type": "acf-field"
+        },
+        "field_pb_user_select": {
             "id": 172,
+            "status": "publish",
+            "type": "acf-field"
+        },
+        "field_pb_user_text": {
+            "id": 171,
+            "status": "publish",
+            "type": "acf-field"
+        },
+        "field_pb_wysiwyg": {
+            "id": 139,
+            "status": "publish",
+            "type": "acf-field"
+        },
+        "group_pb_comment_fields": {
+            "id": 175,
             "status": "publish",
             "type": "acf-field-group"
         },
         "group_pb_post_fields": {
-            "id": 128,
+            "id": 131,
             "status": "publish",
             "type": "acf-field-group"
         },
         "group_pb_term_fields": {
-            "id": 162,
+            "id": 165,
             "status": "publish",
             "type": "acf-field-group"
         },
         "group_pb_user_fields": {
-            "id": 167,
+            "id": 170,
             "status": "publish",
             "type": "acf-field-group"
         },
         "pb-acf-decoy": {
-            "id": 127,
+            "id": 130,
             "status": "publish",
             "type": "post"
         },
         "pb-acf-target": {
-            "id": 27,
+            "id": 30,
             "status": "publish",
             "type": "post"
         },
@@ -1024,6 +1027,26 @@
     },
     "prefix": "wp_",
     "terms": {
+        "category/pb-%d8%ae%d8%a8%d8%b1": {
+            "parent": 0,
+            "term_id": 13,
+            "term_taxonomy_id": 13
+        },
+        "category/pb-arts-crafts-bold": {
+            "parent": 0,
+            "term_id": 11,
+            "term_taxonomy_id": 11
+        },
+        "category/pb-cafe-creme": {
+            "parent": 0,
+            "term_id": 14,
+            "term_taxonomy_id": 14
+        },
+        "category/pb-email-work": {
+            "parent": 0,
+            "term_id": 12,
+            "term_taxonomy_id": 12
+        },
         "category/pb-local-news": {
             "parent": 2,
             "term_id": 3,
@@ -1033,6 +1056,11 @@
             "parent": 0,
             "term_id": 2,
             "term_taxonomy_id": 2
+        },
+        "category/pb-quoted-name": {
+            "parent": 0,
+            "term_id": 15,
+            "term_taxonomy_id": 15
         },
         "category/uncategorized": {
             "parent": 0,
@@ -1058,6 +1086,11 @@
             "parent": 0,
             "term_id": 10,
             "term_taxonomy_id": 10
+        },
+        "post_tag/pb-media-tag": {
+            "parent": 0,
+            "term_id": 16,
+            "term_taxonomy_id": 16
         },
         "post_tag/pb-tag-one": {
             "parent": 0,
