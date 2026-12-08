@@ -214,4 +214,4 @@ function main(string $root, array $args): int
     return 0;
 }
 
-exit(main($root, array_slice($argv, 1)));
+exit(main($root, array_slice($_SERVER['argv'] ?? [], 1)));

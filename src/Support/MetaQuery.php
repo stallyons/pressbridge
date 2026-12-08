@@ -134,7 +134,7 @@ final class MetaQuery
      * (so a table prefix applies). Only "sqlite" gets the SQLite forms; every
      * other driver gets the MySQL ones.
      *
-     * @return Expression<string>
+     * @return Expression<literal-string>
      */
     public static function castExpression(Grammar $grammar, string $driver, string $column, ?string $cast): Expression
     {
@@ -157,10 +157,14 @@ final class MetaQuery
     }
 
     /**
-     * @return Expression<string>
+     * Wraps SQL built only from grammar-wrapped identifiers and the fixed cast
+     * types above, so no user value reaches it.
+     *
+     * @return Expression<literal-string>
      */
     private static function expression(string $sql): Expression
     {
+        /** @var literal-string $sql */
         return new Expression($sql);
     }
 

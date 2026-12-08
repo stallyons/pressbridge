@@ -451,7 +451,10 @@ trait MetaFields
             ->orderBy($alias.'.meta_id')
             ->limit(1);
 
-        $query->orderByRaw('('.$sub->toSql().') is null', $sub->getBindings());
+        // Grammar-compiled SQL; the values stay in the bindings.
+        /** @var literal-string&non-falsy-string $nullsLast */
+        $nullsLast = '('.$sub->toSql().') is null';
+        $query->orderByRaw($nullsLast, $sub->getBindings());
         $query->orderBy($sub, $direction);
     }
 
