@@ -137,25 +137,27 @@ class Product extends Post
         'price' => 'float',
         'stock' => 'int',
         'featured' => 'bool',
-        'sizes' => 'array',              // a WordPress-serialized array, or a JSON string
+        'sizes' => 'array',                   // a WordPress-serialized array, or a JSON string
         'launch' => 'datetime',
-        'status' => ProductStatus::class, // a backed enum, or any cast class
+        'stock_status' => StockStatus::class, // a backed enum, or any cast class
     ];
 
     protected static $metaAliases = ['cost' => 'price'];
 }
 
-$product->price;             // 9.5 (float)
-$product->cost;              // 9.5: reads the price meta key
-$product->getMeta('cost');   // 9.5: aliases and casts apply to getMeta() too
+$product->price;               // 9.5 (float)
+$product->cost;                // 9.5: reads the price meta key
+$product->getMeta('cost');     // 9.5: aliases and casts apply to getMeta() too
 $product->getRawMeta('price'); // '9.5': the stored value, unserialized, no cast
-$product->meta->price;       // '9.5': the meta collection stays raw
+$product->meta->price;         // '9.5': the meta collection stays raw
 ```
 
 - `$metaCasts` takes the cast types `$casts` takes, except the `encrypted` and `hashed` casts. An unsupported type throws an `InvalidArgumentException` naming the key and the type, on every read of the key, even when it has no row. A null value (no row, or a stored NULL) stays null.
-- `$metaAliases` entries are inherited from parent classes. An alias that has no target, points to itself, or has the name of a `wp_posts` column, an attribute alias (such as `title`) or an accessor throws a `LogicException` on the first read.
+- `$metaAliases` entries are inherited from parent classes. An alias that has no target, points to itself, or has the name of a `wp_posts` column, an attribute alias (such as `title`) or an accessor throws a `LogicException` naming the alias on the first property read of the model.
+- `$product->key` reads meta only for names that are not columns or attribute aliases, so a `$metaCasts` entry whose name is a column or an attribute alias (such as `status`) only applies through `getMeta()`.
+- When an alias and its meta key both have a cast, the alias's cast wins.
 - `$post->meta` and `$post->fields` stay raw: they mirror what WordPress stored, with serialized values unserialized and no cast.
-- Casts work on the value as read: the unserialized PHP value for serialized meta, or the stored string. So `array`, `json` and `collection` take WordPress-serialized arrays as they are, and JSON-based cast classes such as `AsCollection` need a JSON string. A cast class gets the post, the key and that value, once per read.
+- Casts work on the value as read: the unserialized PHP value for serialized meta, or the stored string. So `array`, `json` and `collection` take WordPress-serialized arrays as they are, and JSON-based cast classes such as `AsCollection` need a JSON string. A cast class gets the post, the key and that value, once per read. Cast results are read-only: changing an `AsArrayObject` or `AsCollection` result saves nothing, so use `saveMeta()`.
 - Date casts behave as in Laravel: a value they cannot parse throws Laravel's exception.
 - `$casts` and `$aliases` entries on keys that are not `wp_posts` columns, attributes, accessors or methods read meta, as Corcel users expect: with `$casts = ['failures' => 'int']` and `$aliases = ['fail_count' => 'failures']`, `$post->failures` and `$post->fail_count` both give the meta value as an int. A `wp_posts` column is never read from meta.
 
