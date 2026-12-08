@@ -21,8 +21,8 @@ CI tests every supported PHP / Laravel / database combination. You can run the s
 Requirements: Docker with Compose v2 (`docker compose`), and `composer install` run once on the host.
 
 ```bash
-composer matrix smoke                   # the four smoke cells CI runs on every push
-composer matrix full                    # every cell in tests/docker/matrix.json (slow)
+composer matrix smoke                   # four boundary cells (oldest and newest), a quick check
+composer matrix full                    # every cell in tests/docker/matrix.json, as CI runs on every push (slow)
 composer matrix cell 8.0 9 mysql:5.7    # one cell: <php> <laravel> <db>
 composer matrix down                    # stop and remove the database containers
 ```
