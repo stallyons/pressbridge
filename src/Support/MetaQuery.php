@@ -100,6 +100,8 @@ final class MetaQuery
 
     public static function isNumericCast(?string $cast): bool
     {
+        $cast = self::cast($cast);
+
         if ($cast === null) {
             return false;
         }
@@ -114,6 +116,8 @@ final class MetaQuery
      */
     public static function coerce(mixed $value, ?string $cast): mixed
     {
+        $cast = self::cast($cast);
+
         if (! self::isNumericCast($cast)) {
             return $value;
         }
@@ -134,6 +138,7 @@ final class MetaQuery
      */
     public static function castExpression(Grammar $grammar, string $driver, string $column, ?string $cast): Expression
     {
+        $cast = self::cast($cast);
         $wrapped = $grammar->wrap($column);
 
         if ($cast === null) {
@@ -161,12 +166,10 @@ final class MetaQuery
 
     private static function number(mixed $value, ?string $cast): int|float
     {
-        if (is_int($value) || is_float($value)) {
-            return $value;
-        }
+        $number = is_string($value) && is_numeric($value) ? $value + 0 : $value;
 
-        if (is_string($value) && is_numeric($value)) {
-            return $value + 0;
+        if (is_int($number) || (is_float($number) && is_finite($number))) {
+            return $number;
         }
 
         throw new InvalidArgumentException(sprintf(

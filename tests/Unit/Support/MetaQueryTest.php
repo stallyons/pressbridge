@@ -66,6 +66,9 @@ class MetaQueryTest extends TestCase
         return $cases;
     }
 
+    /**
+     * @dataProvider invalidInputs
+     */
     #[DataProvider('invalidInputs')]
     public function test_unknown_operators_and_casts_throw(string $method, string $input): void
     {
@@ -114,5 +117,109 @@ class MetaQueryTest extends TestCase
         $grammar = $this->mysqlGrammar('wp_');
 
         $this->assertSame('`wp_m`.`meta_value`', (string) MetaQuery::castExpression($grammar, 'mysql', 'm.meta_value', null)->getValue($grammar));
+    }
+
+    public function test_more_operators_are_normalised(): void
+    {
+        foreach (['IN', 'NOT BETWEEN', 'EXISTS', '<=', '<', '>', '!='] as $operator) {
+            $this->assertSame($operator, MetaQuery::operator(strtolower($operator)));
+        }
+
+        $this->assertSame('NOT IN', MetaQuery::operator("\tnot\n in "));
+    }
+
+    public function test_an_operator_with_inner_whitespace_is_not_collapsed_into_another(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+
+        MetaQuery::operator('< >');
+    }
+
+    public function test_coerce_handles_more_shapes(): void
+    {
+        $this->assertSame(10.5, MetaQuery::coerce('10.5', 'DECIMAL(10,2)'));
+        $this->assertSame(2.5, MetaQuery::coerce(2.5, 'NUMERIC'));
+        $this->assertSame(3, MetaQuery::coerce(3, 'unsigned'));
+        $this->assertSame(50, MetaQuery::coerce('50', 'numeric'));
+        $this->assertSame(10.5, MetaQuery::coerce('10.5', 'decimal(10, 2)'));
+    }
+
+    public function test_nested_arrays_are_rejected_when_coercing(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+
+        MetaQuery::coerce([[1, 2]], 'NUMERIC');
+    }
+
+    public function test_non_finite_numbers_are_rejected(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('1e999');
+
+        MetaQuery::coerce('1e999', 'NUMERIC');
+    }
+
+    public function test_cast_checks_apply_at_every_entry_point(): void
+    {
+        $this->assertTrue(MetaQuery::isNumericCast('numeric'));
+        $this->assertTrue(MetaQuery::isNumericCast('decimal(10, 2)'));
+        $this->assertFalse(MetaQuery::isNumericCast('date'));
+
+        $mysql = $this->mysqlGrammar();
+        $this->assertSame('CAST(`c` AS DECIMAL(20,6))', (string) MetaQuery::castExpression($mysql, 'mysql', 'c', 'numeric')->getValue($mysql));
+        $this->assertSame('CAST(`c` AS DECIMAL(10,2))', (string) MetaQuery::castExpression($mysql, 'mysql', 'c', 'decimal(10, 2)')->getValue($mysql));
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function invalidCasts(): array
+    {
+        return [
+            'injection' => ['DECIMAL(1) ); DROP'],
+            'unknown' => ['BINARY'],
+            'out of range' => ['DECIMAL(66,2)'],
+        ];
+    }
+
+    /**
+     * @dataProvider invalidCasts
+     */
+    #[DataProvider('invalidCasts')]
+    public function test_every_entry_point_rejects_invalid_casts(string $cast): void
+    {
+        $mysql = $this->mysqlGrammar();
+
+        foreach ([
+            static fn () => MetaQuery::castExpression($mysql, 'mysql', 'c', $cast),
+            static fn () => MetaQuery::isNumericCast($cast),
+            static fn () => MetaQuery::coerce('1', $cast),
+        ] as $call) {
+            try {
+                $call();
+                $this->fail('Expected InvalidArgumentException for '.$cast);
+            } catch (InvalidArgumentException $e) {
+                $this->assertStringContainsString($cast, $e->getMessage());
+            }
+        }
+    }
+
+    public function test_remaining_cast_expressions(): void
+    {
+        $mysql = $this->mysqlGrammar();
+        $sqlite = $this->sqliteGrammar();
+        $expression = static fn (Grammar $g, string $driver, string $cast): string => (string) MetaQuery::castExpression($g, $driver, 'c', $cast)->getValue($g);
+
+        $this->assertSame('CAST(`c` AS DECIMAL(10,2))', $expression($mysql, 'mysql', 'DECIMAL(10,2)'));
+        $this->assertSame('CAST("c" AS NUMERIC)', $expression($sqlite, 'sqlite', 'DECIMAL(10,2)'));
+        $this->assertSame('CAST(`c` AS UNSIGNED)', $expression($mysql, 'mysql', 'UNSIGNED'));
+        $this->assertSame('CAST(`c` AS CHAR)', $expression($mysql, 'mysql', 'CHAR'));
+        $this->assertSame('CAST(`c` AS DATETIME)', $expression($mysql, 'mysql', 'DATETIME'));
+        $this->assertSame('CAST(`c` AS TIME)', $expression($mysql, 'mysql', 'TIME'));
+        $this->assertSame('CAST(`c` AS DECIMAL(20,6))', $expression($mysql, 'mariadb', 'NUMERIC'));
+        $this->assertSame('CAST("c" AS INTEGER)', $expression($sqlite, 'sqlite', 'UNSIGNED'));
+        $this->assertSame('CAST("c" AS TEXT)', $expression($sqlite, 'sqlite', 'CHAR'));
+        $this->assertSame('datetime("c")', $expression($sqlite, 'sqlite', 'DATETIME'));
+        $this->assertSame('time("c")', $expression($sqlite, 'sqlite', 'TIME'));
     }
 }
