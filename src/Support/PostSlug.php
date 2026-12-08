@@ -27,7 +27,7 @@ final class PostSlug
      * letters of other scripts keeps them, URL-encoded and lowercase
      * ("خبر" -> "%d8%ae%d8%a8%d8%b1"). A title that leaves nothing either way
      * (only symbols) is URL-encoded as it is, with whitespace turned into "-".
-     * The result is cut to 200 characters at a character boundary.
+     * The result is cut to 200 bytes at a character boundary.
      */
     public static function fromTitle(string $title): string
     {

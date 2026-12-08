@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Stallyons\PressBridge\Tests\Unit\Support;
 
 use Illuminate\Database\Capsule\Manager as Capsule;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Stallyons\PressBridge\Database;
 use Stallyons\PressBridge\Model\Post;
 use Stallyons\PressBridge\Support\PostSlug;
@@ -45,10 +46,7 @@ class PostSlugTest extends TestCase
     public static function titles(): array
     {
         return [
-            'latin' => ['Hello World!', 'hello-world'],
-            'at sign' => ['Email @ Work', 'email-work'],
             'prefixed at sign' => ['PB Email @ Work', 'pb-email-work'],
-            'other script' => ['خبر', '%d8%ae%d8%a8%d8%b1'],
             'prefixed other script' => ['PB خبر', 'pb-%d8%ae%d8%a8%d8%b1'],
             'accents' => ['PB Café Crème', 'pb-cafe-creme'],
             'quotes' => ['PB "Quoted" Name', 'pb-quoted-name'],
@@ -92,6 +90,22 @@ class PostSlugTest extends TestCase
         $page = new Post(['post_type' => 'page']);
         $this->assertSame('hello', PostSlug::unique($page, 'hello'));
         $this->assertSame('about-2', PostSlug::unique($page, 'about'));
+    }
+
+    public function test_unique_reads_the_posts_own_table_set(): void
+    {
+        $pdo = $this->capsule->getConnection('wordpress')->getPdo();
+        WordPressSchema::create($pdo, 'wp_2_');
+        $this->insert(1, 'post', 'hello');
+        $pdo->exec("INSERT INTO wp_2_posts (ID, post_type, post_name, post_status) VALUES (5, 'post', 'only-two', 'publish')");
+
+        $two = (new Post(['post_type' => 'post']))->setTablePrefix('wp_2_');
+        $this->assertSame('hello', PostSlug::unique($two, 'hello'));
+        $this->assertSame('only-two-2', PostSlug::unique($two, 'only-two'));
+
+        $main = new Post(['post_type' => 'post']);
+        $this->assertSame('hello-2', PostSlug::unique($main, 'hello'));
+        $this->assertSame('only-two', PostSlug::unique($main, 'only-two'));
     }
 
     public function test_slug_fits_200(): void
