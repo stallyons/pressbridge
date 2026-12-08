@@ -11,6 +11,8 @@ $root = dirname(__DIR__, 2);
 
 require $root.'/vendor/autoload.php';
 
+/** @var list<string> $argv */
+$argv = $_SERVER['argv'] ?? [];
 $args = array_slice($argv, 1);
 
 // --with-coverage: write a clover report, but only once src/ has PHP files

@@ -1,7 +1,7 @@
 name: tests
 
-# Runs the smoke matrix when `develop` is pushed, and the smoke or full matrix
-# by hand from the Actions tab, to save CI minutes.
+# Runs the full matrix when `develop` is pushed, and the smoke or full matrix
+# by hand from the Actions tab.
 on:
   push:
     branches: [develop]
@@ -23,7 +23,7 @@ jobs:
       - uses: actions/checkout@v4
       - id: select
         run: |
-          cells=$(jq -c --arg s "${{ github.event_name == 'push' && 'smoke' || inputs.matrix }}" '.[$s]' tests/docker/matrix.json)
+          cells=$(jq -c --arg s "${{ github.event_name == 'push' && 'full' || inputs.matrix }}" '.[$s]' tests/docker/matrix.json)
           echo "cells=$cells" >> "$GITHUB_OUTPUT"
 
   tests:

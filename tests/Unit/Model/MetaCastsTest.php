@@ -373,9 +373,9 @@ class MetaCastsTest extends TestCase
     }
 
     /**
-     * @requires PHP >= 8.1
+     * @requires PHP >= 8.1.0
      */
-    #[RequiresPhp('>= 8.1')]
+    #[RequiresPhp('>= 8.1.0')]
     public function test_backed_enum_cast(): void
     {
         $post = (new class extends Post
@@ -655,9 +655,9 @@ class MetaCastsTest extends TestCase
     }
 
     /**
-     * @requires PHP >= 8.1
+     * @requires PHP >= 8.1.0
      */
-    #[RequiresPhp('>= 8.1')]
+    #[RequiresPhp('>= 8.1.0')]
     public function test_empty_enum_reads_as_null(): void
     {
         $empty = $this->postWithMetaCasts(2, ['channel_status' => ChannelStatus::class]);
