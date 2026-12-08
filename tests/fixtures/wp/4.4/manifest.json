@@ -24,7 +24,7 @@
                 "draft": 1,
                 "future": 1,
                 "private": 1,
-                "publish": 5,
+                "publish": 7,
                 "trash": 1
             },
             "revision": {
@@ -112,6 +112,16 @@
             "id": 16,
             "status": "publish",
             "type": "page"
+        },
+        "pb-comment-evidence": {
+            "id": 27,
+            "status": "publish",
+            "type": "post"
+        },
+        "pb-comment-evidence-twin": {
+            "id": 28,
+            "status": "publish",
+            "type": "post"
         },
         "pb-draft-post": {
             "id": 10,
