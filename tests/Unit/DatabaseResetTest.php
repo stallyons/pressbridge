@@ -24,6 +24,8 @@ class DatabaseResetTest extends TestCase
         $second = $capsule->getConnection('second');
         $first->getPdo();
         $second->getPdo();
+        $this->assertNotNull($first->getRawPdo());
+        $this->assertNotNull($second->getRawPdo());
 
         Database::reset();
 
