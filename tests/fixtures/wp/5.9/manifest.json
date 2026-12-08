@@ -332,6 +332,21 @@
             "password": "pb-pbgone-pass",
             "roles": []
         },
+        "pblevel": {
+            "id": 13,
+            "password": "pb-pblevel-pass",
+            "roles": [
+                "subscriber",
+                "author"
+            ]
+        },
+        "pblevel_twin": {
+            "id": 14,
+            "password": "pb-pblevel_twin-pass",
+            "roles": [
+                "subscriber"
+            ]
+        },
         "pbremove": {
             "id": 11,
             "password": "pb-pbremove-pass",
@@ -345,6 +360,13 @@
             "roles": [
                 "editor",
                 "author"
+            ]
+        },
+        "pbsiteadmin": {
+            "id": 15,
+            "password": "pb-pbsiteadmin-pass",
+            "roles": [
+                "administrator"
             ]
         },
         "subscriber1": {

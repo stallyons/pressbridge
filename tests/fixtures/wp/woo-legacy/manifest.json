@@ -461,7 +461,7 @@
             ]
         },
         "customer1": {
-            "id": 13,
+            "id": 16,
             "password": "pb-customer1-pass",
             "roles": [
                 "customer"
@@ -516,6 +516,21 @@
             "password": "pb-pbgone-pass",
             "roles": []
         },
+        "pblevel": {
+            "id": 13,
+            "password": "pb-pblevel-pass",
+            "roles": [
+                "subscriber",
+                "author"
+            ]
+        },
+        "pblevel_twin": {
+            "id": 14,
+            "password": "pb-pblevel_twin-pass",
+            "roles": [
+                "subscriber"
+            ]
+        },
         "pbremove": {
             "id": 11,
             "password": "pb-pbremove-pass",
@@ -529,6 +544,13 @@
             "roles": [
                 "editor",
                 "author"
+            ]
+        },
+        "pbsiteadmin": {
+            "id": 15,
+            "password": "pb-pbsiteadmin-pass",
+            "roles": [
+                "administrator"
             ]
         },
         "subscriber1": {
@@ -558,7 +580,7 @@
             "customer1": {
                 "billing_city": "San Francisco",
                 "email": "customer1@pressbridge.test",
-                "id": 13,
+                "id": 16,
                 "shipping_city": "San Francisco"
             }
         },
@@ -573,7 +595,7 @@
                     "pbsave10"
                 ],
                 "currency": "USD",
-                "customer_id": 13,
+                "customer_id": 16,
                 "date_completed": "2026-01-01 11:39:00",
                 "date_created": "2026-01-01 10:39:00",
                 "date_paid": "2026-01-01 11:09:00",
@@ -626,7 +648,7 @@
                 "billing_email": "customer1@pressbridge.test",
                 "coupons": [],
                 "currency": "USD",
-                "customer_id": 13,
+                "customer_id": 16,
                 "date_completed": null,
                 "date_created": "2026-01-01 10:40:00",
                 "date_paid": "2026-01-01 11:10:00",
@@ -652,7 +674,7 @@
                 "billing_email": "customer1@pressbridge.test",
                 "coupons": [],
                 "currency": "USD",
-                "customer_id": 13,
+                "customer_id": 16,
                 "date_completed": null,
                 "date_created": "2026-01-01 10:41:00",
                 "date_paid": null,
