@@ -44,6 +44,7 @@ class UserRoleWritesTest extends TestCase
             'subscriber' => ['name' => 'Subscriber', 'capabilities' => ['read' => true, 'level_0' => true]],
             'no_level' => ['name' => 'No level', 'capabilities' => ['read' => true]],
             'denied_level' => ['name' => 'Denied level', 'capabilities' => ['read' => true, 'level_9' => false]],
+            'level_nine' => ['name' => 'Level nine', 'capabilities' => ['read' => true, 'level_9' => true, 'level_4' => true]],
         ];
         $this->connection->table('options')->insert(['option_name' => 'wp_user_roles', 'option_value' => serialize($roles)]);
     }
@@ -130,6 +131,39 @@ class UserRoleWritesTest extends TestCase
 
         $this->assertSame(['a:0:{}'], $this->stored(1, 'wp_capabilities'));
         $this->assertSame(['0'], $this->stored(1, 'wp_user_level'));
+    }
+
+    /**
+     * @group TC-054
+     */
+    #[Group('TC-054')]
+    public function test_user_level_counts_the_user_own_level_grant(): void
+    {
+        $user = $this->user(1, 'a:2:{s:10:"subscriber";b:1;s:7:"level_8";b:1;}', '8');
+
+        $user->assignRole('author');
+
+        $this->assertSame(['a:3:{s:10:"subscriber";b:1;s:7:"level_8";b:1;s:6:"author";b:1;}'], $this->stored(1, 'wp_capabilities'));
+        $this->assertSame(['8'], $this->stored(1, 'wp_user_level'));
+    }
+
+    public function test_user_level_respects_the_user_own_level_deny(): void
+    {
+        $user = $this->user(1, 'a:1:{s:7:"level_9";b:0;}');
+
+        $user->assignRole('level_nine');
+
+        $this->assertSame(['4'], $this->stored(1, 'wp_user_level'));
+        $this->assertFalse($user->hasCapability('level_9'));
+    }
+
+    public function test_user_level_keeps_the_user_own_level_after_a_role_is_removed(): void
+    {
+        $user = $this->user(1, 'a:2:{s:6:"author";b:1;s:7:"level_5";b:1;}', '5');
+
+        $user->removeRole('author');
+
+        $this->assertSame(['5'], $this->stored(1, 'wp_user_level'));
     }
 
     public function test_user_level_ignores_roles_without_granted_levels(): void

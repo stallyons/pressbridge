@@ -121,20 +121,35 @@ trait HasRoles
      */
     public function capabilities(): array
     {
-        $definitions = $this->roleDefinitions();
+        return $this->withoutRuntimeCapabilities(self::merged($this->ownCapabilities(), $this->roleDefinitions()));
+    }
+
+    /**
+     * The capabilities of each defined role held, in stored order (a later
+     * role overriding an earlier one), then the user's own entries
+     * overriding them all.
+     *
+     * @param  array<string, bool>  $own
+     * @param  array<string, array{name: string, capabilities: array<string, bool>}>  $definitions
+     * @return array<string, bool>
+     */
+    private static function merged(array $own, array $definitions): array
+    {
         $capabilities = [];
 
-        foreach ($this->roles() as $role) {
-            foreach ($definitions[$role]['capabilities'] as $capability => $granted) {
-                $capabilities[$capability] = $granted;
+        foreach ($own as $role => $held) {
+            if ($held && isset($definitions[$role])) {
+                foreach ($definitions[$role]['capabilities'] as $capability => $granted) {
+                    $capabilities[$capability] = $granted;
+                }
             }
         }
 
-        foreach ($this->ownCapabilities() as $capability => $granted) {
+        foreach ($own as $capability => $granted) {
             $capabilities[$capability] = $granted;
         }
 
-        return $this->withoutRuntimeCapabilities($capabilities);
+        return $capabilities;
     }
 
     /**
@@ -307,7 +322,8 @@ trait HasRoles
     }
 
     /**
-     * The highest level_N granted by the defined roles held, or 0.
+     * The highest level_N among the user's granted capabilities (the roles'
+     * and the user's own, merged as in capabilities()), or 0.
      *
      * @param  array<array-key, mixed>  $entries
      * @param  array<string, array{name: string, capabilities: array<string, bool>}>  $definitions
@@ -316,15 +332,9 @@ trait HasRoles
     {
         $level = 0;
 
-        foreach (self::grants($entries) as $role => $held) {
-            if (! $held || ! isset($definitions[$role])) {
-                continue;
-            }
-
-            foreach ($definitions[$role]['capabilities'] as $capability => $granted) {
-                if ($granted && preg_match('/^level_(\d+)$/D', $capability, $match) === 1) {
-                    $level = max($level, (int) $match[1]);
-                }
+        foreach (self::merged(self::grants($entries), $definitions) as $capability => $granted) {
+            if ($granted && preg_match('/^level_(\d+)$/D', $capability, $match) === 1) {
+                $level = max($level, (int) $match[1]);
             }
         }
 
