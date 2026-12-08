@@ -8,3 +8,9 @@ parameters:
         - tests/tools
         - tests/docker
         - tests/fixtures/build
+    excludePaths:
+        # These run inside WordPress at fixture build time (WordPress functions).
+        - tests/fixtures/build/seed.php
+        - tests/fixtures/build/manifest.php
+        - tests/fixtures/build/normalise.php
+        - tests/fixtures/build/mu-plugins

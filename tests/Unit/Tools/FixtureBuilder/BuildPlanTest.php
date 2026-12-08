@@ -103,4 +103,32 @@ class BuildPlanTest extends TestCase
 
         BuildPlan::validatePrefix('wp');
     }
+
+    /**
+     * @return array<string, array{string, string}>
+     */
+    public static function dbServices(): array
+    {
+        return [
+            'mysql 5.7' => ['mysql:5.7', 'mysql57'],
+            'mysql 8.4' => ['mysql:8.4', 'mysql84'],
+        ];
+    }
+
+    /**
+     * @dataProvider dbServices
+     */
+    #[DataProvider('dbServices')]
+    public function test_db_service(string $db, string $service): void
+    {
+        $this->assertSame($service, BuildPlan::dbService($db));
+    }
+
+    public function test_unknown_db_service_throws(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('mariadb:11');
+
+        BuildPlan::dbService('mariadb:11');
+    }
 }

@@ -40,4 +40,18 @@ final class BuildPlan
             );
         }
     }
+
+    /**
+     * The Compose service (tests/docker/compose.yml) for a versions.json "db" value.
+     */
+    public static function dbService(string $db): string
+    {
+        $services = ['mysql:5.7' => 'mysql57', 'mysql:8.4' => 'mysql84'];
+
+        if (! isset($services[$db])) {
+            throw new InvalidArgumentException("Unsupported fixture database \"{$db}\". Use one of: ".implode(', ', array_keys($services)).'.');
+        }
+
+        return $services[$db];
+    }
 }

@@ -1,0 +1,83 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Stallyons\PressBridge\Tools\Fixtures;
+
+use InvalidArgumentException;
+
+/**
+ * Turns the raw outputs of a fixture build into the committed files:
+ * a key-sorted, pretty-printed manifest.json and an LF-only dump.sql.
+ */
+final class FixtureOutput
+{
+    /**
+     * @param  array<mixed>  $manifest
+     */
+    public static function manifestJson(array $manifest): string
+    {
+        return json_encode(self::sortKeys($manifest), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)."\n";
+    }
+
+    /**
+     * @return array<mixed>
+     */
+    public static function decodeManifest(string $json): array
+    {
+        $data = json_decode($json, true);
+
+        if (! is_array($data)) {
+            throw new InvalidArgumentException('The build did not return a valid manifest: '.json_last_error_msg().'. Output starts with: '.substr($json, 0, 200));
+        }
+
+        return $data;
+    }
+
+    public static function dumpText(string $raw): string
+    {
+        if (trim($raw) === '') {
+            throw new InvalidArgumentException('The database dump is empty.');
+        }
+
+        $text = str_replace("\r\n", "\n", $raw);
+
+        return str_ends_with($text, "\n") ? $text : $text."\n";
+    }
+
+    /**
+     * @param  list<string>  $tables
+     * @return list<string>
+     */
+    public static function tablesWithPrefix(array $tables, string $prefix): array
+    {
+        $matching = array_values(array_filter($tables, static fn (string $table): bool => str_starts_with($table, $prefix)));
+        sort($matching, SORT_STRING);
+
+        if ($matching === []) {
+            throw new InvalidArgumentException("No tables start with the prefix \"{$prefix}\".");
+        }
+
+        return $matching;
+    }
+
+    /**
+     * @param  array<mixed>  $value
+     * @return array<mixed>
+     */
+    private static function sortKeys(array $value): array
+    {
+        // array_is_list() needs PHP 8.1; the tools run on 8.0.
+        if ($value !== [] && array_keys($value) !== range(0, count($value) - 1)) {
+            ksort($value, SORT_STRING);
+        }
+
+        foreach ($value as $key => $item) {
+            if (is_array($item)) {
+                $value[$key] = self::sortKeys($item);
+            }
+        }
+
+        return $value;
+    }
+}
