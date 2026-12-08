@@ -379,6 +379,9 @@ $pb_role_users = [
     ['pbassign_twin', 'subscriber'],
     ['pbremove', 'editor'],
     ['pbremove_twin', 'editor'],
+    ['pblevel', 'subscriber'],
+    ['pblevel_twin', 'subscriber'],
+    ['pbsiteadmin', 'administrator'],
 ];
 $pb_role_ids = [];
 foreach ($pb_role_users as $pb_user) {
@@ -402,22 +405,31 @@ $pb_caps_user->add_cap('read', false);
 (new WP_User($pb_role_ids['pbremove_twin']))->add_role('author');
 (new WP_User($pb_role_ids['pbremove']))->remove_role('editor');
 
+// A user's own level_N grant next to a role write: WordPress adds author to
+// pblevel; pblevel_twin is left for the role-write test to do the same.
+foreach (['pblevel', 'pblevel_twin'] as $pb_login) {
+    (new WP_User($pb_role_ids[$pb_login]))->add_cap('level_8');
+}
+(new WP_User($pb_role_ids['pblevel']))->add_role('author');
+
 // The definition is deleted after the user was given the role.
 remove_role('pb_gone');
 
+// Every user seeded here gets answers, twins included (before any test
+// changes them), so role tests have WordPress's answer for each of them.
 $pb_cap_logins = [
     'admin' => $pb_users['admin'],
     'editor1' => $pb_users['editor1'],
     'author1' => $pb_users['author1'],
     'subscriber1' => $pb_users['subscriber1'],
     'multi' => $pb_users['multi'],
-    'pbcaps' => $pb_role_ids['pbcaps'],
-    'pbcustom' => $pb_role_ids['pbcustom'],
-    'pbgone' => $pb_role_ids['pbgone'],
-];
+] + $pb_role_ids;
 $pb_cap_names = [
     'read', 'edit_posts', 'publish_posts', 'manage_options', 'upload_files', 'pb_custom_cap',
     'pb_role_cap', 'pb_gone_cap', 'level_7', 'level_3', 'editor', 'author', 'pb_gone',
+    'do_not_allow', 'unfiltered_upload', 'unfiltered_html', 'edit_files', 'edit_plugins',
+    'edit_themes', 'install_plugins', 'update_core', 'edit_users', 'create_users', 'delete_users',
+    'level_8', 'level_10',
 ];
 $pb_cap_evidence = [];
 foreach ($pb_cap_logins as $pb_login => $pb_id) {

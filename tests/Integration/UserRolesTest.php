@@ -11,6 +11,7 @@ use PHPUnit\Framework\Attributes\Group;
 use Stallyons\PressBridge\Database;
 use Stallyons\PressBridge\Model\Post;
 use Stallyons\PressBridge\Model\User;
+use Stallyons\PressBridge\Support\RuntimeCapabilities;
 
 /**
  * Roles and capabilities as WordPress answered and stored them. The seed
@@ -21,6 +22,9 @@ use Stallyons\PressBridge\Model\User;
  */
 class UserRolesTest extends IntegrationTestCase
 {
+    /** The users seeded before the role evidence (section 12 adds pb_user_ids). */
+    private const EARLIER_LOGINS = ['admin', 'editor1', 'author1', 'subscriber1', 'multi'];
+
     private bool $connected = false;
 
     protected function tearDown(): void
@@ -52,19 +56,46 @@ class UserRolesTest extends IntegrationTestCase
     }
 
     /**
+     * A run where every fixture lacks the evidence would skip every test
+     * above and still look green.
+     */
+    public function test_some_fixture_carries_role_evidence(): void
+    {
+        $withEvidence = [];
+
+        foreach (array_keys(self::labels()) as $label) {
+            $this->open($label);
+
+            if ($this->db()->table('options')->where('option_name', 'pb_cap_evidence')->exists()) {
+                $withEvidence[] = $label;
+            }
+        }
+
+        $this->assertNotSame([], $withEvidence, 'no fixture has pb_cap_evidence; rebuild the fixtures');
+    }
+
+    /**
+     * WordPress decides the runtime-mapped capabilities (and, on a network,
+     * the user, plugin, theme and core ones) from its configuration, which
+     * is not in the database: there PressBridge may deny what WordPress
+     * grants, never grant what it denies. Every other answer is equal.
+     *
      * @dataProvider labels
      */
     #[DataProvider('labels')]
     public function test_capabilities_match_wordpress(string $label): void
     {
-        if (! $this->connect($label)) {
-            return;
-        }
+        $this->connect($label);
 
         $evidence = $this->option('pb_cap_evidence');
         $this->assertNotSame([], $evidence, "{$label}: capabilities were recorded");
 
         $superAdmins = $this->superAdmins();
+        $denyOnly = array_merge(RuntimeCapabilities::ALWAYS_DENIED, RuntimeCapabilities::RUNTIME);
+
+        if ($this->isNetwork()) {
+            $denyOnly = array_merge($denyOnly, RuntimeCapabilities::MULTISITE_DENIED);
+        }
 
         foreach ($evidence as $login => $answers) {
             // WordPress answers yes to every capability for a network super admin; that needs WordPress itself.
@@ -75,7 +106,13 @@ class UserRolesTest extends IntegrationTestCase
             $user = $this->user((string) $login);
 
             foreach ($answers as $capability => $expected) {
-                $this->assertSame($expected, $user->hasCapability((string) $capability), "{$label}: {$login} {$capability}");
+                $actual = $user->hasCapability((string) $capability);
+
+                if (in_array((string) $capability, $denyOnly, true)) {
+                    $this->assertFalse($actual && ! $expected, "{$label}: {$login} {$capability} granted where WordPress denies");
+                } else {
+                    $this->assertSame($expected, $actual, "{$label}: {$login} {$capability}");
+                }
             }
 
             // A role is only listed while its definition exists, so only defined roles are compared.
@@ -94,9 +131,7 @@ class UserRolesTest extends IntegrationTestCase
     #[DataProvider('labels')]
     public function test_assign_role_matches_wordpress_rows(string $label): void
     {
-        if (! $this->connect($label)) {
-            return;
-        }
+        $this->connect($label);
 
         $this->db()->beginTransaction();
         $this->user('pbassign_twin')->assignRole('author');
@@ -114,9 +149,7 @@ class UserRolesTest extends IntegrationTestCase
     #[DataProvider('labels')]
     public function test_remove_role_matches_wordpress_rows(string $label): void
     {
-        if (! $this->connect($label)) {
-            return;
-        }
+        $this->connect($label);
 
         $this->db()->beginTransaction();
         $this->user('pbremove_twin')->removeRole('editor');
@@ -131,46 +164,70 @@ class UserRolesTest extends IntegrationTestCase
      */
     #[Group('TC-055')]
     #[DataProvider('labels')]
-    public function test_role_scope_matches_sql(string $label): void
+    public function test_role_scope_matches_wordpress(string $label): void
     {
-        if (! $this->connect($label)) {
-            return;
+        $this->connect($label);
+
+        $evidence = $this->option('pb_cap_evidence');
+        $logins = array_merge(self::EARLIER_LOGINS, array_map('strval', array_keys($this->option('pb_user_ids'))));
+        sort($logins);
+        $answered = array_map('strval', array_keys($evidence));
+        sort($answered);
+        $this->assertSame($logins, $answered, "{$label}: WordPress answered for every seeded user");
+
+        // user_can() answers yes to a role name for the holders of that defined role (and for super admins, left out).
+        $superAdmins = $this->superAdmins();
+        $expected = [];
+
+        foreach ($evidence as $login => $answers) {
+            if (($answers['editor'] ?? null) === true && ! in_array((string) $login, $superAdmins, true)) {
+                $expected[] = (string) $login;
+            }
         }
 
-        $key = $this->prefix().'capabilities';
-        $expected = $this->db()->table('usermeta')
-            ->join('users', 'users.ID', '=', 'usermeta.user_id')
-            ->where('usermeta.meta_key', $key)
-            ->whereRaw($this->db()->getQueryGrammar()->wrap('usermeta.meta_value').' LIKE BINARY ?', ['%s:6:"editor";b:1;%'])
-            ->pluck('users.user_login')
-            ->map(static fn ($login): string => (string) $login)
-            ->sort()
-            ->values()
-            ->all();
+        sort($expected);
 
-        $actual = User::role('editor')->pluck('user_login')->map(static fn ($login): string => (string) $login)->sort()->values()->all();
+        /** @var list<string> $actual */
+        $actual = User::role('editor')->whereIn('user_login', array_values(array_diff($logins, $superAdmins)))
+            ->pluck('user_login')->map(static fn ($login): string => (string) $login)->sort()->values()->all();
 
         $this->assertNotSame([], $expected, "{$label}: editors exist");
         $this->assertSame($expected, $actual, $label);
+
+        if ($label === '7.1') {
+            $this->assertSame(['editor1', 'multi', 'pbremove_twin'], $actual);
+        }
     }
 
     /**
-     * Connects to the fixture; false (the test is skipped) when it has no
-     * role evidence.
+     * Connects to the fixture; the test is skipped when it has no role
+     * evidence.
      */
-    private function connect(string $label): bool
+    private function connect(string $label): void
+    {
+        $this->open($label);
+
+        if ($this->db()->table('options')->where('option_name', 'pb_cap_evidence')->doesntExist()) {
+            $this->markTestSkipped("{$label} has no role evidence.");
+        }
+    }
+
+    private function open(string $label): void
     {
         $fixture = $this->fixture($label);
         Post::clearRegisteredPostTypes();
         Database::reset();
         Database::connect($this->connectionParams($fixture));
         $this->connected = true;
+    }
 
-        if ($this->db()->table('options')->where('option_name', 'pb_cap_evidence')->doesntExist()) {
-            $this->markTestSkipped("{$label} has no role evidence.");
-        }
-
-        return true;
+    /**
+     * Whether the fixture is a network (WordPress keeps network data in
+     * sitemeta).
+     */
+    private function isNetwork(): bool
+    {
+        return $this->db()->getSchemaBuilder()->hasTable('sitemeta');
     }
 
     private function db(): Connection
@@ -206,7 +263,7 @@ class UserRolesTest extends IntegrationTestCase
      */
     private function superAdmins(): array
     {
-        if (! $this->db()->getSchemaBuilder()->hasTable('sitemeta')) {
+        if (! $this->isNetwork()) {
             return [];
         }
 
