@@ -6,11 +6,14 @@ namespace Stallyons\PressBridge\Tests\Unit\Model;
 
 use Illuminate\Database\Capsule\Manager as Capsule;
 use Illuminate\Database\Connection;
+use Illuminate\Events\Dispatcher;
 use InvalidArgumentException;
+use RuntimeException;
 use Stallyons\PressBridge\Database;
 use Stallyons\PressBridge\Media\ImageSize;
 use Stallyons\PressBridge\Media\UploadUrl;
 use Stallyons\PressBridge\Model\Attachment;
+use Stallyons\PressBridge\Model\Meta\PostMeta;
 use Stallyons\PressBridge\Model\Meta\ThumbnailMeta;
 use Stallyons\PressBridge\Model\Post;
 use Stallyons\PressBridge\Tests\Support\WordPressSchema;
@@ -40,6 +43,8 @@ class ThumbnailTest extends TestCase
 
     protected function tearDown(): void
     {
+        PostMeta::flushEventListeners();
+        PostMeta::unsetEventDispatcher();
         UploadUrl::reset();
         Database::reset();
         parent::tearDown();
@@ -159,6 +164,21 @@ class ThumbnailTest extends TestCase
         $this->assertNull($post->thumbnail?->url());
         $this->assertNull($post->thumbnail?->url('medium'));
         $this->assertNull($post->image);
+    }
+
+    public function test_set_thumbnail_throws_when_a_model_event_cancels_it(): void
+    {
+        PostMeta::setEventDispatcher(new Dispatcher);
+        PostMeta::creating(static fn (): bool => false);
+        $post = $this->find(2);
+
+        $this->expectException(RuntimeException::class);
+
+        try {
+            $post->setThumbnail(10);
+        } finally {
+            $this->assertSame(0, $this->db()->table('postmeta')->where('post_id', 2)->where('meta_key', '_thumbnail_id')->count());
+        }
     }
 
     public function test_set_and_remove_thumbnail(): void

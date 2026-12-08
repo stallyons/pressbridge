@@ -15,6 +15,7 @@ use Illuminate\Support\Carbon;
 use InvalidArgumentException;
 use LogicException;
 use OutOfBoundsException;
+use RuntimeException;
 use Stallyons\PressBridge\Casts\WordPressDate;
 use Stallyons\PressBridge\Concerns\Aliases;
 use Stallyons\PressBridge\Concerns\MetaFields;
@@ -573,10 +574,9 @@ class Post extends Model
     /**
      * Makes the attachment the featured image (meta _thumbnail_id). The ID
      * is stored as given: it is not checked against existing attachments.
-     * A save that fails without an exception (a model event cancelling
-     * it) is not reported.
      *
      * @throws InvalidArgumentException for an ID below 1 or an unsaved attachment
+     * @throws RuntimeException when a model event cancels the meta write
      */
     public function setThumbnail(Attachment|int $attachment): void
     {
@@ -588,7 +588,10 @@ class Post extends Model
             throw new InvalidArgumentException('A featured image must be a saved attachment or an ID above 0.');
         }
 
-        $this->saveMeta(self::THUMBNAIL_KEY, (string) (int) $id);
+        if (! $this->saveMeta(self::THUMBNAIL_KEY, (string) (int) $id)) {
+            throw new RuntimeException('The featured image was not saved: a model event cancelled it.');
+        }
+
         $this->unsetRelation('thumbnail');
     }
 

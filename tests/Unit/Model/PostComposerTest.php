@@ -529,10 +529,31 @@ class PostComposerTest extends TestCase
         PostMeta::creating(static fn (): bool => false);
         $posts = $this->db()->table('posts')->count();
 
+        $composer = Post::compose()->title('With meta')->meta(['subtitle' => 'Hi']);
         $thrown = null;
 
         try {
-            Post::compose()->title('With meta')->meta(['subtitle' => 'Hi'])->save();
+            $composer->save();
+        } catch (RuntimeException $e) {
+            $thrown = $e;
+        }
+
+        $this->assertNotNull($thrown, 'expected the save to throw');
+        $this->assertSame($posts, $this->db()->table('posts')->count());
+        $this->assertSame(0, $this->db()->table('postmeta')->count());
+        $this->assertFalse($composer->model()->exists);
+        $this->assertNull($composer->model()->getKey());
+    }
+
+    public function test_a_cancelled_featured_image_rolls_the_post_back(): void
+    {
+        PostMeta::setEventDispatcher(new Dispatcher);
+        PostMeta::creating(static fn (): bool => false);
+        $posts = $this->db()->table('posts')->count();
+        $thrown = null;
+
+        try {
+            Post::compose()->title('With image')->featuredImage(1)->save();
         } catch (RuntimeException $e) {
             $thrown = $e;
         }
