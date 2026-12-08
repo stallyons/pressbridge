@@ -7,6 +7,7 @@ namespace Stallyons\PressBridge\Tests\Unit\Hashing;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
+use Stallyons\PressBridge\Hashing\Phpass;
 use Stallyons\PressBridge\Hashing\WordPressHasher;
 use Stallyons\PressBridge\Tests\Support\HashVectors;
 use Stallyons\PressBridge\Tests\TestCase;
@@ -293,9 +294,124 @@ class WordPressHasherTest extends TestCase
     {
         $hasher = new WordPressHasher;
 
-        $this->assertSame('unknown', $hasher->info('*')['algo']);
-        $this->assertSame('unknown', $hasher->info('$wp$2a$10$abc')['algo']);
-        $this->assertSame('unknown', $hasher->info('')['algo']);
+        // A null algo matters: Laravel treats any non-null algo as "already hashed".
+        foreach (['*', '$wp$2a$10$abc', '', null] as $hash) {
+            $this->assertSame(['algo' => null, 'algoName' => 'unknown', 'options' => []], $hasher->info($hash));
+        }
+    }
+
+    /**
+     * @group TC-059
+     */
+    #[Group('TC-059')]
+    public function test_wp_prefix_other_than_2y_is_not_verified(): void
+    {
+        $hasher = new WordPressHasher;
+        $real = self::vectorHash('wp71/ascii-correct');
+        $this->assertTrue($hasher->check('pb-vector-ascii', $real));
+
+        $altered = '$wp$2a$'.substr($real, strlen('$wp$2y$'));
+
+        $this->assertFalse($hasher->check('pb-vector-ascii', $altered));
+        $this->assertSame(['algo' => null, 'algoName' => 'unknown', 'options' => []], $hasher->info($altered));
+    }
+
+    /**
+     * @group TC-059
+     */
+    #[Group('TC-059')]
+    public function test_wp_prefix_on_an_argon2_hash_is_not_verified(): void
+    {
+        if (! defined('PASSWORD_ARGON2ID')) {
+            $this->markTestSkipped('Argon2id is not available.');
+        }
+
+        $prehash = base64_encode(hash_hmac('sha384', 'pb-vector-ascii', 'wp-sha384', true));
+        $hash = '$wp'.password_hash($prehash, PASSWORD_ARGON2ID);
+
+        $this->assertFalse((new WordPressHasher)->check('pb-vector-ascii', $hash));
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function bcryptVariants(): array
+    {
+        return ['2a' => ['$2a$'], '2b' => ['$2b$']];
+    }
+
+    /**
+     * @group TC-060
+     *
+     * @dataProvider bcryptVariants
+     */
+    #[Group('TC-060')]
+    #[DataProvider('bcryptVariants')]
+    public function test_bcrypt_2a_and_2b_prefixes_verify(string $prefix): void
+    {
+        $hasher = new WordPressHasher;
+        $real = self::vectorHash('wp71/bcrypt-correct');
+        $variant = $prefix.substr($real, 4);
+        $plain = HashVectors::checks()['wp71/bcrypt-correct']['plain'];
+        $wrong = HashVectors::checks()['wp71/bcrypt-wrong']['plain'];
+
+        $this->assertTrue($hasher->check($plain, $variant));
+        $this->assertFalse($hasher->check($wrong, $variant));
+        $this->assertSame('bcrypt', $hasher->info($variant)['algo']);
+    }
+
+    /**
+     * @group TC-062
+     */
+    #[Group('TC-062')]
+    public function test_h_prefix_verifies_through_the_hasher(): void
+    {
+        $hasher = new WordPressHasher;
+        $legacy = '$H$'.substr(Phpass::hash('pb'), 3);
+
+        $this->assertTrue($hasher->check('pb', $legacy));
+        $this->assertFalse($hasher->check('nope', $legacy));
+        $this->assertSame('phpass', $hasher->info($legacy)['algo']);
+    }
+
+    /**
+     * @group TC-061
+     */
+    #[Group('TC-061')]
+    public function test_argon2i_verifies_and_reports_options(): void
+    {
+        if (! defined('PASSWORD_ARGON2I')) {
+            $this->markTestSkipped('Argon2i is not available.');
+        }
+
+        $hasher = new WordPressHasher;
+        $hash = password_hash('pb', PASSWORD_ARGON2I);
+
+        $this->assertTrue($hasher->check('pb', $hash));
+        $this->assertFalse($hasher->check('nope', $hash));
+
+        $info = $hasher->info($hash);
+        $this->assertSame('argon2i', $info['algo']);
+        $this->assertArrayHasKey('memory_cost', $info['options']);
+        $this->assertArrayHasKey('time_cost', $info['options']);
+        $this->assertArrayHasKey('threads', $info['options']);
+    }
+
+    /**
+     * @group TC-061
+     */
+    #[Group('TC-061')]
+    public function test_argon2id_info_reports_options(): void
+    {
+        if (! defined('PASSWORD_ARGON2ID')) {
+            $this->markTestSkipped('Argon2id is not available.');
+        }
+
+        $options = (new WordPressHasher)->info(self::vectorHash('wp71/argon2id-correct'))['options'];
+
+        $this->assertArrayHasKey('memory_cost', $options);
+        $this->assertArrayHasKey('time_cost', $options);
+        $this->assertArrayHasKey('threads', $options);
     }
 
     public function test_info_reports_the_bcrypt_cost(): void

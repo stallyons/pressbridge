@@ -11,6 +11,9 @@ use Throwable;
 
 /**
  * Verifies every password format WordPress has used and reports which one a hash is.
+ *
+ * info() gives a null algo for an unrecognised hash, because Laravel treats any non-null algo as
+ * "already hashed" and would store a plaintext value as is.
  */
 final class WordPressHasher implements Hasher
 {
@@ -38,12 +41,12 @@ final class WordPressHasher implements Hasher
 
     /**
      * @param  mixed  $hashedValue
-     * @return array{algo: string, algoName: string, options: array<string, mixed>}
+     * @return array{algo: string|null, algoName: string, options: array<string, mixed>}
      */
     public function info($hashedValue): array
     {
         if (! is_string($hashedValue)) {
-            return ['algo' => 'unknown', 'algoName' => 'unknown', 'options' => []];
+            return ['algo' => null, 'algoName' => 'unknown', 'options' => []];
         }
 
         try {
@@ -74,7 +77,7 @@ final class WordPressHasher implements Hasher
             // Fall through to unknown.
         }
 
-        return ['algo' => 'unknown', 'algoName' => 'unknown', 'options' => []];
+        return ['algo' => null, 'algoName' => 'unknown', 'options' => []];
     }
 
     /**
@@ -115,6 +118,7 @@ final class WordPressHasher implements Hasher
 
             return false;
         } catch (Throwable $e) {
+            // Defence in depth: should a PHP version start throwing from the password functions, still answer false.
             return false;
         }
     }
