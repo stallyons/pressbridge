@@ -10,6 +10,7 @@ namespace Stallyons\PressBridge\Tests\Support\Fixtures;
  * Understands quoted strings (with backslash and doubled-quote escapes), backtick
  * identifiers, line and block comments (dropped) and conditional comments such as
  * the version-gated ones in mysqldump output (kept as part of the statement).
+ * The mysql client's DELIMITER command is not supported (plain mysqldump output does not use it).
  */
 final class SqlSplitter
 {
@@ -51,6 +52,8 @@ final class SqlSplitter
 
                 if (($sql[$i + 2] ?? '') === '!') {
                     $current .= substr($sql, $i, $end - $i);
+                } else {
+                    $current .= ' ';
                 }
 
                 $i = $end;

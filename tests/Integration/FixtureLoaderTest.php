@@ -65,21 +65,24 @@ class FixtureLoaderTest extends IntegrationTestCase
         $this->writeFixture("CREATE TABLE t (id INT);\nINSERT INTO t VALUES (1);\n");
 
         $first = $this->fixtureLoader($this->root);
-        $this->assertTrue($first->load($this->label)->wasLoaded());
+        $loaded = $first->load($this->label);
+        $this->assertTrue($loaded->wasLoaded());
         $this->assertSame(1, $first->loadsExecuted());
+        $loaded->pdo()->exec('INSERT INTO t VALUES (2)');
 
         $second = $this->fixtureLoader($this->root);
         $fixture = $second->load($this->label);
 
         $this->assertFalse($fixture->wasLoaded());
         $this->assertSame(0, $second->loadsExecuted());
-        $this->assertSame(1, $this->scalar($fixture->pdo(), 'SELECT COUNT(*) FROM t'));
+        // The extra row survives: a drop and recreate would have lost it.
+        $this->assertSame(2, $this->scalar($fixture->pdo(), 'SELECT COUNT(*) FROM t'));
     }
 
     public function test_changed_dump_reloads(): void
     {
         $this->writeFixture("CREATE TABLE t (id INT);\nINSERT INTO t VALUES (1);\n");
-        $this->fixtureLoader($this->root)->load($this->label);
+        $this->fixtureLoader($this->root)->load($this->label)->pdo()->exec('INSERT INTO t VALUES (2)');
 
         file_put_contents(
             BuildPlan::outputDir($this->root, $this->label).'/dump.sql',
@@ -91,6 +94,7 @@ class FixtureLoaderTest extends IntegrationTestCase
         $this->assertTrue($fixture->wasLoaded());
         $this->assertSame(2, $this->scalar($fixture->pdo(), 'SELECT COUNT(*) FROM u'));
         $this->assertSame(0, $this->scalar($fixture->pdo(), "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 't'"));
+        $this->assertSame(1, $this->scalar($fixture->pdo(), 'SELECT COUNT(*) FROM `_pressbridge_fixture`'));
     }
 
     public function test_failing_statement_throws_and_leaves_no_marker(): void
@@ -114,5 +118,11 @@ class FixtureLoaderTest extends IntegrationTestCase
         } catch (RuntimeException) {
             $this->assertSame(0, $retry->loadsExecuted());
         }
+
+        $markers = $this->scalar(
+            $this->serverPdo(),
+            "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = '".BuildPlan::databaseName($this->label)."' AND table_name = '_pressbridge_fixture'"
+        );
+        $this->assertSame(0, $markers);
     }
 }

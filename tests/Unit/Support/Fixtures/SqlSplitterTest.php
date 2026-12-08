@@ -61,4 +61,42 @@ class SqlSplitterTest extends TestCase
         $this->assertSame([], SqlSplitter::split(''));
         $this->assertSame([], SqlSplitter::split("  \n-- only a comment\n"));
     }
+
+    public function test_semicolon_inside_double_quoted_string(): void
+    {
+        $this->assertSame(['SELECT "a;b"', 'SELECT 1'], SqlSplitter::split('SELECT "a;b";SELECT 1;'));
+    }
+
+    public function test_hash_line_comment_is_dropped(): void
+    {
+        $this->assertSame(['SELECT 1', 'SELECT 2'], SqlSplitter::split('SELECT 1; # note; here
+SELECT 2;'));
+    }
+
+    public function test_escaped_backslash_before_closing_quote(): void
+    {
+        $sql = "SELECT 'a".chr(92).chr(92)."'; SELECT 1";
+
+        $this->assertSame(["SELECT 'a".chr(92).chr(92)."'", 'SELECT 1'], SqlSplitter::split($sql));
+    }
+
+    public function test_backslash_at_end_of_input_does_not_crash(): void
+    {
+        $this->assertSame(["SELECT 'a".chr(92)], SqlSplitter::split("SELECT 'a".chr(92)));
+    }
+
+    public function test_double_dash_without_whitespace_is_not_a_comment(): void
+    {
+        $this->assertSame(['SELECT 1--1'], SqlSplitter::split('SELECT 1--1;'));
+    }
+
+    public function test_semicolon_inside_conditional_comment_does_not_split(): void
+    {
+        $this->assertSame(['/*!50003 SET @a = 1; SET @b = 2 */', 'SELECT 1'], SqlSplitter::split('/*!50003 SET @a = 1; SET @b = 2 */;SELECT 1;'));
+    }
+
+    public function test_dropped_block_comment_leaves_a_space(): void
+    {
+        $this->assertSame(['SELECT 1'], SqlSplitter::split('SELECT/*x*/1;'));
+    }
 }
