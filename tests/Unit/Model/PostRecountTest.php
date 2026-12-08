@@ -65,6 +65,11 @@ class PostRecountTest extends TestCase
         return (int) $this->db()->table('term_taxonomy')->where('term_taxonomy_id', $id)->value('count');
     }
 
+    private function setStoredCount(int $id, int $count): void
+    {
+        $this->db()->table('term_taxonomy')->where('term_taxonomy_id', $id)->update(['count' => $count]);
+    }
+
     private function post(int $id): Post
     {
         /** @var Post $post */
@@ -94,13 +99,21 @@ class PostRecountTest extends TestCase
         $this->assertSame(0, $this->termCount(11));
     }
 
+    /**
+     * Attachments never count towards a term, but their terms are recounted
+     * when the parent's status changes, so a stale stored count is fixed.
+     * Fails if the recount stops including attachment children.
+     */
     public function test_publishing_parent_recounts_attachment_terms(): void
     {
+        $this->setStoredCount(12, 5);
+
         $post = $this->post(1);
         $post->post_status = 'publish';
         $post->save();
 
-        $this->assertSame(1, $this->termCount(12));
+        $this->assertSame(1, $this->termCount(11));
+        $this->assertSame(0, $this->termCount(12), 'an attachment term does not count, and the stale 5 is replaced');
     }
 
     public function test_publishing_parent_recounts_terms_of_every_attachment(): void
@@ -109,21 +122,30 @@ class PostRecountTest extends TestCase
         $this->db()->table('terms')->insert(['term_id' => 3, 'name' => 'u', 'slug' => 'u', 'term_group' => 0]);
         $this->db()->table('term_taxonomy')->insert(['term_taxonomy_id' => 13, 'term_id' => 3, 'taxonomy' => 'post_tag', 'description' => '', 'parent' => 0, 'count' => 0]);
         $this->db()->table('term_relationships')->insert(['object_id' => 4, 'term_taxonomy_id' => 13, 'term_order' => 0]);
+        $this->setStoredCount(12, 5);
+        $this->setStoredCount(13, 5);
 
         $post = $this->post(1);
         $post->post_status = 'publish';
         $post->save();
 
-        $this->assertSame([1, 1, 1], [$this->termCount(11), $this->termCount(12), $this->termCount(13)]);
+        // Two children: their links are read with object_id IN (...). Fails
+        // if that read misses a child (its stale 5 would stay).
+        $this->assertSame([1, 0, 0], [$this->termCount(11), $this->termCount(12), $this->termCount(13)]);
     }
 
+    /**
+     * Fails if a post_parent change stops triggering the recount.
+     */
     public function test_attachment_parent_change_recounts(): void
     {
+        $this->setStoredCount(12, 5);
+
         $attachment = $this->post(3);
         $attachment->post_parent = 2;
         $attachment->save();
 
-        $this->assertSame(1, $this->termCount(12));
+        $this->assertSame(0, $this->termCount(12));
     }
 
     public function test_type_change_recounts(): void
@@ -170,8 +192,10 @@ class PostRecountTest extends TestCase
         $post->post_title = 'Retitled';
         $post->save();
 
+        // Post 1 is linked to category 11 itself. Fails if the recount
+        // trigger goes back to isDirty() taken before the update, which
+        // does not see the observer's status.
         $this->assertSame('publish', $post->post_status);
         $this->assertSame(1, $this->termCount(11));
-        $this->assertSame(1, $this->termCount(12));
     }
 }
