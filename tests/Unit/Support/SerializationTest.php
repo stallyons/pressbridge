@@ -13,36 +13,83 @@ use Stallyons\PressBridge\Tests\TestCase;
 class SerializationTest extends TestCase
 {
     /**
-     * @return array<string, array{string, bool}>
+     * Strings WordPress 7.1 classified, stored and read back (black-box
+     * vectors from tests/fixtures/build/serialization.php).
+     *
+     * @return array<string, array{array{value: string, is_serialized_strict: bool, is_serialized_loose: bool, maybe_serialize: string, maybe_unserialize_is_string: bool, maybe_unserialize: mixed}}>
      */
-    public static function serializedShapes(): array
+    public static function wordPressVectors(): array
     {
-        return [
-            'null' => ['N;', true],
-            'bool' => ['b:1;', true],
-            'int' => ['i:5;', true],
-            'float' => ['d:0.5;', true],
-            'string' => ['s:3:"abc";', true],
-            'array' => ['a:0:{}', true],
-            'object' => ['O:8:"stdClass":0:{}', true],
-            'enum case' => ['E:6:"Suit:H";', true],
-            'enum lookalike' => ['E:6:"Suit:H"}', false],
-            'string lookalike' => ['s:not really', false],
-            'array lookalike' => ['a:foo', false],
-            'plain' => ['abc', false],
-            'empty' => ['', false],
-            'int without semicolon' => ['i:5', false],
-            'string without semicolon' => ['s:3:"abc"', false],
-        ];
+        $json = json_decode((string) file_get_contents(dirname(__DIR__, 2).'/fixtures/serialization/wp71.json'), true);
+        $cases = [];
+
+        foreach ($json['strings'] as $index => $row) {
+            $cases[sprintf('#%d %s', $index, json_encode($row['value']))] = [$row];
+        }
+
+        return $cases;
     }
 
     /**
-     * @dataProvider serializedShapes
+     * @dataProvider wordPressVectors
+     *
+     * @param  array{value: string, is_serialized_strict: bool, is_serialized_loose: bool}  $row
      */
-    #[DataProvider('serializedShapes')]
-    public function test_is_serialized(string $value, bool $expected): void
+    #[DataProvider('wordPressVectors')]
+    public function test_is_serialized_matches_wordpress(array $row): void
     {
-        $this->assertSame($expected, Serialization::isSerialized($value));
+        $this->assertSame($row['is_serialized_strict'], Serialization::isSerialized($row['value']), 'strict');
+        $this->assertSame($row['is_serialized_strict'], Serialization::isSerialized($row['value'], true), 'strict');
+        $this->assertSame($row['is_serialized_loose'], Serialization::isSerialized($row['value'], false), 'loose');
+    }
+
+    /**
+     * @dataProvider wordPressVectors
+     *
+     * @param  array{value: string, maybe_serialize: string}  $row
+     */
+    #[DataProvider('wordPressVectors')]
+    public function test_strings_are_stored_like_wordpress(array $row): void
+    {
+        $this->assertSame($row['maybe_serialize'], Serialization::toStorage($row['value']));
+    }
+
+    /**
+     * WordPress returns false when unserialize fails; PressBridge returns
+     * the raw string instead. Objects are never instantiated (WordPress's
+     * object results are recorded as null).
+     *
+     * @dataProvider wordPressVectors
+     *
+     * @param  array{value: string, maybe_unserialize_is_string: bool, maybe_unserialize: mixed}  $row
+     */
+    #[DataProvider('wordPressVectors')]
+    public function test_strings_are_read_like_wordpress(array $row): void
+    {
+        $value = $row['value'];
+        $read = Serialization::maybeUnserialize($value);
+
+        $wordPressObject = ! $row['maybe_unserialize_is_string'] && $row['maybe_unserialize'] === null && trim($value) !== 'N;';
+
+        if ($wordPressObject) {
+            $this->assertInstanceOf(\__PHP_Incomplete_Class::class, $read);
+
+            return;
+        }
+
+        $failed = $row['maybe_unserialize'] === false && trim($value) !== 'b:0;';
+
+        $this->assertSame($failed ? $value : $row['maybe_unserialize'], $read);
+    }
+
+    public function test_vectors_cover_the_known_disagreements(): void
+    {
+        $this->assertTrue(Serialization::isSerialized('E:6:"Suit:H"}'));
+        $this->assertTrue(Serialization::isSerialized('a:2:x;'));
+        $this->assertFalse(Serialization::isSerialized('i:5; tail'));
+        $this->assertTrue(Serialization::isSerialized('i:5; tail', false));
+        $this->assertSame('s:9:"i:5; tail";', Serialization::toStorage('i:5; tail'));
+        $this->assertSame('i:5; tail', Serialization::maybeUnserialize('i:5; tail'));
     }
 
     public function test_non_strings_are_not_serialized(): void
@@ -53,6 +100,10 @@ class SerializationTest extends TestCase
     }
 
     /**
+     * WordPress's maybe_serialize() leaves scalars as PHP scalars and its
+     * database layer turns them into these strings (see the "storage"
+     * section of the vectors); PressBridge returns the strings directly.
+     *
      * @return array<string, array{mixed, string}>
      */
     public static function storageForms(): array
@@ -60,14 +111,12 @@ class SerializationTest extends TestCase
         return [
             'array' => [['a' => 1], 'a:1:{s:1:"a";i:1;}'],
             'object' => [(object) ['a' => 1], serialize((object) ['a' => 1])],
-            'serialized-looking string' => ['s:3:"abc";', 's:10:"s:3:"abc";";'],
             'true' => [true, '1'],
             'false' => [false, ''],
             'null' => [null, ''],
             'int' => [5, '5'],
             'float' => [1.5, '1.5'],
             'plain string' => ['plain', 'plain'],
-            'enum-case-looking string' => ['E:6:"Suit:H";', 's:13:"E:6:"Suit:H";";'],
         ];
     }
 
@@ -78,6 +127,28 @@ class SerializationTest extends TestCase
     public function test_to_storage(mixed $value, string $expected): void
     {
         $this->assertSame($expected, Serialization::toStorage($value));
+    }
+
+    public function test_values_are_stored_like_wordpress(): void
+    {
+        $json = json_decode((string) file_get_contents(dirname(__DIR__, 2).'/fixtures/serialization/wp71.json'), true);
+        $inputs = [
+            'true' => true,
+            'false' => false,
+            'null' => null,
+            'int' => 5,
+            'float' => 1.5,
+            'array' => ['size' => 'large', 'flags' => [1, 2, 3]],
+            'object' => (object) ['a' => 1],
+        ];
+
+        foreach ($json['storage'] as $row) {
+            $stored = $row['maybe_serialize'];
+            // WordPress's database layer writes scalars as these strings.
+            $expected = is_bool($stored) ? ($stored ? '1' : '') : ($stored === null ? '' : (string) $stored);
+
+            $this->assertSame($expected, Serialization::toStorage($inputs[$row['label']]), $row['label']);
+        }
     }
 
     public function test_closures_cannot_be_stored(): void
