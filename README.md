@@ -124,9 +124,22 @@ Post::orderByMeta('priority', 'desc', 'NUMERIC')->orderByMeta('title'); // sever
 Notes:
 - Objects are never created from stored meta. Store arrays instead of objects.
 - `$post->meta` is a collection whose property access reads meta keys, so `$post->meta->map->value` does not work. Use `$post->meta->map(fn ($m) => $m->value)`.
-- Reading an unknown attribute such as `$post->subtitle` loads the post's meta once. When looping over many posts, use `Post::with('meta')` to avoid one query per post. With `Model::preventLazyLoading()` on, Laravel throws for posts loaded as part of a multi-row result; a post fetched on its own (such as with `find()`) still loads its meta lazily.
+- Reading an unknown attribute such as `$post->subtitle` loads the post's meta once. When looping over many posts, use `Post::withMeta(['price', 'color'])` (only the keys you read) or `Post::with('meta')` to avoid one query per post. With `Model::preventLazyLoading()` on, Laravel throws for posts loaded as part of a multi-row result; a post fetched on its own (such as with `find()`) still loads its meta lazily.
 - Writing meta on a post that is not saved yet throws a `LogicException`.
 - Meta keys must be non-empty strings (WordPress refuses `''` and `'0'`). Keys and values are checked before anything is written, so an invalid pair in `saveMeta([...])` or `createMeta([...])` throws an `InvalidArgumentException` and writes nothing. Numeric keys such as `'5'` must be saved one at a time, because PHP turns them into integer array keys.
+
+#### Eager loading
+
+```php
+Post::withMeta()->get();                        // all meta of every post, in one extra query
+Post::withMeta(['price', 'color'])->get();      // only those keys
+```
+
+- Reading a key that was not loaded loads all of that post's meta once (one query per post). If you will read keys outside the list across many posts, use `withMeta()` with no keys or `with('meta')` instead. With `Model::preventLazyLoading()` on, Laravel throws instead, for posts loaded as part of a multi-row result; a post fetched on its own (such as with `find()`) loads it lazily.
+- Iterating `$post->meta` or counting it sees only the loaded rows; `$post->meta->isComplete()` tells you whether that is everything.
+- `with(['meta' => fn ($q) => ...])` returns exactly the rows the closure selects.
+- `loadMissing('meta')` keeps a partial load as it is; `with('meta')` loads everything.
+- Repeated `withMeta()` calls merge their keys, and `with('meta')` after `withMeta` loads all meta. Collections derived from a partial one (`->where()`, `->filter()`) only hold the loaded rows and do not load the rest.
 
 ### Log in WordPress users to Laravel
 

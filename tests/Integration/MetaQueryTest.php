@@ -155,4 +155,74 @@ class MetaQueryTest extends IntegrationTestCase
         $this->assertStringContainsString('pb_m1', $query->toSql());
         $this->assertStringContainsString('pb_m3', $query->toSql());
     }
+
+    /**
+     * @group TC-035
+     */
+    #[Group('TC-035')]
+    public function test_eager_meta_avoids_n_plus_one(): void
+    {
+        $connection = Capsule::connection('wordpress');
+        $slugs = [];
+        $rows = [];
+
+        for ($n = 1; $n <= 100; $n++) {
+            $slug = 'pb-eager-'.$n;
+            $slugs[] = $slug;
+            $id = $connection->table('posts')->insertGetId([
+                'post_author' => 1,
+                'post_date' => '2026-01-01 00:00:00',
+                'post_date_gmt' => '2026-01-01 00:00:00',
+                'post_modified' => '2026-01-01 00:00:00',
+                'post_modified_gmt' => '2026-01-01 00:00:00',
+                'post_content' => '',
+                'post_title' => 'Eager '.$n,
+                'post_excerpt' => '',
+                'post_status' => 'publish',
+                'post_type' => 'post',
+                'post_name' => $slug,
+                'to_ping' => '',
+                'pinged' => '',
+                'post_content_filtered' => '',
+            ]);
+            $rows[] = ['post_id' => $id, 'meta_key' => 'price', 'meta_value' => (string) $n];
+            $rows[] = ['post_id' => $id, 'meta_key' => 'color', 'meta_value' => 'red'];
+        }
+
+        $connection->table('postmeta')->insert($rows);
+
+        $expected = $connection->table('postmeta')
+            ->whereIn('post_id', array_column($rows, 'post_id'))
+            ->where('meta_key', 'price')
+            ->pluck('meta_value', 'post_id')
+            ->map(fn ($value): string => (string) $value)
+            ->all();
+
+        $connection->flushQueryLog();
+        $connection->enableQueryLog();
+
+        $posts = Post::withMeta(['price'])->whereIn('post_name', $slugs)->take(100)->get();
+        $actual = [];
+
+        foreach ($posts as $post) {
+            $actual[(int) $post->ID] = (string) $post->price;
+        }
+
+        $queries = count($connection->getQueryLog());
+        $connection->disableQueryLog();
+
+        $this->assertCount(100, $posts);
+        $this->assertFalse($posts->first()->meta->isComplete());
+        $this->assertLessThanOrEqual(3, $queries);
+        $this->assertEquals($expected, $actual);
+
+        $connection->flushQueryLog();
+        $connection->enableQueryLog();
+        $color = $posts->first()->color;
+        $missQueries = count($connection->getQueryLog());
+        $connection->disableQueryLog();
+
+        $this->assertSame('red', $color);
+        $this->assertSame(1, $missQueries);
+    }
 }

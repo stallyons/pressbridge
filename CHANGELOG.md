@@ -23,3 +23,4 @@ Work towards **2.0.0** (Laravel 9–13, PHP 8.0–8.5).
 - Post relations (`parent`, `children`, `attachment`, `revision`), WordPress date handling (zero dates read as null; GMT columns kept in sync on save), `getFormat()`, and model events without Laravel when `illuminate/events` is installed.
 - Post meta: read through `meta`, `fields` and attributes; `saveMeta()`, `createMeta()`, `deleteMeta()`; meta models for posts, terms, users and comments; values stored the way WordPress stores them and never unserialized into objects.
 - Meta queries: comparison operators and casts in `hasMeta()`, `doesntHaveMeta()`, and `orderByMeta()` for one or more keys.
+- Eager meta loading: `withMeta()` loads meta for a whole result set in one query, optionally limited to some keys.
