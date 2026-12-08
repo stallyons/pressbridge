@@ -1,0 +1,249 @@
+<?php
+
+/*
+ * Seeds the fixture site through public WordPress functions.
+ * Run by build.php:  wp eval-file seed.php --user=admin
+ *
+ * PHP 7.0 syntax: it runs on every builder image. Version-aware: blocks are
+ * only written when the WordPress version supports them (5.0+).
+ * All text below is neutral placeholder text written for these fixtures.
+ */
+
+global $wp_version, $wpdb;
+
+$pb_fail = function ($what, $result) {
+    if (is_wp_error($result) || ! $result) {
+        $message = is_wp_error($result) ? $result->get_error_message() : 'no id returned';
+        WP_CLI::error("Seeding {$what} failed: {$message}");
+    }
+
+    return $result;
+};
+
+$pb_date = '2026-01-01 10:00:00';
+$pb_blocks = version_compare($wp_version, '5.0', '>=');
+
+// 1. Remove the default content the installer created (posts, pages,
+//    comments and their meta), so only our own seed data remains.
+foreach ($wpdb->get_col("SELECT comment_ID FROM {$wpdb->comments}") as $pb_id) {
+    wp_delete_comment((int) $pb_id, true);
+}
+foreach ($wpdb->get_col("SELECT ID FROM {$wpdb->posts}") as $pb_id) {
+    wp_delete_post((int) $pb_id, true);
+}
+if (get_option('wp_page_for_privacy_policy') !== false) {
+    update_option('wp_page_for_privacy_policy', 0);
+}
+
+// Stable attachment paths and no generated image sub-sizes.
+update_option('uploads_use_yearmonth_folders', 0);
+add_filter('intermediate_image_sizes_advanced', '__return_empty_array');
+add_filter('big_image_size_threshold', '__return_false');
+
+// 2. Users. admin comes from the installer with the password pb-admin-pass.
+$pb_users = ['admin' => (int) get_user_by('login', 'admin')->ID];
+$pb_new_users = [
+    ['editor1', 'editor', 'Editor One'],
+    ['author1', 'author', 'Author One'],
+    ['subscriber1', 'subscriber', 'Subscriber One'],
+    ['multi', 'editor', 'Multi Role'],
+];
+foreach ($pb_new_users as $pb_user) {
+    $pb_users[$pb_user[0]] = (int) $pb_fail('user '.$pb_user[0], wp_insert_user([
+        'user_login' => $pb_user[0],
+        'user_pass' => 'pb-'.$pb_user[0].'-pass',
+        'user_email' => $pb_user[0].'@pressbridge.test',
+        'user_url' => '',
+        'display_name' => $pb_user[2],
+        'nickname' => $pb_user[0],
+        'role' => $pb_user[1],
+    ]));
+}
+(new WP_User($pb_users['multi']))->add_role('author');
+update_user_meta($pb_users['editor1'], 'pb_scalar', 'pb user meta value');
+update_user_meta($pb_users['editor1'], 'pb_array', ['colour' => 'blue', 'tags' => ['one', 'two']]);
+
+// 3. Terms.
+$pb_term = function ($name, $slug, $taxonomy, $parent = 0) use ($pb_fail) {
+    $result = $pb_fail("term {$taxonomy}/{$slug}", wp_insert_term($name, $taxonomy, ['slug' => $slug, 'parent' => $parent]));
+
+    return (int) $result['term_id'];
+};
+$pb_terms = [];
+$pb_terms['news'] = $pb_term('PB News', 'pb-news', 'category');
+$pb_terms['local'] = $pb_term('PB Local News', 'pb-local-news', 'category', $pb_terms['news']);
+$pb_terms['tag1'] = $pb_term('PB Tag One', 'pb-tag-one', 'post_tag');
+$pb_terms['tag2'] = $pb_term('PB Tag Two', 'pb-tag-two', 'post_tag');
+$pb_terms['tag3'] = $pb_term('PB Tag Three', 'pb-tag-three', 'post_tag');
+$pb_terms['fiction'] = $pb_term('PB Fiction', 'pb-fiction', 'genre');
+$pb_terms['fantasy'] = $pb_term('PB Fantasy', 'pb-fantasy', 'genre', $pb_terms['fiction']);
+$pb_terms['nonfiction'] = $pb_term('PB Non-fiction', 'pb-non-fiction', 'genre');
+add_term_meta($pb_terms['news'], 'pb_term_note', 'pb term meta value', true);
+
+// 4. Posts.
+$pb_post = function ($slug, $title, $content, $extra = []) use ($pb_fail, $pb_date, $pb_users) {
+    return (int) $pb_fail("post {$slug}", wp_insert_post(array_merge([
+        'post_type' => 'post',
+        'post_status' => 'publish',
+        'post_name' => $slug,
+        'post_title' => $title,
+        'post_content' => $content,
+        'post_excerpt' => '',
+        'post_author' => $pb_users['editor1'],
+        'post_date' => $pb_date,
+        'post_date_gmt' => $pb_date,
+        'comment_status' => 'open',
+        'ping_status' => 'closed',
+    ], $extra), true));
+};
+
+$pb_featured = $pb_post('pb-post-featured', 'PB Featured Post', '<p>A post with a featured image, meta and comments.</p>', [
+    'post_category' => [$pb_terms['news']],
+]);
+wp_set_post_terms($pb_featured, [$pb_terms['tag1'], $pb_terms['tag2']], 'post_tag');
+add_post_meta($pb_featured, 'pb_scalar', 'pb post meta value');
+add_post_meta($pb_featured, 'pb_array', ['size' => 'large', 'flags' => [1, 2, 3]]);
+add_post_meta($pb_featured, 'pb_multi', 'first');
+add_post_meta($pb_featured, 'pb_multi', 'second');
+
+// Attachment: a 1x1 PNG written at build time.
+$pb_upload = wp_upload_dir();
+wp_mkdir_p($pb_upload['basedir']);
+$pb_file = $pb_upload['basedir'].'/pb-pixel.png';
+file_put_contents($pb_file, base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='));
+$pb_attachment = (int) $pb_fail('attachment', wp_insert_attachment([
+    'post_mime_type' => 'image/png',
+    'post_title' => 'PB Pixel',
+    'post_name' => 'pb-pixel',
+    'post_content' => '',
+    'post_excerpt' => '',
+    'post_status' => 'inherit',
+    'post_author' => $pb_users['editor1'],
+    'post_date' => $pb_date,
+    'post_date_gmt' => $pb_date,
+], $pb_file, $pb_featured));
+require_once ABSPATH.'wp-admin/includes/image.php';
+wp_update_attachment_metadata($pb_attachment, wp_generate_attachment_metadata($pb_attachment, $pb_file));
+set_post_thumbnail($pb_featured, $pb_attachment);
+
+$pb_sticky = $pb_post('pb-post-sticky', 'PB Sticky Post', '<p>This post is sticky.</p>', [
+    'post_category' => [$pb_terms['local']],
+]);
+stick_post($pb_sticky);
+wp_set_post_terms($pb_sticky, [$pb_terms['tag3']], 'post_tag');
+
+$pb_revised = $pb_post('pb-post-revised', 'PB Revised Post', '<p>First version of the text.</p>');
+$pb_fail('revision update', wp_update_post(['ID' => $pb_revised, 'post_content' => '<p>Second version of the text.</p>'], true));
+
+$pb_post('pb-post-shortcodes', 'PB Shortcode Post', "<p>Text before the shortcodes.</p>\n\n[gallery ids=\"{$pb_attachment}\"]\n\n[pb_note type=\"info\"]A note inside a shortcode.[/pb_note]");
+
+if ($pb_blocks) {
+    $pb_block_content = implode("\n", [
+        '<!-- wp:paragraph -->',
+        '<p>An opening paragraph block.</p>',
+        '<!-- /wp:paragraph -->',
+        '',
+        '<!-- wp:group {"className":"pb-group"} -->',
+        '<div class="wp-block-group pb-group"><!-- wp:heading {"level":3} -->',
+        '<h3>A heading inside a group</h3>',
+        '<!-- /wp:heading -->',
+        '',
+        '<!-- wp:columns -->',
+        '<div class="wp-block-columns"><!-- wp:column -->',
+        '<div class="wp-block-column"><!-- wp:paragraph {"align":"center"} -->',
+        '<p class="has-text-align-center">Left column.</p>',
+        '<!-- /wp:paragraph --></div>',
+        '<!-- /wp:column -->',
+        '',
+        '<!-- wp:column -->',
+        '<div class="wp-block-column"><!-- wp:paragraph -->',
+        '<p>Right column.</p>',
+        '<!-- /wp:paragraph --></div>',
+        '<!-- /wp:column --></div>',
+        '<!-- /wp:columns --></div>',
+        '<!-- /wp:group -->',
+        '',
+        '<!-- wp:latest-posts {"postsToShow":2} /-->',
+    ]);
+} else {
+    $pb_block_content = '<p>Classic content: this WordPress version has no blocks.</p>';
+}
+$pb_post('pb-post-blocks', 'PB Block Post', $pb_block_content);
+
+$pb_post('pb-draft-post', 'PB Draft Post', '<p>A draft.</p>', ['post_status' => 'draft']);
+$pb_post('pb-future-post', 'PB Future Post', '<p>A scheduled post.</p>', [
+    'post_status' => 'future',
+    'post_date' => '2036-01-01 10:00:00',
+    'post_date_gmt' => '2036-01-01 10:00:00',
+]);
+$pb_post('pb-private-post', 'PB Private Post', '<p>A private post.</p>', ['post_status' => 'private']);
+$pb_trashed = $pb_post('pb-trashed-post', 'PB Trashed Post', '<p>A post in the trash.</p>');
+$pb_fail('trash', wp_trash_post($pb_trashed));
+
+// 5. Pages and books.
+$pb_parent_page = $pb_post('pb-parent-page', 'PB Parent Page', '<p>A parent page.</p>', [
+    'post_type' => 'page', 'post_author' => $pb_users['admin'], 'comment_status' => 'closed',
+]);
+$pb_post('pb-child-page', 'PB Child Page', '<p>A child page.</p>', [
+    'post_type' => 'page', 'post_parent' => $pb_parent_page, 'post_author' => $pb_users['admin'], 'comment_status' => 'closed',
+]);
+
+$pb_books = [
+    ['pb-book-one', 'PB Book One', [$pb_terms['fiction']]],
+    ['pb-book-two', 'PB Book Two', [$pb_terms['fantasy']]],
+    ['pb-book-three', 'PB Book Three', [$pb_terms['nonfiction']]],
+];
+foreach ($pb_books as $pb_book) {
+    $pb_id = $pb_post($pb_book[0], $pb_book[1], '<p>A book entry.</p>', [
+        'post_type' => 'book', 'post_author' => $pb_users['author1'], 'comment_status' => 'closed',
+    ]);
+    $pb_fail('genre on '.$pb_book[0], wp_set_object_terms($pb_id, $pb_book[2], 'genre'));
+}
+
+// 6. Comments on the featured post.
+$pb_comment = function ($content, $approved, $parent = 0, $user = 'subscriber1') use ($pb_fail, $pb_featured, $pb_users, $pb_date) {
+    return (int) $pb_fail('comment', wp_insert_comment([
+        'comment_post_ID' => $pb_featured,
+        'comment_author' => $user === '' ? 'PB Visitor' : $user,
+        'comment_author_email' => ($user === '' ? 'visitor' : $user).'@pressbridge.test',
+        'comment_author_url' => '',
+        'comment_author_IP' => '127.0.0.1',
+        'comment_agent' => 'pressbridge-fixture',
+        'comment_content' => $content,
+        'comment_approved' => $approved,
+        'comment_parent' => $parent,
+        'comment_date' => $pb_date,
+        'comment_date_gmt' => $pb_date,
+        'user_id' => $user === '' ? 0 : $pb_users[$user],
+    ]));
+};
+$pb_first_comment = $pb_comment('An approved comment.', 1);
+add_comment_meta($pb_first_comment, 'pb_comment_note', 'pb comment meta value', true);
+$pb_comment('An approved reply.', 1, $pb_first_comment, 'editor1');
+$pb_comment('A comment waiting for moderation.', 0);
+$pb_comment('A comment marked as spam.', 'spam', 0, '');
+
+// 7. Menu "Main": page, post (nested under the page), category, custom link.
+$pb_menu = (int) $pb_fail('menu', wp_create_nav_menu('Main'));
+$pb_item = function ($args) use ($pb_fail, $pb_menu) {
+    return (int) $pb_fail('menu item', wp_update_nav_menu_item($pb_menu, 0, array_merge(['menu-item-status' => 'publish'], $args)));
+};
+$pb_page_item = $pb_item([
+    'menu-item-type' => 'post_type', 'menu-item-object' => 'page', 'menu-item-object-id' => $pb_parent_page, 'menu-item-position' => 1,
+]);
+$pb_item([
+    'menu-item-type' => 'post_type', 'menu-item-object' => 'post', 'menu-item-object-id' => $pb_sticky,
+    'menu-item-parent-id' => $pb_page_item, 'menu-item-position' => 2,
+]);
+$pb_item([
+    'menu-item-type' => 'taxonomy', 'menu-item-object' => 'category', 'menu-item-object-id' => $pb_terms['news'], 'menu-item-position' => 3,
+]);
+$pb_item([
+    'menu-item-type' => 'custom', 'menu-item-title' => 'PB Link', 'menu-item-url' => 'https://example.com/pressbridge', 'menu-item-position' => 4,
+]);
+
+// 8. Options.
+update_option('pb_scalar_option', 'pb option value');
+update_option('pb_array_option', ['enabled' => true, 'items' => ['one', 'two'], 'count' => 3]);
+
+WP_CLI::success('Seeded the fixture site.');

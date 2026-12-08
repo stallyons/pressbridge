@@ -50,7 +50,9 @@
         "analyse": "phpstan analyse --memory-limit=1G",
         "format": "pint",
         "format:check": "pint --test",
-        "matrix": "@php tests/docker/matrix.php"
+        "matrix": "@php tests/docker/matrix.php",
+        "fixtures:build": "@php tests/fixtures/build/build.php",
+        "fixtures:build-all": "@php tests/fixtures/build/build.php --all"
     },
     "extra": {
         "branch-alias": {

@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Stallyons\PressBridge\Tests\Integration;
 
 use PDO;
+use Stallyons\PressBridge\Tests\Support\Fixtures\Fixture;
+use Stallyons\PressBridge\Tests\Support\Fixtures\FixtureLoader;
 use Stallyons\PressBridge\Tests\TestCase;
 use Stallyons\PressBridge\Tools\DbGuard;
 use Throwable;
@@ -49,17 +51,42 @@ abstract class IntegrationTestCase extends TestCase
         return $this->connect();
     }
 
-    private function connect(): PDO
+    /**
+     * Loads a committed WordPress fixture (once per distinct dump) and returns it.
+     */
+    protected function fixture(string $label): Fixture
+    {
+        return $this->fixtureLoader(dirname(__DIR__, 2))->load($label);
+    }
+
+    protected function fixtureLoader(string $fixturesRoot): FixtureLoader
+    {
+        return new FixtureLoader($this->serverPdo(), $fixturesRoot, fn (string $database): PDO => $this->connect($database));
+    }
+
+    /**
+     * A connection without a database name, for CREATE and DROP DATABASE.
+     */
+    protected function serverPdo(): PDO
+    {
+        return $this->connect(null);
+    }
+
+    private function connect(?string $database = ''): PDO
     {
         $port = (string) getenv('DB_PORT');
-        $database = (string) getenv('DB_DATABASE');
         $user = (string) getenv('DB_USERNAME');
 
+        if ($database === '') {
+            $configured = (string) getenv('DB_DATABASE');
+            $database = $configured === '' ? 'pressbridge' : $configured;
+        }
+
         $dsn = sprintf(
-            'mysql:host=%s;port=%s;dbname=%s;charset=utf8mb4',
+            'mysql:host=%s;port=%s;%scharset=utf8mb4',
             (string) getenv('DB_HOST'),
             $port === '' ? '3306' : $port,
-            $database === '' ? 'pressbridge' : $database
+            $database === null ? '' : 'dbname='.$database.';'
         );
 
         return new PDO($dsn, $user === '' ? 'root' : $user, (string) getenv('DB_PASSWORD'), [

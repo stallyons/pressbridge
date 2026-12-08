@@ -1,0 +1,106 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Stallyons\PressBridge\Tests\Unit\Tools\FixtureBuilder;
+
+use InvalidArgumentException;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Stallyons\PressBridge\Tests\TestCase;
+use Stallyons\PressBridge\Tools\Fixtures\FixtureOutput;
+
+/**
+ * Harness test: how a fixture build writes manifest.json and dump.sql.
+ */
+class FixtureOutputTest extends TestCase
+{
+    public function test_manifest_keys_are_sorted_recursively(): void
+    {
+        $json = FixtureOutput::manifestJson(['b' => 1, 'a' => ['z' => true, 'y' => null]]);
+
+        $this->assertSame("{\n    \"a\": {\n        \"y\": null,\n        \"z\": true\n    },\n    \"b\": 1\n}\n", $json);
+    }
+
+    public function test_manifest_lists_keep_their_order(): void
+    {
+        $json = FixtureOutput::manifestJson(['features' => ['blocks', 'application_passwords']]);
+
+        $this->assertSame(['blocks', 'application_passwords'], json_decode($json, true)['features']);
+    }
+
+    public function test_manifest_numeric_keys_are_sorted_as_strings_and_stay_objects(): void
+    {
+        $json = FixtureOutput::manifestJson(['m' => ['10' => 'x', '9' => 'y']]);
+
+        $this->assertSame("{\n    \"m\": {\n        \"10\": \"x\",\n        \"9\": \"y\"\n    }\n}\n", $json);
+    }
+
+    public function test_manifest_empty_array_is_a_list(): void
+    {
+        $this->assertSame("{\n    \"features\": []\n}\n", FixtureOutput::manifestJson(['features' => []]));
+    }
+
+    public function test_manifest_does_not_escape_slashes_or_unicode(): void
+    {
+        $json = FixtureOutput::manifestJson(['category/news' => 'café']);
+
+        $this->assertStringContainsString('"category/news": "café"', $json);
+    }
+
+    public function test_decode_manifest_rejects_invalid_json(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('manifest');
+
+        FixtureOutput::decodeManifest('Warning: something {');
+    }
+
+    public function test_decode_manifest_returns_array(): void
+    {
+        $this->assertSame(['a' => 1], FixtureOutput::decodeManifest('{"a":1}'));
+    }
+
+    /**
+     * @return array<string, array{string, string}>
+     */
+    public static function dumps(): array
+    {
+        return [
+            'crlf' => ["CREATE TABLE a;\r\nINSERT x;\r\n", "CREATE TABLE a;\nINSERT x;\n"],
+            'lone cr kept inside data' => ["INSERT 'a\rb';\n", "INSERT 'a\rb';\n"],
+            'missing final newline' => ['CREATE TABLE a;', "CREATE TABLE a;\n"],
+            'already lf' => ["A;\nB;\n", "A;\nB;\n"],
+        ];
+    }
+
+    /**
+     * @dataProvider dumps
+     */
+    #[DataProvider('dumps')]
+    public function test_dump_text_uses_lf(string $raw, string $expected): void
+    {
+        $this->assertSame($expected, FixtureOutput::dumpText($raw));
+    }
+
+    public function test_empty_dump_throws(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+
+        FixtureOutput::dumpText("  \n");
+    }
+
+    public function test_tables_with_prefix(): void
+    {
+        $tables = FixtureOutput::tablesWithPrefix(['wp_posts', 'wpx_posts', 'other', 'wp_options', 'xwp_users'], 'wp_');
+
+        $this->assertSame(['wp_options', 'wp_posts'], $tables);
+    }
+
+    public function test_tables_with_prefix_requires_at_least_one(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('xyz_');
+
+        FixtureOutput::tablesWithPrefix(['wp_posts'], 'xyz_');
+    }
+}
