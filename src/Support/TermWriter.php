@@ -38,6 +38,9 @@ final class TermWriter
     /** The length of the terms.slug column (varchar(200) from WordPress 4.4 to 7.1). */
     private const SLUG_LENGTH = 200;
 
+    /** The length of the terms.name column (varchar(200) from WordPress 4.4 to 7.1). */
+    private const NAME_LENGTH = 200;
+
     /**
      * @param  mixed  $terms  one item or a list of them
      */
@@ -71,6 +74,10 @@ final class TermWriter
         $taxonomy = $taxonomy === 'tag' ? 'post_tag' : $taxonomy;
         $items = $mode === self::DETACH && $terms === null ? null : self::items($post, $taxonomy, $terms);
         $objectId = (int) $post->getKey();
+
+        if ($create) {
+            self::checkNameLengths($items ?? []);
+        }
 
         $post->getConnection()->transaction(static function () use ($mode, $post, $taxonomy, $items, $create, $objectId): void {
             $target = $items === null ? null : self::resolve($post, $taxonomy, $items, $create);
@@ -166,6 +173,27 @@ final class TermWriter
         }
 
         return array_values($items);
+    }
+
+    /**
+     * A string longer than the terms.name column can match no slug or name,
+     * so with create it would be a new term that does not fit: refused
+     * before the transaction opens.
+     *
+     * @param  list<int|string|Term|Taxonomy>  $items
+     */
+    private static function checkNameLengths(array $items): void
+    {
+        foreach ($items as $item) {
+            if (is_string($item) && mb_strlen($item) > self::NAME_LENGTH) {
+                throw new InvalidArgumentException(sprintf(
+                    'A new term name can have at most %d characters; "%s..." has %d.',
+                    self::NAME_LENGTH,
+                    mb_substr($item, 0, 20),
+                    mb_strlen($item)
+                ));
+            }
+        }
     }
 
     /**
@@ -521,7 +549,10 @@ final class TermWriter
         $name = trim($name);
 
         if (preg_match('/[^\p{Latin}\P{L}]/u', $name) !== 1) {
-            $slug = Str::slug($name);
+            // "@" is dropped, not spelled "at". Str::slug's $dictionary
+            // parameter is missing from early illuminate 9 releases, so the
+            // sign is removed before slugging.
+            $slug = Str::slug(str_replace('@', '', $name));
 
             if ($slug !== '') {
                 return $slug;

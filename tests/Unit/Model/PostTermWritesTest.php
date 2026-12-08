@@ -585,4 +585,34 @@ class PostTermWritesTest extends TestCase
         $this->assertSame([30, 32], $this->links(2));
         $this->assertSame($terms, $this->db()->table('terms')->count());
     }
+
+    public function test_at_sign_is_dropped_from_a_new_slug(): void
+    {
+        $this->post(1)->attachTerms('category', ['Email @ Work', 'me@home'], create: true);
+
+        $this->assertSame('email-work', $this->created('Email @ Work', 'category')['slug']);
+        $this->assertSame('mehome', $this->created('me@home', 'category')['slug']);
+    }
+
+    public function test_new_name_longer_than_the_column_throws_before_writing(): void
+    {
+        $post = $this->post(1);
+        $before = $this->snapshot();
+        $this->db()->enableQueryLog();
+
+        try {
+            $post->attachTerms('category', ['news', str_repeat('é', 201)], create: true);
+            $this->fail('InvalidArgumentException expected');
+        } catch (InvalidArgumentException $e) {
+            $this->assertNotInstanceOf(TermNotFound::class, $e);
+            $this->assertStringContainsString('200', $e->getMessage());
+        }
+
+        $this->assertSame([], $this->db()->getQueryLog(), 'no query ran, no transaction opened');
+        $this->assertSame($before, $this->snapshot());
+
+        // 200 characters fit.
+        $this->post(1)->attachTerms('category', [str_repeat('é', 200)], create: true);
+        $this->assertSame(1, $this->db()->table('terms')->where('name', str_repeat('é', 200))->count());
+    }
 }
