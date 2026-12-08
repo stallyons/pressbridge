@@ -1,0 +1,37 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Stallyons\PressBridge\Tools\Fixtures;
+
+use InvalidArgumentException;
+
+/**
+ * Naming rules for one fixture build: label, database and output folder.
+ */
+final class BuildPlan
+{
+    public static function label(string $branch, string $prefix): string
+    {
+        return $prefix === 'wp_' ? $branch : $branch.'-'.rtrim($prefix, '_');
+    }
+
+    public static function databaseName(string $label): string
+    {
+        return 'pressbridge_'.preg_replace('/[^a-z0-9]+/', '_', strtolower($label));
+    }
+
+    public static function outputDir(string $root, string $label): string
+    {
+        return rtrim(str_replace(DIRECTORY_SEPARATOR, '/', $root), '/').'/tests/fixtures/wp/'.$label;
+    }
+
+    public static function validatePrefix(string $prefix): void
+    {
+        if (preg_match('/^[a-z0-9_]+_$/', $prefix) !== 1) {
+            throw new InvalidArgumentException(
+                "Invalid table prefix \"{$prefix}\": use lowercase letters, digits and underscores, ending in an underscore (e.g. wp_)."
+            );
+        }
+    }
+}

@@ -7,3 +7,4 @@ parameters:
         - src
         - tests/tools
         - tests/docker
+        - tests/fixtures/build
