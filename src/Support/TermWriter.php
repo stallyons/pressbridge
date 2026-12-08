@@ -94,7 +94,10 @@ final class TermWriter
                     $rows[] = ['object_id' => $objectId, 'term_taxonomy_id' => $id, 'term_order' => 0];
                 }
 
-                self::query($post)->from('term_relationships')->insert($rows);
+                // A link another writer added since the read above is
+                // skipped, not an error; every value is an int, so the
+                // ignore hides nothing else.
+                self::query($post)->from('term_relationships')->insertOrIgnore($rows);
             }
 
             if ($delete !== []) {

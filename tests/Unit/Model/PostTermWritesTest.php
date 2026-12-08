@@ -549,4 +549,19 @@ class PostTermWritesTest extends TestCase
         $this->assertTrue($post->hasTerm('tag', 'php'));
         $this->assertFalse($post->hasTerm('category', 'sport'));
     }
+
+    public function test_links_are_inserted_ignoring_a_racing_duplicate(): void
+    {
+        $this->db()->enableQueryLog();
+
+        $this->post(2)->attachTerms('category', ['news', 'sport']);
+
+        $inserts = array_values(array_filter(
+            array_map(static fn (array $entry): string => (string) $entry['query'], $this->db()->getQueryLog()),
+            static fn (string $sql): bool => str_contains($sql, '"wp_term_relationships"') && preg_match('/^\s*insert\b/i', $sql) === 1
+        ));
+        $this->assertCount(1, $inserts);
+        $this->assertMatchesRegularExpression('/^insert or ignore into "wp_term_relationships"/i', $inserts[0]);
+        $this->assertSame([11, 15], $this->links(2));
+    }
 }
