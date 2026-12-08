@@ -349,4 +349,15 @@ $pb_item([
     'menu-item-position' => 5, 'menu-item-status' => 'draft',
 ]);
 
+// 11. Parent evidence, appended so the rows above keep their ids.
+//     One inserted-then-deleted terms row moves the terms counter one ahead
+//     of the term_taxonomy counter, so the two terms below get a term_id that
+//     differs from their term_taxonomy_id. The ids of the pair go to the
+//     option pb_tree_evidence.
+$wpdb->insert($wpdb->terms, ['name' => 'pb-gap', 'slug' => 'pb-gap', 'term_group' => 0]);
+$wpdb->delete($wpdb->terms, ['term_id' => (int) $wpdb->insert_id]);
+$pb_tree_parent = $pb_term('PB Tree Parent', 'pb-tree-parent', 'category');
+$pb_tree_child = $pb_term('PB Tree Child', 'pb-tree-child', 'category', $pb_tree_parent);
+update_option('pb_tree_evidence', ['parent' => $pb_tree_parent, 'child' => $pb_tree_child]);
+
 WP_CLI::success('Seeded the fixture site.');
