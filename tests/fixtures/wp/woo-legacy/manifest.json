@@ -1,17 +1,20 @@
 {
     "application_passwords": [],
     "attachments": {
+        "pb-media-draft": 27,
+        "pb-media-published": 26,
         "pb-pixel": 6
     },
     "counts": {
         "posts_by_type_status": {
             "attachment": {
-                "inherit": 1
+                "inherit": 3
             },
             "book": {
                 "publish": 3
             },
             "nav_menu_item": {
+                "draft": 1,
                 "publish": 4
             },
             "page": {
@@ -25,6 +28,7 @@
                 "trash": 1
             },
             "product": {
+                "draft": 1,
                 "publish": 7
             },
             "product_variation": {
@@ -107,23 +111,23 @@
     },
     "php": "7.3.33",
     "posts": {
-        "order-january-1-2026-1036-am": {
-            "id": 36,
+        "order-january-1-2026-1039-am": {
+            "id": 39,
             "status": "wc-completed",
             "type": "shop_order"
         },
-        "order-january-1-2026-1037-am": {
-            "id": 37,
+        "order-january-1-2026-1040-am": {
+            "id": 40,
             "status": "wc-processing",
             "type": "shop_order"
         },
-        "order-january-1-2026-1038-am": {
-            "id": 38,
+        "order-january-1-2026-1041-am": {
+            "id": 41,
             "status": "wc-on-hold",
             "type": "shop_order"
         },
-        "order-january-1-2026-1039-am": {
-            "id": 39,
+        "order-january-1-2026-1042-am": {
+            "id": 42,
             "status": "wc-pending",
             "type": "shop_order"
         },
@@ -152,8 +156,13 @@
             "status": "draft",
             "type": "post"
         },
+        "pb-draft-product": {
+            "id": 43,
+            "status": "draft",
+            "type": "product"
+        },
         "pb-external-jacket": {
-            "id": 33,
+            "id": 36,
             "status": "publish",
             "type": "product"
         },
@@ -163,17 +172,17 @@
             "type": "post"
         },
         "pb-grouped-child-one": {
-            "id": 30,
+            "id": 33,
             "status": "publish",
             "type": "product"
         },
         "pb-grouped-child-two": {
-            "id": 31,
+            "id": 34,
             "status": "publish",
             "type": "product"
         },
         "pb-grouped-set": {
-            "id": 32,
+            "id": 35,
             "status": "publish",
             "type": "product"
         },
@@ -213,12 +222,12 @@
             "type": "post"
         },
         "pb-simple-shirt": {
-            "id": 26,
+            "id": 29,
             "status": "publish",
             "type": "product"
         },
         "pb-sold-out-cap": {
-            "id": 34,
+            "id": 37,
             "status": "publish",
             "type": "product"
         },
@@ -228,28 +237,48 @@
             "type": "post"
         },
         "pb-variable-shirt": {
-            "id": 27,
+            "id": 30,
             "status": "publish",
             "type": "product"
         },
         "pb-variable-shirt-blue": {
-            "id": 29,
+            "id": 32,
             "status": "publish",
             "type": "product_variation"
         },
         "pb-variable-shirt-red": {
-            "id": 28,
+            "id": 31,
             "status": "publish",
             "type": "product_variation"
         },
         "pbsave10": {
-            "id": 35,
+            "id": 38,
             "status": "publish",
             "type": "shop_coupon"
         }
     },
     "prefix": "wp_",
     "terms": {
+        "category/pb-%d8%ae%d8%a8%d8%b1": {
+            "parent": 0,
+            "term_id": 27,
+            "term_taxonomy_id": 27
+        },
+        "category/pb-arts-crafts-bold": {
+            "parent": 0,
+            "term_id": 25,
+            "term_taxonomy_id": 25
+        },
+        "category/pb-cafe-creme": {
+            "parent": 0,
+            "term_id": 28,
+            "term_taxonomy_id": 28
+        },
+        "category/pb-email-work": {
+            "parent": 0,
+            "term_id": 26,
+            "term_taxonomy_id": 26
+        },
         "category/pb-local-news": {
             "parent": 16,
             "term_id": 17,
@@ -259,6 +288,11 @@
             "parent": 0,
             "term_id": 16,
             "term_taxonomy_id": 16
+        },
+        "category/pb-quoted-name": {
+            "parent": 0,
+            "term_id": 29,
+            "term_taxonomy_id": 29
         },
         "category/uncategorized": {
             "parent": 0,
@@ -287,13 +321,18 @@
         },
         "pa_color/blue": {
             "parent": 0,
-            "term_id": 29,
-            "term_taxonomy_id": 29
+            "term_id": 35,
+            "term_taxonomy_id": 35
         },
         "pa_color/red": {
             "parent": 0,
-            "term_id": 28,
-            "term_taxonomy_id": 28
+            "term_id": 34,
+            "term_taxonomy_id": 34
+        },
+        "post_tag/pb-media-tag": {
+            "parent": 0,
+            "term_id": 30,
+            "term_taxonomy_id": 30
         },
         "post_tag/pb-tag-one": {
             "parent": 0,
@@ -312,13 +351,13 @@
         },
         "product_cat/pb-shop-clothing": {
             "parent": 0,
-            "term_id": 25,
-            "term_taxonomy_id": 25
+            "term_id": 31,
+            "term_taxonomy_id": 31
         },
         "product_cat/pb-shop-shirts": {
-            "parent": 25,
-            "term_id": 26,
-            "term_taxonomy_id": 26
+            "parent": 31,
+            "term_id": 32,
+            "term_taxonomy_id": 32
         },
         "product_cat/uncategorized": {
             "parent": 0,
@@ -327,8 +366,8 @@
         },
         "product_tag/pb-shop-sale": {
             "parent": 0,
-            "term_id": 27,
-            "term_taxonomy_id": 27
+            "term_id": 33,
+            "term_taxonomy_id": 33
         },
         "product_type/external": {
             "parent": 0,
@@ -452,7 +491,7 @@
             "pbsave10": {
                 "amount": "10.00",
                 "discount_type": "percent",
-                "id": 35,
+                "id": 38,
                 "usage_count": 2
             }
         },
@@ -466,7 +505,7 @@
         },
         "hpos_tables": [],
         "lookup": {
-            "wc_product_meta_lookup": 9
+            "wc_product_meta_lookup": 10
         },
         "orders": [
             {
@@ -476,16 +515,16 @@
                 ],
                 "currency": "USD",
                 "customer_id": 6,
-                "date_completed": "2026-01-01 11:36:00",
-                "date_created": "2026-01-01 10:36:00",
-                "date_paid": "2026-01-01 11:06:00",
+                "date_completed": "2026-01-01 11:39:00",
+                "date_created": "2026-01-01 10:39:00",
+                "date_paid": "2026-01-01 11:09:00",
                 "discount_total": "5.50",
-                "id": 36,
+                "id": 39,
                 "items": [
                     {
                         "id": 1,
                         "name": "PB Simple Shirt",
-                        "product_id": 26,
+                        "product_id": 29,
                         "quantity": 2,
                         "total": "27.00",
                         "type": "line_item",
@@ -494,11 +533,11 @@
                     {
                         "id": 2,
                         "name": "PB Variable Shirt - Red",
-                        "product_id": 27,
+                        "product_id": 30,
                         "quantity": 1,
                         "total": "22.50",
                         "type": "line_item",
-                        "variation_id": 28
+                        "variation_id": 31
                     },
                     {
                         "id": 3,
@@ -530,15 +569,15 @@
                 "currency": "USD",
                 "customer_id": 6,
                 "date_completed": null,
-                "date_created": "2026-01-01 10:37:00",
-                "date_paid": "2026-01-01 11:07:00",
+                "date_created": "2026-01-01 10:40:00",
+                "date_paid": "2026-01-01 11:10:00",
                 "discount_total": "0.00",
-                "id": 37,
+                "id": 40,
                 "items": [
                     {
                         "id": 6,
                         "name": "PB Grouped Child One",
-                        "product_id": 30,
+                        "product_id": 33,
                         "quantity": 1,
                         "total": "10.00",
                         "type": "line_item",
@@ -556,19 +595,19 @@
                 "currency": "USD",
                 "customer_id": 6,
                 "date_completed": null,
-                "date_created": "2026-01-01 10:38:00",
+                "date_created": "2026-01-01 10:41:00",
                 "date_paid": null,
                 "discount_total": "0.00",
-                "id": 38,
+                "id": 41,
                 "items": [
                     {
                         "id": 7,
                         "name": "PB Variable Shirt - Blue",
-                        "product_id": 27,
+                        "product_id": 30,
                         "quantity": 1,
                         "total": "27.00",
                         "type": "line_item",
-                        "variation_id": 29
+                        "variation_id": 32
                     }
                 ],
                 "notes": 2,
@@ -582,15 +621,15 @@
                 "currency": "USD",
                 "customer_id": 0,
                 "date_completed": null,
-                "date_created": "2026-01-01 10:39:00",
+                "date_created": "2026-01-01 10:42:00",
                 "date_paid": null,
                 "discount_total": "0.00",
-                "id": 39,
+                "id": 42,
                 "items": [
                     {
                         "id": 8,
                         "name": "PB Grouped Child Two",
-                        "product_id": 31,
+                        "product_id": 34,
                         "quantity": 3,
                         "total": "36.00",
                         "type": "line_item",
@@ -607,7 +646,7 @@
         "products": {
             "PB-CHILD-1": {
                 "children": [],
-                "id": 30,
+                "id": 33,
                 "parent": 0,
                 "price": "10.00",
                 "regular_price": "10.00",
@@ -618,7 +657,7 @@
             },
             "PB-CHILD-2": {
                 "children": [],
-                "id": 31,
+                "id": 34,
                 "parent": 0,
                 "price": "12.00",
                 "regular_price": "12.00",
@@ -629,7 +668,7 @@
             },
             "PB-EXTERNAL": {
                 "children": [],
-                "id": 33,
+                "id": 36,
                 "parent": 0,
                 "price": "30.00",
                 "regular_price": "30.00",
@@ -640,10 +679,10 @@
             },
             "PB-GROUPED": {
                 "children": [
-                    30,
-                    31
+                    33,
+                    34
                 ],
-                "id": 32,
+                "id": 35,
                 "parent": 0,
                 "price": "10.00",
                 "regular_price": "",
@@ -654,7 +693,7 @@
             },
             "PB-OOS": {
                 "children": [],
-                "id": 34,
+                "id": 37,
                 "parent": 0,
                 "price": "8.00",
                 "regular_price": "8.00",
@@ -665,7 +704,7 @@
             },
             "PB-SIMPLE": {
                 "children": [],
-                "id": 26,
+                "id": 29,
                 "parent": 0,
                 "price": "15.00",
                 "regular_price": "20.00",
@@ -676,7 +715,7 @@
             },
             "PB-VARIABLE": {
                 "children": [],
-                "id": 27,
+                "id": 30,
                 "parent": 0,
                 "price": "25.00",
                 "regular_price": "",
@@ -687,8 +726,8 @@
             },
             "PB-VARIABLE-BLUE": {
                 "children": [],
-                "id": 29,
-                "parent": 27,
+                "id": 32,
+                "parent": 30,
                 "price": "27.00",
                 "regular_price": "27.00",
                 "sale_price": "",
@@ -698,8 +737,8 @@
             },
             "PB-VARIABLE-RED": {
                 "children": [],
-                "id": 28,
-                "parent": 27,
+                "id": 31,
+                "parent": 30,
                 "price": "25.00",
                 "regular_price": "25.00",
                 "sale_price": "",
