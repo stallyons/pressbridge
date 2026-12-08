@@ -10,7 +10,8 @@ return [
 
     /*
     | The database connection (from config/database.php) that PressBridge
-    | models use, unless a model sets its own $connection.
+    | models use, unless a model sets its own $connection. Set it to null
+    | to use your app's default connection.
     */
     'connection' => 'wordpress',
 

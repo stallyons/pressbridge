@@ -44,6 +44,14 @@ class CorcelConfigFallbackTest extends TestCase
         $this->assertSame(['connection' => 'wp2'], $config->get('pressbridge'));
     }
 
+    public function test_corcel_config_without_connection_uses_the_default_connection(): void
+    {
+        $config = new Repository(['corcel' => ['post_types' => []]]);
+
+        $this->assertTrue(CorcelConfigFallback::apply($config));
+        $this->assertSame(['post_types' => [], 'connection' => null], $config->get('pressbridge'));
+    }
+
     public function test_does_nothing_when_pressbridge_config_exists(): void
     {
         $config = new Repository([

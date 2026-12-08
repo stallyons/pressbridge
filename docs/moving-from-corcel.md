@@ -33,7 +33,7 @@ ACF and WooCommerce support are built in, so there are no extra packages to inst
 
 **No code changes at all:** set `'compat' => ['corcel_aliases' => true]` in `config/pressbridge.php`. Your existing `Corcel\...` imports and the `corcel` auth driver will keep working. Use this as a bridge; the aliases may be removed in a future major release.
 
-If you have no `config/pressbridge.php` yet, PressBridge reads your old `config/corcel.php` automatically.
+If you have no `config/pressbridge.php` yet, PressBridge reads your old `config/corcel.php` automatically. If your `config/corcel.php` names no connection, models use your app's default connection, as they did with Corcel. Without either file, PressBridge uses the connection named `wordpress`.
 
 ## 3. What works the same
 - Every model: `Post`, `Page`, `Attachment`, `Comment`, `User`, `Term`, `Taxonomy`, `Category`, `Tag`, `TermRelationship`, `Option`, `Menu`, `MenuItem`, `CustomLink`, and all `Meta` classes.
@@ -57,10 +57,13 @@ If you have no `config/pressbridge.php` yet, PressBridge reads your old `config/
 | WooCommerce orders | Posts storage only | HPOS **and** posts storage, detected automatically | HPOS has been the default since WooCommerce 8.2 (woo #42) |
 | ACF | Separate `corcel/acf` package | Built in; same `$post->acf->field` API | corcel/acf has been unreleased since 2020 |
 | Meta values | Unserialized with objects allowed | Objects are never instantiated | Security |
+| `Database::connect()` defaults | `utf8` charset | `utf8mb4` / `utf8mb4_unicode_ci`, host `127.0.0.1`; calling it again adds another database instead of replacing the first | WordPress has used utf8mb4 since 4.2 |
+| Missing connection | Laravel's `InvalidArgumentException` "Database connection [x] not configured" | `ConnectionNotConfigured` (a subclass of it) that says which setting to fix | Clearer error (#606, #629) |
 
 ## 5. New things you get
 - `deleteMeta()`, `orderByMeta()`, `withMeta()`, and comparison operators in `hasMeta()`.
 - `attachTerms()`, `detachTerms()` and `syncTerms()`, with term counts kept correct.
+- A table prefix per model (`$tablePrefix`), for tables outside the connection's prefix.
 - Roles and capabilities: `hasRole()`, `hasCapability()`, `User::role()`.
 - Application-password API auth.
 - `php artisan pressbridge:doctor`.

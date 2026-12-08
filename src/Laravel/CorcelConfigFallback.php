@@ -30,7 +30,12 @@ final class CorcelConfigFallback
             return false;
         }
 
-        $config->set('pressbridge', array_intersect_key($corcel, array_flip(self::KEYS)));
+        $mapped = array_intersect_key($corcel, array_flip(self::KEYS));
+
+        // Corcel used the app's default connection when it named none.
+        $mapped += ['connection' => null];
+
+        $config->set('pressbridge', $mapped);
 
         return true;
     }
