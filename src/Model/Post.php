@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Stallyons\PressBridge\Model;
 
+use Illuminate\Database\Eloquent\Model as Eloquent;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Query\Builder;
@@ -99,6 +100,9 @@ class Post extends Model
         'post_mime_type', 'comment_count',
     ];
 
+    /** Laravel's strict-mode check for a missing attribute (illuminate 9.35 and later). */
+    private const MISSING_ATTRIBUTE_CHECK = 'throwMissingAttributeExceptionIfApplicable';
+
     protected $table = 'posts';
 
     protected $primaryKey = 'ID';
@@ -177,7 +181,15 @@ class Post extends Model
         $key = (string) $key;
 
         if ($this->skipsAttributeRead($key)) {
-            return $this->getMeta($key);
+            $meta = $this->getMeta($key);
+
+            // Strict mode (preventAccessingMissingAttributes, illuminate 9.35+)
+            // treats a missing value as it does for any other meta key.
+            if ($meta === null && self::eloquentHas(self::MISSING_ATTRIBUTE_CHECK)) {
+                return $this->{self::MISSING_ATTRIBUTE_CHECK}($key);
+            }
+
+            return $meta;
         }
 
         $missing = null;
@@ -201,6 +213,14 @@ class Post extends Model
         }
 
         return $meta;
+    }
+
+    /**
+     * Whether the installed Eloquent has the method (some arrived in later 9.x releases).
+     */
+    private static function eloquentHas(string $method): bool
+    {
+        return method_exists(Eloquent::class, $method);
     }
 
     /**

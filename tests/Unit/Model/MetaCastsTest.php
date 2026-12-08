@@ -6,6 +6,7 @@ namespace Stallyons\PressBridge\Tests\Unit\Model;
 
 use Illuminate\Database\Capsule\Manager as Capsule;
 use Illuminate\Database\Connection;
+use Illuminate\Database\Eloquent\MissingAttributeException;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -19,6 +20,7 @@ use Stallyons\PressBridge\Model\Post;
 use Stallyons\PressBridge\Tests\Support\Casts\RecordingCast;
 use Stallyons\PressBridge\Tests\Support\Enums\ChannelStatus;
 use Stallyons\PressBridge\Tests\Support\Models\Channel;
+use Stallyons\PressBridge\Tests\Support\Models\ReadmeProduct;
 use Stallyons\PressBridge\Tests\Support\WordPressSchema;
 use Stallyons\PressBridge\Tests\TestCase;
 use Throwable;
@@ -504,5 +506,100 @@ class MetaCastsTest extends TestCase
         $this->assertSame(10, $other->failures);
         $this->assertSame(42, $other->count);
         $this->assertSame(5, $this->queries());
+    }
+
+    public function test_strict_mode_throws_for_every_kind_of_missing_meta_key(): void
+    {
+        if (! method_exists(Model::class, 'preventAccessingMissingAttributes')) {
+            $this->markTestSkipped('Strict attribute mode needs illuminate/database 9.35 or later.');
+        }
+
+        Model::preventAccessingMissingAttributes(true);
+        $empty = $this->channel(3);
+        $full = $this->channel();
+
+        // A plain key, a $metaAliases name, a $metaCasts key, an $aliases-to-meta name and a meta-eligible $casts key.
+        foreach (['nothing_here', 'cost', 'price', 'failures', 'channel_failures'] as $key) {
+            $this->assertThrowsWith(MissingAttributeException::class, fn () => $empty->{$key}, $key);
+            $this->assertFalse(isset($empty->{$key}), $key);
+        }
+
+        $this->assertSame(9.5, $full->cost);
+        $this->assertSame(9.5, $full->price);
+        $this->assertSame(10, $full->failures);
+        $this->assertSame(10, $full->channel_failures);
+    }
+
+    public function test_the_alias_cast_wins_over_the_target_cast(): void
+    {
+        $post = (new class extends Post
+        {
+            /** @var array<string, string> */
+            protected $metaCasts = ['price' => 'float', 'cost' => 'string', 'failures' => 'float'];
+
+            /** @var array<string, string> */
+            protected static $metaAliases = ['cost' => 'price'];
+
+            /** @var array<string, string> */
+            protected $casts = ['channel_failures' => 'int'];
+
+            /** @var array<string, string> */
+            protected static $aliases = ['failures' => 'channel_failures'];
+        })->newQuery()->findOrFail(1);
+
+        $this->assertSame('9.5', $post->cost);
+        $this->assertSame('9.5', $post->getMeta('cost'));
+        $this->assertSame(9.5, $post->price);
+        $this->assertSame(10.0, $post->failures);
+        $this->assertSame(10.0, $post->getMeta('failures'));
+        $this->assertSame(10, $post->channel_failures);
+    }
+
+    public function test_the_readme_example_works_as_written(): void
+    {
+        foreach (['price' => '9.5', 'stock' => '7', 'featured' => '1', 'sizes' => serialize(['S', 'M']), 'launch' => '2026-12-08 10:30:00', 'stock_status' => 'live', 'failures' => '3'] as $key => $value) {
+            $this->db()->table('postmeta')->insert(['post_id' => 5, 'meta_key' => $key, 'meta_value' => $value]);
+        }
+
+        $this->db()->table('posts')->insert(['ID' => 5, 'post_title' => 'Product', 'post_type' => 'post', 'post_status' => 'publish']);
+        $product = ReadmeProduct::query()->findOrFail(5);
+        $this->assertInstanceOf(ReadmeProduct::class, $product);
+
+        $this->assertSame(9.5, $product->price);
+        $this->assertSame(9.5, $product->cost);
+        $this->assertSame(9.5, $product->getMeta('cost'));
+        $this->assertSame('9.5', $product->getRawMeta('price'));
+        $this->assertSame('9.5', $product->meta->price);
+        $this->assertSame(7, $product->stock);
+        $this->assertTrue($product->featured);
+        $this->assertSame(['S', 'M'], $product->sizes);
+        $this->assertInstanceOf(Carbon::class, $product->launch);
+        $this->assertSame('publish', $product->status);
+
+        if (PHP_VERSION_ID >= 80100) {
+            $this->assertSame(ChannelStatus::Live, $product->stock_status);
+        }
+
+        // A $metaCasts entry named like an attribute alias only applies through getMeta().
+        $this->db()->table('postmeta')->insert(['post_id' => 5, 'meta_key' => 'status', 'meta_value' => '5']);
+        $shadowed = (new class extends Post
+        {
+            /** @var array<string, string> */
+            protected $metaCasts = ['status' => 'int'];
+        })->newQuery()->findOrFail(5);
+        $this->assertSame('publish', $shadowed->status);
+        $this->assertSame(5, $shadowed->getMeta('status'));
+
+        // The Corcel-style example: $casts and $aliases on a meta key.
+        $corcel = (new class extends Post
+        {
+            /** @var array<string, string> */
+            protected $casts = ['failures' => 'int'];
+
+            /** @var array<string, string> */
+            protected static $aliases = ['fail_count' => 'failures'];
+        })->newQuery()->findOrFail(5);
+        $this->assertSame(3, $corcel->failures);
+        $this->assertSame(3, $corcel->fail_count);
     }
 }
