@@ -428,6 +428,17 @@ if ($pb_mode === 'seed') {
     clean_post_cache(0);
     $GLOBALS['pb_seeded_paused'] = false;
 
+    // 9. Term count evidence, appended so the rows above keep their ids: a
+    //    draft product filed in the clothing category. It has no SKU, so it
+    //    is not one of the manifest's products.
+    $pb_product = new WC_Product_Simple();
+    $pb_product->set_name('PB Draft Product');
+    $pb_product->set_slug('pb-draft-product');
+    $pb_product->set_status('draft');
+    $pb_product->set_regular_price('5.00');
+    $pb_product->set_category_ids([$pb_clothing]);
+    $pb_save('PB Draft Product', $pb_product);
+
     WP_CLI::success('Seeded the WooCommerce shop ('.$pb_have.', WooCommerce '.WC()->version.').');
 } elseif ($pb_mode === 'manifest') {
     if (! isset($args[1])) {
