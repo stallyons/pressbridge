@@ -192,14 +192,18 @@ final class TermWriter
             throw new InvalidArgumentException("A {$kind} model must be saved before it is linked to a post.");
         }
 
-        if ($model->getConnectionName() !== $post->getConnectionName()
-            || $model->getTablePrefix() !== $post->getTablePrefix()) {
+        // The resolved connections' names: a model's own name can be null
+        // (the default connection) while another names that same connection.
+        $modelConnection = (string) $model->getConnection()->getName();
+        $postConnection = (string) $post->getConnection()->getName();
+
+        if ($modelConnection !== $postConnection || $model->getTablePrefix() !== $post->getTablePrefix()) {
             throw new InvalidArgumentException(sprintf(
                 'The %s model is from connection [%s] (prefix [%s]), the post from connection [%s] (prefix [%s]).',
                 $kind,
-                (string) $model->getConnectionName(),
+                $modelConnection,
                 $model->getTablePrefix(),
-                (string) $post->getConnectionName(),
+                $postConnection,
                 $post->getTablePrefix()
             ));
         }
