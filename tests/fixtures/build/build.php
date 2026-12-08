@@ -264,8 +264,8 @@ function buildIn(string $root, array $entry, string $prefix, string $label, stri
 
     $salts = [];
 
-    foreach (['AUTH_KEY', 'SECURE_AUTH_KEY', 'LOGGED_IN_KEY', 'NONCE_KEY', 'AUTH_SALT', 'SECURE_AUTH_SALT', 'LOGGED_IN_SALT', 'NONCE_SALT'] as $name) {
-        $salts[] = ['config', 'set', $name, 'pressbridge-fixture-'.strtolower(str_replace('_', '-', $name)), '--type=constant'];
+    foreach (BuildPlan::salts() as $name => $value) {
+        $salts[] = ['config', 'set', $name, $value, '--type=constant'];
     }
 
     if (! $step('download WordPress', download($container, $entry))) {
@@ -339,7 +339,8 @@ function buildIn(string $root, array $entry, string $prefix, string $label, stri
             return $step('create '.dirname($file), false);
         }
 
-        file_put_contents($file, FixtureOutput::manifestJson($hashes));
+        // The site's fixed keys and salts, for hashes keyed by them.
+        file_put_contents($file, FixtureOutput::manifestJson(['salts' => BuildPlan::salts()] + $hashes));
         echo "Wrote {$file}.".PHP_EOL;
     }
 

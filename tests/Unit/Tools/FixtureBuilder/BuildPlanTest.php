@@ -205,4 +205,18 @@ class BuildPlanTest extends TestCase
 
         BuildPlan::buildAllOrder(['4.4', '7.1']);
     }
+
+    public function test_salts_are_the_eight_fixed_wp_config_constants(): void
+    {
+        $this->assertSame([
+            'AUTH_KEY' => 'pressbridge-fixture-auth-key',
+            'SECURE_AUTH_KEY' => 'pressbridge-fixture-secure-auth-key',
+            'LOGGED_IN_KEY' => 'pressbridge-fixture-logged-in-key',
+            'NONCE_KEY' => 'pressbridge-fixture-nonce-key',
+            'AUTH_SALT' => 'pressbridge-fixture-auth-salt',
+            'SECURE_AUTH_SALT' => 'pressbridge-fixture-secure-auth-salt',
+            'LOGGED_IN_SALT' => 'pressbridge-fixture-logged-in-salt',
+            'NONCE_SALT' => 'pressbridge-fixture-nonce-salt',
+        ], BuildPlan::salts());
+    }
 }

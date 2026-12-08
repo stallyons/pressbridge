@@ -61,6 +61,7 @@ $pb_query($wpdb->prepare(
 
 // Application passwords (5.6+): keep WordPress's item structure and stored
 // hash; fix the creation time and clear usage data.
+// (The fixed password hash and uuid are set in seed.php: the manifest runs before this script.)
 foreach ($wpdb->get_col("SELECT user_id FROM {$wpdb->usermeta} WHERE meta_key = '_application_passwords'") as $pb_user_id) {
     $pb_items = get_user_meta((int) $pb_user_id, '_application_passwords', true);
     if (! is_array($pb_items)) {

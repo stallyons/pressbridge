@@ -43,6 +43,24 @@ final class BuildPlan
     public const PREFIXED_BUILD = ['7.1', 'xyz_'];
 
     /**
+     * The fixed wp-config.php keys and salts of every fixture site. They are
+     * also recorded in each hash vector file, so hashes keyed by them can be
+     * checked outside the build.
+     *
+     * @return array<string, string>
+     */
+    public static function salts(): array
+    {
+        $salts = [];
+
+        foreach (['AUTH_KEY', 'SECURE_AUTH_KEY', 'LOGGED_IN_KEY', 'NONCE_KEY', 'AUTH_SALT', 'SECURE_AUTH_SALT', 'LOGGED_IN_SALT', 'NONCE_SALT'] as $name) {
+            $salts[$name] = 'pressbridge-fixture-'.strtolower(str_replace('_', '-', $name));
+        }
+
+        return $salts;
+    }
+
+    /**
      * Password hash vector file of a branch, e.g. 6.8 => wp68.json.
      */
     public static function vectorFileName(string $branch): string
