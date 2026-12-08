@@ -22,9 +22,12 @@ use Stallyons\PressBridge\Concerns\OrderScopes;
 use Stallyons\PressBridge\Exceptions\TermNotFound;
 use Stallyons\PressBridge\Model;
 use Stallyons\PressBridge\Model\Builder\PostBuilder;
+use Stallyons\PressBridge\Model\Builder\PostComposer;
 use Stallyons\PressBridge\Model\Meta\MetaCollection;
 use Stallyons\PressBridge\Model\Meta\PostMeta;
 use Stallyons\PressBridge\Model\Meta\ThumbnailMeta;
+use Stallyons\PressBridge\Support\LinkedTerms;
+use Stallyons\PressBridge\Support\TermCounter;
 use Stallyons\PressBridge\Support\TermWriter;
 
 /**
@@ -114,6 +117,13 @@ class Post extends Model
         'post_mime_type', 'comment_count',
     ];
 
+    /**
+     * Columns whose change alters the counts of the post's terms.
+     *
+     * @internal
+     */
+    public const RECOUNT_COLUMNS = ['post_status', 'post_type', 'post_parent'];
+
     /** The meta key of the featured image. */
     private const THUMBNAIL_KEY = '_thumbnail_id';
 
@@ -166,6 +176,12 @@ class Post extends Model
 
     /** @var array<string, class-string<Post>> */
     protected static array $postTypes = [];
+
+    /**
+     * Off only while PostComposer saves an edit: it locks the linked terms
+     * before the row update and recounts them itself.
+     */
+    private bool $recountsOnUpdate = true;
 
     /** @var array<string, string> */
     protected static $aliases = [
@@ -313,6 +329,32 @@ class Post extends Model
         $builder = new PostBuilder($query);
 
         return $builder;
+    }
+
+    /**
+     * Starts writing a complete post: a new one of this class's post type,
+     * or the given saved post. Nothing is written until save().
+     *
+     * @return PostComposer<static>
+     *
+     * @throws InvalidArgumentException for an unsaved post or one of another class
+     */
+    public static function compose(?Post $post = null): PostComposer
+    {
+        if ($post !== null && (! $post->exists || ! $post instanceof static)) {
+            throw new InvalidArgumentException(sprintf(
+                '%s::compose() takes a saved %s.',
+                static::class,
+                static::class
+            ));
+        }
+
+        $model = $post ?? static::query()->getModel();
+
+        /** @var PostComposer<static> $composer */
+        $composer = new PostComposer($model, $model->postType);
+
+        return $composer;
     }
 
     /**
@@ -673,7 +715,29 @@ class Post extends Model
             $this->syncGmtDates();
         }
 
-        return parent::performUpdate($query);
+        $updated = parent::performUpdate($query);
+
+        // wasChanged() rather than isDirty() taken before the update: it also
+        // sees a status that an "updating" observer set.
+        if ($updated && $this->recountsOnUpdate && $this->wasChanged(self::RECOUNT_COLUMNS)) {
+            $this->recountLinkedTerms();
+        }
+
+        return $updated;
+    }
+
+    /**
+     * Recounts every term linked to this post and to its attachment children,
+     * after a change of status, type or parent. The rows are locked in
+     * term_taxonomy_id order, as term writes lock them.
+     */
+    private function recountLinkedTerms(): void
+    {
+        $this->getConnection()->transaction(function (): void {
+            $ids = LinkedTerms::ids($this);
+            LinkedTerms::lock($this, $ids);
+            TermCounter::recount($this, $ids);
+        });
     }
 
     /**
