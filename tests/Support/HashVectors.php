@@ -89,4 +89,26 @@ final class HashVectors
 
         return $cases;
     }
+
+    /**
+     * @return array<string, array{plain: string, hash: string, accepts: bool, wordpress: string, label: string}>
+     */
+    public static function applicationPasswords(): array
+    {
+        $cases = [];
+
+        foreach (self::files() as $name => $data) {
+            foreach ($data['application_passwords'] ?? [] as $row) {
+                $cases[$name.'/'.$row['label']] = [
+                    'plain' => $row['plain'],
+                    'hash' => $row['hash'],
+                    'accepts' => $row['accepts'],
+                    'wordpress' => (string) $data['wordpress'],
+                    'label' => $row['label'],
+                ];
+            }
+        }
+
+        return $cases;
+    }
 }

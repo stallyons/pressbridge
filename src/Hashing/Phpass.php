@@ -28,7 +28,7 @@ final class Phpass
     private const NEW_LOG2 = 13;
 
     /**
-     * Hash a password with a fresh random salt (count log2 8, prefix "$P$").
+     * Hash a password with a fresh random salt (count character "B", alphabet index 13, so 2^13 rounds; prefix "$P$").
      *
      * @throws InvalidArgumentException when the password is longer than MAX_LENGTH bytes
      */
@@ -45,6 +45,9 @@ final class Phpass
 
     /**
      * Verify a password against a "$P$" or "$H$" hash. Malformed hashes give false.
+     *
+     * A stored hash may ask for up to 2^30 MD5 rounds (phpass's own limit), so a crafted
+     * database row costs CPU time.
      */
     public static function check(#[SensitiveParameter] string $password, string $hash): bool
     {

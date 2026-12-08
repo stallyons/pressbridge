@@ -53,6 +53,8 @@ class PhpassTest extends TestCase
             'too long' => ['$P$B12345678'.str_repeat('a', 22).'x'],
             'count 0 (log2 2)' => ['$P$012345678'.str_repeat('a', 22)],
             'count z (above 30)' => ['$P$z12345678'.str_repeat('a', 22)],
+            'one short (33 characters)' => [substr('$P$B12345678'.str_repeat('a', 22), 0, 33)],
+            'count 4 (log2 6)' => ['$P$412345678'.str_repeat('a', 22)],
             'wrong prefix' => ['$X$B12345678abcdefghijklmnopqrstuv'],
             'star' => ['*'],
             'empty' => [''],
@@ -80,10 +82,55 @@ class PhpassTest extends TestCase
         $this->assertTrue(Phpass::check(trim($plain), $hash));
     }
 
-    public function test_vectors_were_loaded(): void
+    public function test_all_vector_files_load_and_contribute_phpass_checks(): void
     {
-        $this->assertNotEmpty(self::checkVectors());
+        $expected = ['wp44', 'wp49', 'wp50', 'wp56', 'wp59', 'wp64', 'wp68', 'wp69', 'wp70', 'wp71'];
+
+        $this->assertSame($expected, array_keys(HashVectors::files()));
+
+        foreach ($expected as $file) {
+            $own = array_filter(
+                array_keys(HashVectors::checks('$P$')),
+                static fn (string $key): bool => strpos($key, $file.'/') === 0
+            );
+
+            $this->assertNotEmpty($own, $file.' has no $P$ check vector');
+        }
+
         $this->assertNotEmpty(self::generatedVectors());
+    }
+
+    public function test_lowest_accepted_count_character_verifies(): void
+    {
+        // Count character "5" is alphabet index 7 (128 rounds), the lowest accepted.
+        $salt = '12345678';
+        $digest = md5($salt.'pb', true);
+
+        for ($i = 0; $i < 128; $i++) {
+            $digest = md5($digest.'pb', true);
+        }
+
+        $alphabet = './0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
+        $encoded = '';
+
+        foreach (str_split($digest, 3) as $group) {
+            $value = 0;
+
+            foreach (str_split($group) as $position => $byte) {
+                $value |= ord($byte) << (8 * $position);
+            }
+
+            // 3 bytes give 4 characters, a final single byte gives 2.
+            for ($c = 0; $c < strlen($group) + 1; $c++) {
+                $encoded .= $alphabet[($value >> (6 * $c)) & 0x3F];
+            }
+        }
+
+        $hash = '$P$5'.$salt.$encoded;
+
+        $this->assertSame(34, strlen($hash));
+        $this->assertTrue(Phpass::check('pb', $hash));
+        $this->assertFalse(Phpass::check('pc', $hash));
     }
 
     /**
