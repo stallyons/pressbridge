@@ -50,4 +50,14 @@ class ModelConnectionTest extends TestCase
 
         $this->assertSame('from wp2', TestPost::query()->value('post_title'));
     }
+
+    public function test_null_connection_uses_the_app_default_connection_like_corcel(): void
+    {
+        $this->app['config']->set('pressbridge.connection', null);
+        $this->app['db']->connection()->getPdo()->exec('CREATE TABLE posts (ID INTEGER PRIMARY KEY, post_title TEXT)');
+        $this->app['db']->connection()->getPdo()->exec("INSERT INTO posts VALUES (1, 'from default')");
+
+        $this->assertNull((new TestPost)->getConnectionName());
+        $this->assertSame('from default', TestPost::query()->value('post_title'));
+    }
 }

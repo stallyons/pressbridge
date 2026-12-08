@@ -8,6 +8,7 @@ use Illuminate\Container\Container;
 use Illuminate\Contracts\Config\Repository;
 use Illuminate\Database\Connection;
 use Illuminate\Database\Eloquent\Model as Eloquent;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use InvalidArgumentException;
 use Stallyons\PressBridge\Exceptions\ConnectionNotConfigured;
 use Stallyons\PressBridge\Support\PrefixedConnections;
@@ -28,7 +29,10 @@ abstract class Model extends Eloquent
     protected ?string $tablePrefix = null;
 
     /**
-     * @return string
+     * The model's own $connection, else pressbridge.connection (null there
+     * means the app's default connection, as in Corcel), else "wordpress".
+     *
+     * @return string|null
      */
     public function getConnectionName()
     {
@@ -36,7 +40,15 @@ abstract class Model extends Eloquent
             return $this->connection;
         }
 
-        return self::configuredConnection() ?? self::DEFAULT_CONNECTION;
+        $config = self::config();
+
+        if ($config !== null && $config->has('pressbridge.connection')) {
+            $name = $config->get('pressbridge.connection');
+
+            return is_string($name) && $name !== '' ? $name : null;
+        }
+
+        return self::DEFAULT_CONNECTION;
     }
 
     /**
@@ -50,17 +62,34 @@ abstract class Model extends Eloquent
             $connection = static::resolveConnection($name);
         } catch (InvalidArgumentException $e) {
             if (str_starts_with($e->getMessage(), 'Database connection [')) {
-                throw new ConnectionNotConfigured($name, $e);
+                throw new ConnectionNotConfigured($name ?? 'default', $e);
             }
 
             throw $e;
         }
 
-        if ($this->tablePrefix === null) {
-            return $connection;
+        return $connection;
+    }
+
+    /**
+     * Queries run on the model's connection; a model with its own table prefix
+     * only swaps in a grammar that writes that prefix.
+     *
+     * @return QueryBuilder
+     */
+    protected function newBaseQueryBuilder()
+    {
+        $connection = $this->getConnection();
+
+        if ($this->tablePrefix === null || $this->tablePrefix === $connection->getTablePrefix()) {
+            return $connection->query();
         }
 
-        return PrefixedConnections::for($connection, $this->tablePrefix);
+        return new QueryBuilder(
+            $connection,
+            PrefixedConnections::grammar($connection, $this->tablePrefix),
+            $connection->getPostProcessor()
+        );
     }
 
     /**
@@ -73,6 +102,9 @@ abstract class Model extends Eloquent
 
     /**
      * Use another table prefix for this model (null: the connection's prefix).
+     * Set it on the class ($tablePrefix) for it to reach related models and
+     * queued jobs; a prefix set here applies to this instance and the models
+     * it loads.
      *
      * @return $this
      */
@@ -122,7 +154,7 @@ abstract class Model extends Eloquent
         return is_string($this->connection) && $this->connection !== '';
     }
 
-    private static function configuredConnection(): ?string
+    private static function config(): ?Repository
     {
         $container = Container::getInstance();
 
@@ -133,12 +165,6 @@ abstract class Model extends Eloquent
         /** @var mixed $config Laravel's config repository, or a Fluent under Capsule */
         $config = $container->make('config');
 
-        if (! $config instanceof Repository) {
-            return null;
-        }
-
-        $name = $config->get('pressbridge.connection');
-
-        return is_string($name) && $name !== '' ? $name : null;
+        return $config instanceof Repository ? $config : null;
     }
 }

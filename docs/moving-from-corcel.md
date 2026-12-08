@@ -33,7 +33,7 @@ ACF and WooCommerce support are built in, so there are no extra packages to inst
 
 **No code changes at all:** set `'compat' => ['corcel_aliases' => true]` in `config/pressbridge.php`. Your existing `Corcel\...` imports and the `corcel` auth driver will keep working. Use this as a bridge; the aliases may be removed in a future major release.
 
-If you have no `config/pressbridge.php` yet, PressBridge reads your old `config/corcel.php` automatically.
+If you have no `config/pressbridge.php` yet, PressBridge reads your old `config/corcel.php` automatically. If your `config/corcel.php` names no connection, models use your app's default connection, as they did with Corcel. Without either file, PressBridge uses the connection named `wordpress`.
 
 ## 3. What works the same
 - Every model: `Post`, `Page`, `Attachment`, `Comment`, `User`, `Term`, `Taxonomy`, `Category`, `Tag`, `TermRelationship`, `Option`, `Menu`, `MenuItem`, `CustomLink`, and all `Meta` classes.

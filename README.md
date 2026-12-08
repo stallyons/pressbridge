@@ -105,7 +105,7 @@ $orders = Order::status('wc-completed')->with('items')->latest('date_created')->
 
 ### Several WordPress databases
 
-Models use the connection named in `pressbridge.connection` (default `wordpress`). Point one model class, or one query, at another database:
+Models use the connection named in `pressbridge.connection` (default `wordpress`; set it to `null` to use your app's default connection). Point one model class, or one query, at another database:
 
 ```php
 class ShopPost extends Post
@@ -113,7 +113,7 @@ class ShopPost extends Post
     protected $connection = 'wordpress_shop';
 }
 
-(new Post)->setConnection('wordpress_blog')->newQuery()->published()->get();
+Post::on('wordpress_blog')->published()->get();
 ```
 
 Related models load from the same database as the model they belong to. To read tables with a different prefix on the same connection, set `protected ?string $tablePrefix = 'wp_2_';` on the model.

@@ -25,8 +25,9 @@ final class Database
 
     /**
      * Register a database connection. Models use the one named "wordpress"
-     * unless they set $connection. Call again with another name to add a
-     * second WordPress database.
+     * unless they set $connection, so register that name first. Call again
+     * with another name to add a second WordPress database, or with the same
+     * name to replace a connection.
      *
      * @param  array<string, mixed>  $params
      */
@@ -36,6 +37,7 @@ final class Database
         $capsule = self::$capsule ??= new Capsule;
 
         $capsule->addConnection(array_merge(self::DEFAULTS, $params), $name);
+        $capsule->getDatabaseManager()->purge($name);
 
         if ($first) {
             $capsule->getDatabaseManager()->setDefaultConnection($name);
@@ -54,5 +56,6 @@ final class Database
     public static function reset(): void
     {
         self::$capsule = null;
+        Model::unsetConnectionResolver();
     }
 }

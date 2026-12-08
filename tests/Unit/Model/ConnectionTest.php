@@ -110,6 +110,52 @@ class ConnectionTest extends TestCase
         $this->assertSame('base', TestPost::query()->value('post_title'));
     }
 
+    public function test_prefixed_writes_take_part_in_the_connection_transaction(): void
+    {
+        $connection = $this->capsule->getConnection('wordpress');
+
+        try {
+            $connection->transaction(function (): void {
+                $post = SiteTwoPost::query()->findOrFail(1);
+                $post->post_title = 'inside';
+                $post->saveOrFail();
+
+                throw new \RuntimeException('roll back');
+            });
+        } catch (\RuntimeException $e) {
+            $this->assertSame('roll back', $e->getMessage());
+        }
+
+        $this->assertSame('site two', SiteTwoPost::query()->value('post_title'));
+        $this->assertSame($connection, (new SiteTwoPost)->getConnection());
+    }
+
+    public function test_prefixed_queries_respect_pretend(): void
+    {
+        $queries = $this->capsule->getConnection('wordpress')->pretend(function (): void {
+            SiteTwoPost::query()->delete();
+        });
+
+        $this->assertStringContainsString('"wp_2_posts"', $queries[0]['query']);
+        $this->assertSame(1, SiteTwoPost::query()->count());
+    }
+
+    public function test_connect_again_with_the_same_name_replaces_the_connection(): void
+    {
+        $this->assertSame('base', TestPost::query()->value('post_title'));
+
+        Database::connect(['driver' => 'sqlite', 'database' => ':memory:', 'prefix' => 'other_']);
+
+        $this->assertSame('other_', $this->capsule->getConnection('wordpress')->getTablePrefix());
+    }
+
+    public function test_reset_forgets_the_eloquent_resolver(): void
+    {
+        Database::reset();
+
+        $this->assertNull(TestPost::getConnectionResolver());
+    }
+
     public function test_connect_fills_defaults_and_keeps_overrides(): void
     {
         $capsule = Database::connect(['database' => 'wp', 'prefix' => 'xyz_'], 'shop');
