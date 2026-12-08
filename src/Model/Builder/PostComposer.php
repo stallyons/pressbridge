@@ -393,6 +393,11 @@ final class PostComposer
             $explicit['post_date'] = true;
         }
 
+        if ($this->status !== null) {
+            // status() wins over a with() status: the rules resolve it.
+            unset($explicit['post_status']);
+        }
+
         return $explicit;
     }
 

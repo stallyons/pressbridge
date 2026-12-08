@@ -280,6 +280,18 @@ class PostComposerTest extends TestCase
         $this->assertSame('2026-02-01 03:00:00', $row['post_date_gmt']);
     }
 
+    public function test_status_setter_wins_over_with_status(): void
+    {
+        $byColumn = Post::compose()->title('A')->with(['post_status' => 'draft'])->status('publish')->save();
+        $byAlias = Post::compose()->title('B')->status('publish')->with(['status' => 'draft'])->save();
+        $scheduled = Post::compose()->title('C')->with(['post_status' => 'draft'])->status('publish')
+            ->publishAt('2026-03-02 09:00:00')->save();
+
+        $this->assertSame('publish', $this->row((int) $byColumn->ID)['post_status']);
+        $this->assertSame('publish', $this->row((int) $byAlias->ID)['post_status']);
+        $this->assertSame('future', $this->row((int) $scheduled->ID)['post_status'], 'the setter status goes through the rules');
+    }
+
     public function test_publishing_a_draft_keeps_a_post_date_given_in_with(): void
     {
         $draft = Post::compose()->title('Old draft')->save();
