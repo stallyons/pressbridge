@@ -64,6 +64,7 @@ If you have no `config/pressbridge.php` yet, PressBridge reads your old `config/
 - `deleteMeta()`, `orderByMeta()`, `withMeta()`, and comparison operators in `hasMeta()`.
 - `attachTerms()`, `detachTerms()` and `syncTerms()`, with term counts kept correct.
 - A table prefix per model (`$tablePrefix`), for tables outside the connection's prefix.
+- `typeIn()` and `publishedIncludingOverdue()` scopes; aliases can be written as well as read (`$post->title = 'New'` saves `post_title`).
 - Roles and capabilities: `hasRole()`, `hasCapability()`, `User::role()`.
 - Application-password API auth.
 - `php artisan pressbridge:doctor`.
