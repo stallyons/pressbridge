@@ -60,7 +60,7 @@ final class Database
     }
 
     /**
-     * Forget the connections made by connect().
+     * Close and forget the connections made by connect().
      *
      * @internal
      */
@@ -69,6 +69,16 @@ final class Database
         if (self::$ownsDispatcher) {
             Model::unsetEventDispatcher();
             self::$ownsDispatcher = false;
+        }
+
+        // Close the connections so the server sees them go now, not when PHP
+        // gets round to collecting the objects.
+        if (self::$capsule !== null) {
+            $manager = self::$capsule->getDatabaseManager();
+
+            foreach (array_keys($manager->getConnections()) as $name) {
+                $manager->purge($name);
+            }
         }
 
         self::$capsule = null;
