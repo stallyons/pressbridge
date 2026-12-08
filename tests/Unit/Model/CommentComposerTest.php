@@ -82,11 +82,22 @@ class CommentComposerTest extends TestCase
     }
 
     /**
+     * The stored row, with its integer columns as ints: PDO returns them as
+     * strings on PHP 8.0.
+     *
      * @return array<string, mixed>
      */
     private function row(int $id): array
     {
-        return (array) $this->db()->table('comments')->where('comment_ID', $id)->first();
+        $row = (array) $this->db()->table('comments')->where('comment_ID', $id)->first();
+
+        foreach (['comment_ID', 'comment_post_ID', 'comment_karma', 'comment_parent', 'user_id'] as $column) {
+            if (isset($row[$column])) {
+                $row[$column] = (int) $row[$column];
+            }
+        }
+
+        return $row;
     }
 
     private function storedCount(int $post): int
