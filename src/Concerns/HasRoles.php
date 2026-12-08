@@ -237,8 +237,8 @@ trait HasRoles
         $needle = serialize($role).'b:1;';
         $pattern = '%'.strtr($needle, ['!' => '!!', '%' => '!%', '_' => '!_']).'%';
         $connection = $match->getConnection();
-        // The SQL stays a fixed string: inside this subquery meta_value can only
-        // be usermeta's column, because the users table has none.
+        // The SQL stays a fixed string: the subquery's only table is usermeta,
+        // and an unqualified column name binds to the innermost query first.
 
         switch ($connection instanceof Connection ? $connection->getDriverName() : '') {
             case 'mysql':
