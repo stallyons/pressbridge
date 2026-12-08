@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Stallyons\PressBridge\Model;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Stallyons\PressBridge\Concerns\MetaFields;
 use Stallyons\PressBridge\Model;
@@ -54,5 +55,26 @@ class Term extends Model
     public function taxonomy(): HasOne
     {
         return $this->hasOne(Taxonomy::class, 'term_id');
+    }
+
+    /**
+     * Terms that have a term_taxonomy row in the given taxonomy, or in any
+     * taxonomy of a list. A term in several listed taxonomies appears once.
+     * It is not named taxonomy() because that is the relation.
+     *
+     * @param  Builder<static>  $query
+     * @param  string|list<string>  $taxonomy
+     */
+    public function scopeInTaxonomy(Builder $query, string|array $taxonomy): void
+    {
+        $query->whereHas('taxonomy', function (Builder $rows) use ($taxonomy): void {
+            $column = $rows->getModel()->qualifyColumn('taxonomy');
+
+            if (is_array($taxonomy)) {
+                $rows->whereIn($column, $taxonomy);
+            } else {
+                $rows->where($column, $taxonomy);
+            }
+        });
     }
 }
