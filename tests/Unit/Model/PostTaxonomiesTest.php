@@ -214,22 +214,58 @@ class PostTaxonomiesTest extends TestCase
 
     public function test_eager_taxonomies_cost_constant_queries(): void
     {
+        $this->seedTaggedPosts(5, 5);
+        [$few, $fewPosts] = $this->eagerTaxonomyQueries();
+
+        $this->seedTaggedPosts(6, 20);
+        [$many, $manyPosts] = $this->eagerTaxonomyQueries();
+
+        $this->assertSame(5, $fewPosts);
+        $this->assertSame(20, $manyPosts);
+        $this->assertSame($few, $many);
+        // posts, taxonomies (joined with the pivot) and their terms.
+        $this->assertSame(3, $few);
+    }
+
+    /**
+     * Posts $from to $to, each filed under "news" and tagged "php".
+     */
+    private function seedTaggedPosts(int $from, int $to): void
+    {
+        foreach (range($from, $to) as $id) {
+            $this->db()->table('posts')->insert(['ID' => $id, 'post_title' => 'Post '.$id, 'post_type' => 'post']);
+            $this->db()->table('term_relationships')->insert([
+                ['object_id' => $id, 'term_taxonomy_id' => 1, 'term_order' => 0],
+                ['object_id' => $id, 'term_taxonomy_id' => 3, 'term_order' => 0],
+            ]);
+        }
+    }
+
+    /**
+     * Loads posts 1 to 20 with their taxonomies and reads terms, keywords and
+     * hasTerm() on each.
+     *
+     * @return array{int, int} the queries run, and the number of posts loaded
+     */
+    private function eagerTaxonomyQueries(): array
+    {
         $this->db()->enableQueryLog();
         $this->db()->flushQueryLog();
 
-        $posts = Post::query()->with('taxonomies')->orderBy('ID')->get();
-        $loads = count($this->db()->getQueryLog());
+        $posts = Post::query()->with('taxonomies')->whereBetween('ID', [1, 20])->orderBy('ID')->get();
 
-        $terms = $posts->map(fn (Post $post): array => $post->terms)->all();
-        $keywords = $posts->map(fn (Post $post): array => $post->keywords)->all();
+        foreach ($posts as $post) {
+            $this->assertIsArray($post->terms);
+            $this->assertIsArray($post->keywords);
+            $this->assertIsString($post->keywords_str);
+            $post->hasTerm('tag', 'php');
+        }
 
-        // posts, taxonomies (joined with the pivot) and their terms.
-        $this->assertSame(3, $loads);
-        $this->assertCount($loads, $this->db()->getQueryLog());
-        $this->assertCount(4, $terms);
-        $this->assertCount(4, $keywords);
-        $this->assertTrue($posts[0]->hasTerm('tag', 'php'));
-        $this->assertCount($loads, $this->db()->getQueryLog());
+        $this->assertTrue($posts->last()?->hasTerm('category', 'news'));
+        $queries = count($this->db()->getQueryLog());
+        $this->db()->disableQueryLog();
+
+        return [$queries, $posts->count()];
     }
 
     public function test_terms_are_not_appended(): void
