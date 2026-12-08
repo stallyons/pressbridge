@@ -93,17 +93,7 @@ class ConnectionsTest extends IntegrationTestCase
      */
     private function params(Fixture $fixture): array
     {
-        $port = (string) getenv('DB_PORT');
-        $user = (string) getenv('DB_USERNAME');
-
-        return [
-            'host' => (string) getenv('DB_HOST'),
-            'port' => $port === '' ? '3306' : $port,
-            'database' => $fixture->database(),
-            'username' => $user === '' ? 'root' : $user,
-            'password' => (string) getenv('DB_PASSWORD'),
-            'prefix' => $fixture->prefix(),
-        ];
+        return $this->connectionParams($fixture);
     }
 
     private function option(Fixture $fixture, string $name): string

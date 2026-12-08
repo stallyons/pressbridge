@@ -1,0 +1,45 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Stallyons\PressBridge\Tests\Support;
+
+use PDO;
+
+/**
+ * The WordPress tables unit tests need, created in SQLite with the given prefix.
+ */
+final class WordPressSchema
+{
+    public static function create(PDO $pdo, string $prefix = 'wp_'): void
+    {
+        $pdo->exec("CREATE TABLE {$prefix}posts (
+            ID INTEGER PRIMARY KEY AUTOINCREMENT,
+            post_author INTEGER NOT NULL DEFAULT 0,
+            post_date TEXT NOT NULL DEFAULT '0000-00-00 00:00:00',
+            post_date_gmt TEXT NOT NULL DEFAULT '0000-00-00 00:00:00',
+            post_content TEXT NOT NULL DEFAULT '',
+            post_title TEXT NOT NULL DEFAULT '',
+            post_excerpt TEXT NOT NULL DEFAULT '',
+            post_status TEXT NOT NULL DEFAULT 'publish',
+            comment_status TEXT NOT NULL DEFAULT 'open',
+            ping_status TEXT NOT NULL DEFAULT 'open',
+            post_password TEXT NOT NULL DEFAULT '',
+            post_name TEXT NOT NULL DEFAULT '',
+            to_ping TEXT NOT NULL DEFAULT '',
+            pinged TEXT NOT NULL DEFAULT '',
+            post_modified TEXT NOT NULL DEFAULT '0000-00-00 00:00:00',
+            post_modified_gmt TEXT NOT NULL DEFAULT '0000-00-00 00:00:00',
+            post_content_filtered TEXT NOT NULL DEFAULT '',
+            post_parent INTEGER NOT NULL DEFAULT 0,
+            guid TEXT NOT NULL DEFAULT '',
+            menu_order INTEGER NOT NULL DEFAULT 0,
+            post_type TEXT NOT NULL DEFAULT 'post',
+            post_mime_type TEXT NOT NULL DEFAULT '',
+            comment_count INTEGER NOT NULL DEFAULT 0
+        )");
+        $pdo->exec("CREATE TABLE {$prefix}terms (term_id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL DEFAULT '', slug TEXT NOT NULL DEFAULT '', term_group INTEGER NOT NULL DEFAULT 0)");
+        $pdo->exec("CREATE TABLE {$prefix}term_taxonomy (term_taxonomy_id INTEGER PRIMARY KEY AUTOINCREMENT, term_id INTEGER NOT NULL DEFAULT 0, taxonomy TEXT NOT NULL DEFAULT '', description TEXT NOT NULL DEFAULT '', parent INTEGER NOT NULL DEFAULT 0, count INTEGER NOT NULL DEFAULT 0)");
+        $pdo->exec("CREATE TABLE {$prefix}term_relationships (object_id INTEGER NOT NULL DEFAULT 0, term_taxonomy_id INTEGER NOT NULL DEFAULT 0, term_order INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (object_id, term_taxonomy_id))");
+    }
+}
