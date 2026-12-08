@@ -82,6 +82,64 @@ class SerializationTest extends TestCase
         $this->assertSame($failed ? $value : $row['maybe_unserialize'], $read);
     }
 
+    /**
+     * Values WordPress 4.4 and 7.1 classify differently (found by diffing
+     * wp44.json and wp71.json). 4.4 treats all three as not serialized in
+     * both modes; PressBridge follows 7.1 for them.
+     */
+    private const CHANGED_SINCE_WORDPRESS_4_4 = [
+        'd:1.0E+25;',      // exponent float
+        'E:6:"Suit:H";',   // enum case
+        'E:6:"Suit:H"}',   // enum case closed with a brace
+    ];
+
+    /**
+     * Strings WordPress 4.4 classified (same inputs as the 7.1 vectors).
+     *
+     * @return array<string, array{array{value: string, is_serialized_strict: bool, is_serialized_loose: bool}, array{value: string, is_serialized_strict: bool, is_serialized_loose: bool}}>
+     */
+    public static function wordPress44Vectors(): array
+    {
+        $dir = dirname(__DIR__, 2).'/fixtures/serialization/';
+        $old = json_decode((string) file_get_contents($dir.'wp44.json'), true);
+        $new = json_decode((string) file_get_contents($dir.'wp71.json'), true);
+        $cases = [];
+
+        foreach ($old['strings'] as $index => $row) {
+            $cases[sprintf('#%d %s', $index, json_encode($row['value']))] = [$row, $new['strings'][$index]];
+        }
+
+        return $cases;
+    }
+
+    /**
+     * @dataProvider wordPress44Vectors
+     *
+     * @param  array{value: string, is_serialized_strict: bool, is_serialized_loose: bool}  $old
+     * @param  array{value: string, is_serialized_strict: bool, is_serialized_loose: bool}  $new
+     */
+    #[DataProvider('wordPress44Vectors')]
+    public function test_is_serialized_matches_wordpress_4_4(array $old, array $new): void
+    {
+        $this->assertSame($old['value'], $new['value'], 'both vector files list the same inputs in the same order');
+
+        $changed = $old['is_serialized_strict'] !== $new['is_serialized_strict']
+            || $old['is_serialized_loose'] !== $new['is_serialized_loose'];
+
+        // The allow-list holds exactly the rows whose classification changed.
+        $this->assertSame($changed, in_array($old['value'], self::CHANGED_SINCE_WORDPRESS_4_4, true), 'allow-list');
+
+        if ($changed) {
+            $this->assertSame($new['is_serialized_strict'], Serialization::isSerialized($new['value']), 'strict follows 7.1');
+            $this->assertSame($new['is_serialized_loose'], Serialization::isSerialized($new['value'], false), 'loose follows 7.1');
+
+            return;
+        }
+
+        $this->assertSame($old['is_serialized_strict'], Serialization::isSerialized($old['value']), 'strict');
+        $this->assertSame($old['is_serialized_loose'], Serialization::isSerialized($old['value'], false), 'loose');
+    }
+
     public function test_vectors_cover_the_known_disagreements(): void
     {
         $this->assertTrue(Serialization::isSerialized('E:6:"Suit:H"}'));
