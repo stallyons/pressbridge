@@ -154,4 +154,42 @@ class TermWritesTest extends IntegrationTestCase
             $this->assertSame(TermCounter::count($post, $id), $this->storedCount($id), "count of {$id}");
         }
     }
+
+    /**
+     * Two writers on one term must not lose a count update: the changed
+     * term_taxonomy rows are locked before the links are written, and the
+     * counts are read with locking reads, so they see committed rows.
+     */
+    public function test_writes_lock_the_term_rows_and_count_with_locking_reads(): void
+    {
+        $post = $this->featured();
+        $three = $this->termTaxonomyId('post_tag', 'pb-tag-three');
+        $this->db()->enableQueryLog();
+
+        $post->attachTerms('post_tag', 'pb-tag-three');
+
+        $selects = array_values(array_filter(
+            array_map(static fn (array $entry): string => strtolower((string) $entry['query']), $this->db()->getQueryLog()),
+            static fn (string $sql): bool => str_starts_with(ltrim($sql), 'select')
+        ));
+        $locks = array_values(array_filter(
+            $selects,
+            static fn (string $sql): bool => str_contains($sql, 'term_taxonomy`') && str_ends_with(rtrim($sql), 'for update')
+        ));
+        $this->assertCount(1, $locks, 'one locking select of the term rows: '.implode(' | ', $selects));
+        $this->assertStringContainsString('order by `term_taxonomy_id` asc', $locks[0]);
+
+        // The recount reads (stored counts and link counts).
+        $counts = array_values(array_filter(
+            $selects,
+            static fn (string $sql): bool => str_contains($sql, 'count(*)') || str_contains($sql, '`count` from')
+        ));
+        $this->assertCount(2, $counts, 'the stored count and the link count are read');
+
+        foreach ($counts as $sql) {
+            $this->assertMatchesRegularExpression('/(lock in share mode|for share|for update)\s*$/', $sql, 'the count read is a locking read');
+        }
+
+        $this->assertSame(TermCounter::count($post, $three), $this->storedCount($three));
+    }
 }

@@ -83,6 +83,10 @@ final class TermWriter
                 default => array_diff($existing, $target ?? []),
             };
 
+            $changed = array_values(array_unique(array_merge($insert, $delete)));
+            sort($changed);
+            self::lockTerms($post, $changed);
+
             if ($insert !== []) {
                 $rows = [];
 
@@ -100,10 +104,29 @@ final class TermWriter
                     ->delete();
             }
 
-            $changed = array_values(array_unique(array_merge($insert, $delete)));
-            sort($changed);
             TermCounter::recount($post, $changed);
         });
+    }
+
+    /**
+     * Locks the term_taxonomy rows whose counts change, in id order (so two
+     * writers never wait on each other in a cycle), until the transaction
+     * ends. A second writer on the same terms waits here, then counts the
+     * links the first one committed. SQLite has no row locks and ignores it.
+     *
+     * @param  list<int>  $termTaxonomyIds  sorted
+     */
+    private static function lockTerms(Post $post, array $termTaxonomyIds): void
+    {
+        if ($termTaxonomyIds === []) {
+            return;
+        }
+
+        self::query($post)->from('term_taxonomy')
+            ->whereIn('term_taxonomy_id', $termTaxonomyIds)
+            ->orderBy('term_taxonomy_id')
+            ->lockForUpdate()
+            ->pluck('term_taxonomy_id');
     }
 
     /**

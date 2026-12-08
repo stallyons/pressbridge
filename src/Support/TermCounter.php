@@ -18,6 +18,11 @@ use Stallyons\PressBridge\Model;
  * - Generic rule (GENERIC_TAXONOMIES): every relationship row counts,
  *   whatever the related object's status.
  *
+ * Every read is a locking read (shared lock), so inside a transaction it
+ * sees the rows other transactions committed, not an older snapshot, and
+ * two writers on the same term never store a count that misses the other's
+ * link. Databases without row locks (SQLite) ignore the lock.
+ *
  * @internal
  */
 final class TermCounter
@@ -61,7 +66,8 @@ final class TermCounter
 
     /**
      * The count WordPress would store for one term_taxonomy row (0 for a
-     * row that does not exist).
+     * row that does not exist). It reads that single row and its links;
+     * it is not a batch API: use recount() for many rows.
      */
     public static function count(Model $context, int $termTaxonomyId): int
     {
@@ -83,6 +89,7 @@ final class TermCounter
         $found = self::query($context)
             ->from('term_taxonomy')
             ->whereIn('term_taxonomy_id', array_values(array_unique($ids)))
+            ->sharedLock()
             ->get(['term_taxonomy_id', 'taxonomy', 'count']);
 
         foreach ($found as $row) {
@@ -132,6 +139,9 @@ final class TermCounter
                     $join->on('parent.ID', '=', 'p.post_parent');
                 })
                 ->whereIn('tr.term_taxonomy_id', $posts)
+                // An attachment counts through its parent: an inherit
+                // attachment with post_parent = 0 has no parent row, so
+                // parent.post_status is NULL and it never counts.
                 ->where(function (Builder $query): void {
                     $query->where('p.post_status', 'publish')
                         ->orWhere(function (Builder $query): void {
@@ -159,6 +169,7 @@ final class TermCounter
             ->select([$column.' as id'])
             ->selectRaw('count(*) as aggregate')
             ->groupBy($column)
+            ->sharedLock()
             ->get();
 
         foreach ($found as $row) {
