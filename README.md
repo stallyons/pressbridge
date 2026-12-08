@@ -322,11 +322,36 @@ $post->attachTerms('category', 'news')->detachTerms('tag');     // the methods r
 - A case-variant name can fail to match for the few characters whose lowercase form has a different length, such as the Turkish `İ`. Pass the slug for those.
 - A term that is not found throws `Stallyons\PressBridge\Exceptions\TermNotFound` (an `InvalidArgumentException`). `$e->missing()` lists every missing item, and nothing is written.
 - With `create: true`, a missing **string** becomes a new term in that taxonomy, with a slug made from the name (`Laravel News` → `laravel-news`, then `-2`, `-3`... when the slug is taken in the taxonomy). Names in non-Latin scripts get a URL-encoded slug, as WordPress stores them. A slug is cut, between whole characters, to fit the 200-character slug column. A new name longer than 200 characters (the name column's size) throws an `InvalidArgumentException` before anything is written. A term ID, or a `Term` with no row in the taxonomy, cannot be created and still throws `TermNotFound`.
-- Term counts are kept the way WordPress stores them. Only the terms whose links changed are recounted, and only published posts count (plus attachments whose parent post is published). Linking a draft writes the link but leaves the count as it is, as WordPress does. Saving a post with a new status (publishing a draft, for example) does not recount its terms yet.
+- Term counts are kept the way WordPress stores them. Only the terms whose links changed are recounted, and only published posts count (plus attachments whose parent post is published). Linking a draft writes the link but leaves the count as it is, as WordPress does. Saving a post whose status, post type or parent changed (publishing a draft, for example) recounts the terms linked to it and to its attachments.
 - `nav_menu` and `link_category` count every linked object, whatever its status, as WordPress does for them.
 - Taxonomy names are not validated: custom taxonomies are registered in WordPress's PHP code, which PressBridge never loads. A misspelt taxonomy has no terms, so it throws `TermNotFound`, unless `create: true` is set, which creates the terms in it.
 - Finding the terms, creating them, writing the links and updating the counts run in one transaction on the post's connection and table prefix. The post must be saved (`LogicException` otherwise), and `Term` / `Taxonomy` models must come from the same connection and prefix (`InvalidArgumentException` otherwise). The post's loaded `taxonomies` relation is cleared, so `$post->terms` reads the new terms.
 - The term rows whose counts change are locked until the transaction ends, so two processes writing links to the same term at the same moment keep its count right. As in WordPress, two processes creating the same new term at the same moment can create it twice, because `terms.slug` has no unique index.
+
+### Creating and updating posts
+
+`Post::compose()` writes a post the way WordPress would, with its terms, featured image and meta, in one call:
+
+```php
+$post = Post::compose()
+    ->title('Hello')->content('<p>Body</p>')->author($userId)
+    ->publishAt(now()->addDay())
+    ->terms('category', ['News'])->terms('post_tag', ['laravel'], create: true)
+    ->featuredImage($attachmentId)
+    ->meta(['subtitle' => 'Hi'])
+    ->save();
+
+Post::compose($post)->status('publish')->publishAt(now())->save(); // edit a saved post
+Page::compose()->title('About')->status('publish')->save();       // a page (any Post subclass keeps its type)
+```
+
+- Setters: `title()`, `content()`, `excerpt()`, `slug()`, `author()` (a saved user model or an ID), `status()`, `publishAt()`, `parent()` (a saved post or an ID), `menuOrder()`, `password()`, `commentStatus()` / `pingStatus()` (`open` or `closed`), `with([...])` for any other column or alias, `terms($taxonomy, $terms, create: false)` (as `syncTerms()`; a second call for the same taxonomy replaces the first), `featuredImage($attachmentOrId)` (`null` removes it) and `meta([...])`. Nothing is written until `save()`, which returns the post.
+- A new post gets every column WordPress fills: empty strings and zeros, `comment_status` / `ping_status` from the site's Discussion settings for `post` (`closed` for other types), a slug from the title made unique within the post type (`hello`, `hello-2`...), and a GUID once its ID is known (`?p=`, `?page_id=`, `?attachment_id=`, or `?post_type=book&p=` for custom types). With no status it is a `draft`.
+- Status follows the publish date, as in wp-admin: a future `publishAt()` with no status, or with `publish`, saves `future`; `future` with a date that has come saves `publish`. A `future` post gets its real `post_date_gmt`. Publishing a draft that never had a date takes the current time.
+- Editing a saved post changes only what you set: a post edited without `status()` or `publishAt()` keeps its status, a new title keeps the old slug, and the GUID never changes.
+- Columns you set yourself, through a setter or `with()`, are never replaced by a default or a status rule. Named setters win over `with()` for the same column. `Page::compose()` (or any class with a fixed post type) refuses another `post_type`.
+- The row, the GUID, the meta, the featured image and the terms are written in one transaction on the post's connection and table prefix. If anything fails (a missing term without `create: true`, for example), nothing is written, the model is left as it was, and `save()` can be called again.
+- A plain `$post->save()` that changes the status also recounts the post's terms, but it writes the row outside the recount's transaction; use `compose()` when the row and its counts must change together.
 
 ### Log in WordPress users to Laravel
 

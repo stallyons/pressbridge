@@ -84,6 +84,9 @@ If you have no `config/pressbridge.php` yet, PressBridge reads your old `config/
 | `Taxonomy::meta()` | Joined term meta on `term_taxonomy_id` | Joins on `term_id` | The two IDs only match by chance; on most sites they differ and Corcel read another term's meta |
 | `$post->terms`, `keywords`, `keywords_str` | Appended to every `toArray()` / JSON | Not appended; read them, or `$post->append('terms', 'keywords')` (`$posts->each->append(...)`), after `with('taxonomies')` for lists | Serializing posts ran taxonomy queries for every post |
 | Taxonomy subclass constraint (`protected $taxonomy = 'genre'`) | Added to the query by `newQuery()` | A global scope named `taxonomy` (`Taxonomy::SCOPE`): it also applies through relations and eager loading, and `withoutGlobalScope('taxonomy')` removes it | The constraint held only for queries started on the class |
+| Creating a post | Write the row by hand, then the meta, thumbnail and term links; counts, GUID and slug were up to you (#475, #542, #410, #458, #599) | `Post::compose()->title(...)->terms(...)->featuredImage(...)->save()` fills every column, the unique slug, the GUID and the counts, in one transaction | Rows that wp-admin shows correctly |
+| GUID of a new custom-type post | Not written | `<home>/?post_type=book&p=<ID>`. WordPress itself writes the type's query var (`?book=slug`), which is only known with WordPress running; both forms resolve | No WordPress runtime |
+| Changing a post's status, type or parent | Term counts were left as they were | `save()` recounts the terms linked to the post and to its attachments | Counts match what WordPress shows |
 | Orphan `term_taxonomy` rows (term deleted) | `$taxonomy->name` and `$post->terms` failed | `term`, `name` and `slug` read null; `terms`, `hasTerm()` and `keywords` skip the row | A stray row never breaks a page |
 
 ## 5. New things you get
@@ -92,6 +95,7 @@ If you have no `config/pressbridge.php` yet, PressBridge reads your old `config/
 - `orderByMeta('price', 'asc', 'NUMERIC')` (chain it for several keys) and `doesntHaveMeta('price')`; both are new.
 - `Post::withThumbnail()`, `Attachment::withMedia()`, `sizes()` and `srcset()` on any attachment, and `Attachment::useUploadBaseUrl()` / `media.base_url` for a CDN.
 - `$post->attachTerms()`, `detachTerms()` and `syncTerms()`: link terms by slug, name, term ID or model, create missing ones with `create: true`, and keep the term counts the way WordPress stores them, in one transaction. Attaching through the `taxonomies()` relation still works, but it leaves the counts alone.
+- `Post::compose()`: write a complete post (author, schedule, terms, featured image, meta) in one call and one transaction, or edit a saved one with `Post::compose($post)`.
 - A table prefix per model (`$tablePrefix`), for tables outside the connection's prefix.
 - The `publishedIncludingOverdue()` scope; aliases can be written as well as read (`$post->title = 'New'` saves `post_title`).
 - Roles and capabilities: `hasRole()`, `hasCapability()`, `User::role()`.
