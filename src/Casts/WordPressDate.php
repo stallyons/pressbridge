@@ -70,7 +70,7 @@ class WordPressDate implements CastsAttributes
             throw new \InvalidArgumentException('A WordPress date must be a date string, a timestamp or a DateTimeInterface.');
         }
 
-        return Carbon::parse($value, $timezone)->format(self::FORMAT);
+        return Carbon::parse($value, $timezone)->setTimezone($timezone)->format(self::FORMAT);
     }
 
     /**

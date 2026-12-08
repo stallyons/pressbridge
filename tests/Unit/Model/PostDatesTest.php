@@ -11,6 +11,7 @@ use PHPUnit\Framework\Attributes\Group;
 use ReflectionProperty;
 use Stallyons\PressBridge\Database;
 use Stallyons\PressBridge\Model\Post;
+use Stallyons\PressBridge\Tests\Support\Models\CastedPost;
 use Stallyons\PressBridge\Tests\Support\WordPressSchema;
 use Stallyons\PressBridge\Tests\TestCase;
 
@@ -163,6 +164,15 @@ class PostDatesTest extends TestCase
         $post->post_date = Carbon::parse('2026-03-01 04:30:00', 'UTC');
         $this->assertSame('2026-03-01 09:30:00', $post->getAttributes()['post_date']);
 
+        $post->post_date = '2026-03-01T09:30:00Z';
+        $this->assertSame('2026-03-01 14:30:00', $post->getAttributes()['post_date']);
+
+        $post->post_date = '2026-03-01T09:30:00+02:00';
+        $this->assertSame('2026-03-01 12:30:00', $post->getAttributes()['post_date']);
+
+        $post->post_date_gmt = '2026-03-01T09:30:00+02:00';
+        $this->assertSame('2026-03-01 12:30:00', $post->getAttributes()['post_date_gmt']);
+
         $post->post_modified_gmt = null;
         $this->assertSame(Post::ZERO_DATE, $post->getAttributes()['post_modified_gmt']);
     }
@@ -242,6 +252,17 @@ class PostDatesTest extends TestCase
         $row = $this->row(10);
         $this->assertSame('2026-02-02 10:00:00', $row['post_date']);
         $this->assertSame('2026-02-02 05:00:00', $row['post_date_gmt']);
+    }
+
+    public function test_subclass_casts_keep_the_date_casts(): void
+    {
+        $this->db()->table('posts')->insert(['ID' => 11, 'post_title' => 'Typed', 'post_status' => 'auto-draft', 'menu_order' => 3]);
+
+        $post = CastedPost::query()->findOrFail(11);
+
+        $this->assertNull($post->post_modified);
+        $this->assertNull($post->toArray()['post_modified']);
+        $this->assertSame(3, $post->getAttribute('menu_order'));
     }
 
     public function test_no_dates_property(): void

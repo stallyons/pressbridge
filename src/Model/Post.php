@@ -75,6 +75,14 @@ class Post extends Model
     /** Statuses whose GMT publish date stays unset until the post is published. */
     private const FLOATING_DATE_STATUSES = ['draft', 'pending', 'auto-draft'];
 
+    /** Casts every Post has, even when a subclass declares its own $casts. */
+    private const DATE_CASTS = [
+        'post_date' => WordPressDate::class,
+        'post_date_gmt' => WordPressDate::class,
+        'post_modified' => WordPressDate::class,
+        'post_modified_gmt' => WordPressDate::class,
+    ];
+
     protected $table = 'posts';
 
     protected $primaryKey = 'ID';
@@ -88,14 +96,6 @@ class Post extends Model
         'to_ping',
         'pinged',
         'post_content_filtered',
-    ];
-
-    /** @var array<string, string> */
-    protected $casts = [
-        'post_date' => WordPressDate::class,
-        'post_date_gmt' => WordPressDate::class,
-        'post_modified' => WordPressDate::class,
-        'post_modified_gmt' => WordPressDate::class,
     ];
 
     /** @var list<string> */
@@ -300,6 +300,17 @@ class Post extends Model
         $this->syncGmtDates();
 
         return $this;
+    }
+
+    /**
+     * The WordPress date casts, under the class's own $casts: a subclass that
+     * declares $casts keeps them, and can still replace one by naming its key.
+     *
+     * @return array<string, string>
+     */
+    public function getCasts()
+    {
+        return array_merge(self::DATE_CASTS, parent::getCasts());
     }
 
     /**
