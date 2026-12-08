@@ -25,6 +25,7 @@ class ServiceProviderTest extends TestCase
         'woocommerce' => ['order_storage' => 'auto'],
         'blocks' => ['renderers' => []],
         'content' => ['pipeline' => ['blocks', 'shortcodes', 'autop']],
+        'media' => ['base_url' => null],
         'compat' => ['corcel_aliases' => false],
     ];
 
