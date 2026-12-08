@@ -1,0 +1,112 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Stallyons\PressBridge\Model;
+
+use Illuminate\Database\Query\Builder;
+use Stallyons\PressBridge\Concerns\Aliases;
+use Stallyons\PressBridge\Concerns\OrderScopes;
+use Stallyons\PressBridge\Model;
+use Stallyons\PressBridge\Model\Builder\PostBuilder;
+
+/**
+ * A row of the WordPress posts table (posts, pages, attachments, custom post types...).
+ *
+ * Portions adapted from Corcel (MIT), see THIRD_PARTY_NOTICES.md
+ *
+ * @property int $ID
+ * @property string $post_title
+ * @property string $post_content
+ * @property string $post_excerpt
+ * @property string $post_name
+ * @property string $post_status
+ * @property string $post_type
+ * @property string $post_mime_type
+ * @property string $guid
+ * @property int $post_author
+ * @property int $post_parent
+ * @property string $title
+ * @property string $content
+ * @property string $excerpt
+ * @property string $slug
+ * @property string $status
+ * @property string $type
+ * @property string $mime_type
+ * @property string $url
+ * @property int $author_id
+ * @property int $parent_id
+ *
+ * @method static PostBuilder<static> query()
+ * @method static PostBuilder<static> newest()
+ * @method static PostBuilder<static> oldest()
+ * @method static PostBuilder<static> published()
+ */
+class Post extends Model
+{
+    use Aliases;
+    use OrderScopes;
+
+    public const CREATED_AT = 'post_date';
+
+    public const UPDATED_AT = 'post_modified';
+
+    protected $table = 'posts';
+
+    protected $primaryKey = 'ID';
+
+    /** @var list<string> */
+    protected $fillable = [
+        'post_content',
+        'post_title',
+        'post_excerpt',
+        'post_type',
+        'to_ping',
+        'pinged',
+        'post_content_filtered',
+    ];
+
+    /** @var list<string> */
+    protected $appends = [
+        'title',
+        'slug',
+        'content',
+        'type',
+        'mime_type',
+        'url',
+        'author_id',
+        'parent_id',
+        'created_at',
+        'updated_at',
+        'excerpt',
+        'status',
+    ];
+
+    /** @var array<string, string> */
+    protected static $aliases = [
+        'title' => 'post_title',
+        'content' => 'post_content',
+        'excerpt' => 'post_excerpt',
+        'slug' => 'post_name',
+        'type' => 'post_type',
+        'mime_type' => 'post_mime_type',
+        'url' => 'guid',
+        'author_id' => 'post_author',
+        'parent_id' => 'post_parent',
+        'created_at' => 'post_date',
+        'updated_at' => 'post_modified',
+        'status' => 'post_status',
+    ];
+
+    /**
+     * @param  Builder  $query
+     * @return PostBuilder<static>
+     */
+    public function newEloquentBuilder($query)
+    {
+        /** @var PostBuilder<static> $builder */
+        $builder = new PostBuilder($query);
+
+        return $builder;
+    }
+}

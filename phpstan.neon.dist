@@ -3,6 +3,9 @@ includes:
 
 parameters:
     level: 8
+    # Models list attribute aliases (title, slug...) in $appends; they are
+    # resolved at runtime by Concerns\Aliases, which Larastan cannot see.
+    checkModelAppends: false
     paths:
         - src
         - tests/tools
