@@ -53,6 +53,14 @@ class ModelConnectionTest extends TestCase
 
     public function test_null_connection_uses_the_app_default_connection_like_corcel(): void
     {
+        // An in-memory default connection, so the table never lands in a shared
+        // database (on Laravel 9/10 Testbench's default is MySQL when DB_* is set).
+        $this->app['config']->set('database.connections.app_default', [
+            'driver' => 'sqlite',
+            'database' => ':memory:',
+            'prefix' => '',
+        ]);
+        $this->app['config']->set('database.default', 'app_default');
         $this->app['config']->set('pressbridge.connection', null);
         $this->app['db']->connection()->getPdo()->exec('CREATE TABLE posts (ID INTEGER PRIMARY KEY, post_title TEXT)');
         $this->app['db']->connection()->getPdo()->exec("INSERT INTO posts VALUES (1, 'from default')");
