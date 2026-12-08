@@ -31,3 +31,11 @@ Work towards **2.0.0** (Laravel 9–13, PHP 8.0–8.5).
 - Writing terms: `$post->attachTerms()`, `detachTerms()` and `syncTerms()` link terms by slug, name, ID or model, create missing ones on request (names stored and slugged as WordPress stores them: tags removed, `&` written `&amp;`), and keep term counts the way WordPress stores them (published posts only; attachments and draft menu items are not counted), in one transaction.
 - Composing posts: `Post::compose()` (and `Page::compose()`, or any post type class) writes a complete post in one transaction, with every column WordPress fills, a unique slug, the GUID, the status that matches the publish date, meta, a featured image and terms; `Post::compose($post)` edits a saved post.
 - Saving a post whose status, post type or parent changed recounts the terms linked to it and to its attachments.
+- Category trees: `Taxonomy::children()`, `ancestors()` and `descendants()`, and the `childrenOf()` scope; `name()` accepts a list of taxonomies.
+- Term queries: `whereMeta()` (another name for `hasMeta()`) and `Term::inTaxonomy()` for one or more taxonomies.
+- Post filters: `inCategories()` and `notInCategories()` (by slug or term ID, optionally with every child category), `byAuthors()` and `notByAuthors()`.
+- `$post->main_category`: the name of the post's first category.
+
+### Fixed
+- `Taxonomy::parent()` joins on the parent term's `term_id`, which is what WordPress stores in the `parent` column. Corcel joined on `term_taxonomy_id` and returned the wrong row wherever the two IDs differ.
+- `$post->main_category` is always a category, never a tag or another taxonomy (Corcel #557).
