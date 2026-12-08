@@ -55,6 +55,26 @@ class ProfileFixturesTest extends IntegrationTestCase
     }
 
     /**
+     * @return array<string, array{string}>
+     */
+    public static function acfLabels(): array
+    {
+        return self::labelsWith('acf');
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function acf(string $label): array
+    {
+        $acf = $this->fixture($label)->manifest()['acf'];
+        $this->assertIsArray($acf);
+
+        /** @var array<string, mixed> $acf */
+        return $acf;
+    }
+
+    /**
      * @return array<string, mixed>
      */
     private function multisite(string $label): array
@@ -412,5 +432,300 @@ class ProfileFixturesTest extends IntegrationTestCase
         $this->assertSame([$products['PB-CHILD-1']['id'] ?? null, $products['PB-CHILD-2']['id'] ?? null], $products['PB-GROUPED']['children'] ?? null);
         $this->assertSame('outofstock', $products['PB-OOS']['stock_status'] ?? null);
         $this->assertSame('15.00', $products['PB-SIMPLE']['sale_price'] ?? null, "{$label}: PB-SIMPLE is on sale");
+    }
+
+    /**
+     * Free ACF field types the fixture holds (Pro types are not in it yet).
+     */
+    private const ACF_FREE_TYPES = [
+        'text', 'textarea', 'number', 'range', 'email', 'url', 'password', 'wysiwyg', 'oembed', 'image', 'file',
+        'select', 'checkbox', 'radio', 'button_group', 'true_false', 'link', 'post_object', 'page_link',
+        'relationship', 'taxonomy', 'user', 'google_map', 'date_picker', 'time_picker', 'date_time_picker',
+        'color_picker', 'group',
+    ];
+
+    /**
+     * The meta table, its object id column and the object id of an ACF
+     * manifest object key (post:<slug>, term:<taxonomy>/<slug>,
+     * user:<login>, comment:<n>).
+     *
+     * @param  array<string, mixed>  $manifest
+     * @return array{string, string, int}
+     */
+    private function acfObject(PDO $pdo, string $prefix, array $manifest, string $object): array
+    {
+        [$kind, $name] = explode(':', $object, 2);
+
+        if ($kind === 'comment') {
+            $ids = array_map(static fn (array $row): int => (int) $row['comment_ID'], $this->rows($pdo, "SELECT comment_ID FROM `{$prefix}comments` ORDER BY comment_ID"));
+            $this->assertArrayHasKey((int) $name - 1, $ids, "{$object}: comment exists");
+
+            return ["{$prefix}commentmeta", 'comment_id', $ids[(int) $name - 1]];
+        }
+
+        $sources = [
+            'post' => ['posts', 'id', "{$prefix}postmeta", 'post_id'],
+            'term' => ['terms', 'term_id', "{$prefix}termmeta", 'term_id'],
+            'user' => ['users', 'id', "{$prefix}usermeta", 'user_id'],
+        ];
+        $this->assertArrayHasKey($kind, $sources, "{$object}: known object kind");
+        [$list, $idKey, $table, $column] = $sources[$kind];
+        $this->assertIsArray($manifest[$list]);
+        $this->assertIsArray($manifest[$list][$name] ?? null, "{$object}: in the manifest's {$list}");
+
+        return [$table, $column, (int) $manifest[$list][$name][$idKey]];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private function meta(PDO $pdo, string $table, string $column, int $id): array
+    {
+        $meta = [];
+
+        foreach ($this->rows($pdo, "SELECT meta_key, meta_value FROM `{$table}` WHERE `{$column}` = {$id}") as $row) {
+            $meta[(string) $row['meta_key']] = (string) $row['meta_value'];
+        }
+
+        return $meta;
+    }
+
+    /**
+     * @dataProvider acfLabels
+     *
+     * @group TC-094
+     * @group TC-096
+     * @group TC-097
+     */
+    #[DataProvider('acfLabels')]
+    #[Group('TC-094')]
+    #[Group('TC-096')]
+    #[Group('TC-097')]
+    public function test_acf_fields_have_meta_and_reference_rows(string $label): void
+    {
+        $fixture = $this->fixture($label);
+        $pdo = $fixture->pdo();
+        $prefix = $fixture->prefix();
+        $manifest = $fixture->manifest();
+        $acf = $this->acf($label);
+        $this->assertFalse($acf['pro'], "{$label}: ACF free");
+        $this->assertIsArray($acf['field_groups']);
+        $this->assertIsArray($acf['objects']);
+
+        // Field definitions by name and object kind, from the field groups.
+        $definitions = [];
+
+        foreach ($acf['field_groups'] as $key => $group) {
+            $this->assertIsArray($group);
+            $this->assertStringStartsWith('group_pb_', (string) $key);
+            $this->assertIsArray($group['fields']);
+
+            foreach ($group['fields'] as $name => $field) {
+                $definitions[$group['object']][$name] = $field;
+            }
+        }
+
+        $this->assertSame(['comment', 'post', 'term', 'user'], (function (array $kinds): array {
+            sort($kinds);
+
+            return $kinds;
+        })(array_keys($definitions)), "{$label}: field groups on posts, terms, users and comments");
+
+        $types = [];
+
+        foreach ($acf['objects'] as $object => $fields) {
+            $this->assertIsArray($fields);
+            $this->assertNotSame([], $fields, "{$label}: {$object} has fields");
+            [$table, $column, $id] = $this->acfObject($pdo, $prefix, $manifest, (string) $object);
+            $meta = $this->meta($pdo, $table, $column, $id);
+            $kind = explode(':', (string) $object, 2)[0];
+
+            foreach ($fields as $name => $field) {
+                $this->assertIsArray($field);
+                $where = "{$label}: {$object} {$name}";
+                $this->assertIsArray($definitions[$kind][$name] ?? null, "{$where}: defined in a field group for {$kind}s");
+                $definition = $definitions[$kind][$name];
+                $this->assertSame($definition['key'], $field['key'], "{$where}: key");
+                $this->assertSame($definition['type'], $field['type'], "{$where}: type");
+                $this->assertArrayHasKey($name, $meta, "{$where}: value row");
+                $this->assertSame($field['key'], $meta['_'.$name] ?? null, "{$where}: reference row _{$name}");
+                $this->assertStringStartsWith('field_pb_', $meta['_'.$name]);
+                $types[] = $field['type'];
+
+                if (is_string($field['raw'])) {
+                    $this->assertSame($field['raw'], $meta[$name], "{$where}: raw value");
+                }
+
+                foreach ($definition['sub_fields'] ?? [] as $sub => $subField) {
+                    $this->assertArrayHasKey("{$name}_{$sub}", $meta, "{$where}: sub field value row");
+                    $this->assertSame($subField['key'], $meta["_{$name}_{$sub}"] ?? null, "{$where}: sub field reference row");
+                }
+            }
+        }
+
+        $this->assertSame([], array_values(array_diff(self::ACF_FREE_TYPES, $types)), "{$label}: every free field type has a stored value");
+
+        // Empty date pickers: the value row exists and is empty.
+        $featured = $acf['objects']['post:pb-post-featured'] ?? null;
+        $this->assertIsArray($featured);
+
+        foreach (['pb_date_empty' => 'date_picker', 'pb_datetime_empty' => 'date_time_picker'] as $name => $type) {
+            $this->assertSame($type, $featured[$name]['type'] ?? null);
+            $this->assertSame('', $featured[$name]['raw'] ?? null, "{$label}: {$name} raw value");
+            $this->assertArrayHasKey('formatted', $featured[$name]);
+        }
+    }
+
+    /**
+     * @dataProvider acfLabels
+     *
+     * @group TC-098
+     */
+    #[DataProvider('acfLabels')]
+    #[Group('TC-098')]
+    public function test_acf_relationship_decoy_contains_target_id(string $label): void
+    {
+        $fixture = $this->fixture($label);
+        $pdo = $fixture->pdo();
+        $prefix = $fixture->prefix();
+        $acf = $this->acf($label);
+        $target = $acf['relationship_target'];
+        $decoy = $acf['relationship_decoy'];
+        $this->assertIsInt($target);
+        $this->assertIsInt($decoy);
+        $this->assertSame('1'.$target, (string) $decoy, "{$label}: the decoy id is \"1\" + the target id");
+
+        $posts = [];
+
+        foreach ($this->rows($pdo, "SELECT ID, post_type FROM `{$prefix}posts` WHERE ID IN ({$target}, {$decoy})") as $row) {
+            $posts[(int) $row['ID']] = $row['post_type'];
+        }
+
+        $this->assertSame([$target => 'post', $decoy => 'post'], $posts + [$target => null, $decoy => null], "{$label}: target and decoy posts exist");
+
+        $holdsTarget = [];
+        $holdsDecoy = [];
+
+        foreach ($this->rows($pdo, "SELECT post_id, meta_value FROM `{$prefix}postmeta` WHERE meta_key = 'pb_relationship'") as $row) {
+            $ids = unserialize((string) $row['meta_value'], ['allowed_classes' => false]);
+            $this->assertIsArray($ids);
+
+            if (in_array((string) $target, $ids, true)) {
+                $holdsTarget[] = (int) $row['post_id'];
+            }
+
+            if (in_array((string) $decoy, $ids, true)) {
+                $holdsDecoy[] = (int) $row['post_id'];
+            }
+        }
+
+        $this->assertNotSame([], $holdsTarget, "{$label}: a post relates to the target");
+        $this->assertNotSame([], $holdsDecoy, "{$label}: a post relates to the decoy");
+        $this->assertSame([], array_values(array_intersect($holdsTarget, $holdsDecoy)), "{$label}: no post relates to both");
+
+        // A plain substring match cannot tell them apart.
+        $like = $this->rows($pdo, "SELECT COUNT(*) AS n FROM `{$prefix}postmeta` WHERE meta_key = 'pb_relationship' AND meta_value LIKE '%{$target}%'");
+        $this->assertSame(count($holdsTarget) + count($holdsDecoy), (int) $like[0]['n'], "{$label}: LIKE '%{$target}%' also matches the decoy");
+    }
+
+    /**
+     * Field keys of a JSON field list, with sub fields, as key => [name, type].
+     *
+     * @param  array<mixed>  $fields
+     * @return array<string, array{string, string}>
+     */
+    private static function jsonFields(array $fields): array
+    {
+        $out = [];
+
+        foreach ($fields as $field) {
+            if (! is_array($field)) {
+                continue;
+            }
+
+            $out[(string) $field['key']] = [(string) $field['name'], (string) $field['type']];
+
+            if (is_array($field['sub_fields'] ?? null)) {
+                $out += self::jsonFields($field['sub_fields']);
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * @dataProvider acfLabels
+     *
+     * @group TC-099
+     */
+    #[DataProvider('acfLabels')]
+    #[Group('TC-099')]
+    public function test_acf_json_groups_match_database_groups(string $label): void
+    {
+        $fixture = $this->fixture($label);
+        $pdo = $fixture->pdo();
+        $prefix = $fixture->prefix();
+        $acf = $this->acf($label);
+        $this->assertIsArray($acf['field_groups']);
+
+        $json = [];
+
+        foreach (glob(dirname(__DIR__).'/fixtures/acf/json/*.json') ?: [] as $file) {
+            $text = (string) file_get_contents($file);
+            $this->assertStringNotContainsString("\r", $text, basename($file).': LF line endings');
+            $this->assertStringEndsWith("}\n", $text, basename($file).': ends with a newline');
+            $group = json_decode($text, true);
+            $this->assertIsArray($group, basename($file).': valid JSON');
+            $this->assertSame(basename($file, '.json'), $group['key'], basename($file).': named after its key');
+            $this->assertArrayNotHasKey('modified', $group, basename($file).': no build time');
+            $this->assertIsArray($group['fields']);
+            $json[(string) $group['key']] = $group;
+        }
+
+        $groups = [];
+
+        foreach ($this->rows($pdo, "SELECT ID, post_name, post_title FROM `{$prefix}posts` WHERE post_type = 'acf-field-group' AND post_status = 'publish' ORDER BY post_name") as $row) {
+            $groups[(string) $row['post_name']] = ['id' => (int) $row['ID'], 'title' => (string) $row['post_title']];
+        }
+
+        $keys = array_keys($json);
+        sort($keys);
+        $manifestKeys = array_keys($acf['field_groups']);
+        sort($manifestKeys);
+        $this->assertSame(array_keys($groups), $keys, "{$label}: JSON files = field groups in the database");
+        $this->assertSame($keys, $manifestKeys, "{$label}: JSON files = manifest field groups");
+
+        $fields = [];
+
+        foreach ($this->rows($pdo, "SELECT ID, post_parent, post_name, post_excerpt, post_content FROM `{$prefix}posts` WHERE post_type = 'acf-field' AND post_status = 'publish'") as $row) {
+            $settings = unserialize((string) $row['post_content'], ['allowed_classes' => false]);
+            $this->assertIsArray($settings, "{$label}: field {$row['post_name']} settings");
+            $fields[(int) $row['ID']] = ['parent' => (int) $row['post_parent'], 'key' => (string) $row['post_name'], 'name' => (string) $row['post_excerpt'], 'type' => (string) $settings['type']];
+        }
+
+        foreach ($groups as $key => $group) {
+            $this->assertSame($json[$key]['title'], $group['title'], "{$label}: {$key} title");
+            $this->assertSame($acf['field_groups'][$key]['title'] ?? null, $group['title'], "{$label}: {$key} manifest title");
+
+            // Fields of the group in the database, with nested sub fields.
+            $parents = [$group['id']];
+            $database = [];
+
+            do {
+                $found = array_filter($fields, static fn (array $field, int $id): bool => in_array($field['parent'], $parents, true) && ! array_key_exists($field['key'], $database), ARRAY_FILTER_USE_BOTH);
+
+                foreach ($found as $field) {
+                    $database[$field['key']] = [$field['name'], $field['type']];
+                }
+
+                $parents = array_keys($found);
+            } while ($found !== []);
+
+            $expected = self::jsonFields($json[$key]['fields']);
+            ksort($expected);
+            ksort($database);
+            $this->assertNotSame([], $database, "{$label}: {$key} has fields");
+            $this->assertSame($expected, $database, "{$label}: {$key} JSON fields = database fields");
+        }
     }
 }

@@ -20,6 +20,9 @@ declare(strict_types=1);
  *   seed                     after seed.php
  *   manifest <manifest.json> after manifest.php; adds its own top-level key
  *   normalise                after normalise.php
+ * A profile script may also write files below /tmp/pb-export in the
+ * container (in manifest mode); they are written to the same path below
+ * tests/fixtures, replacing the files of those folders.
  *
  * Every build deletes options (and network options) holding long prose
  * written by WordPress or a plugin, and lists them; then it fails if a
@@ -341,6 +344,14 @@ function buildIn(string $root, array $entry, string $prefix, string $label, stri
         }
     }
 
+    // Files a profile script exported to /tmp/pb-export (e.g. ACF field
+    // group JSON), read now and written next to the dump.
+    $exports = $profile === null ? [] : exportedFiles($container, $scratch);
+
+    if ($exports === null) {
+        return $step('read the exported files', false);
+    }
+
     if (($vectors && ! $step('hash vectors', hashVectors($container, $scratch, $source)))
         || ! $step('copy manifest', run(['docker', 'cp', $container.':/tmp/manifest.json', $scratch.'/manifest.json']) === 0)) {
         return false;
@@ -419,6 +430,10 @@ function buildIn(string $root, array $entry, string $prefix, string $label, stri
 
     echo "Wrote {$out}/dump.sql (".number_format(strlen($sql)).' bytes) and manifest.json.'.PHP_EOL;
 
+    if ($exports !== [] && ! $step('write the exported files', writeExports($root, $exports))) {
+        return false;
+    }
+
     if ($hashes !== null) {
         $file = BuildPlan::vectorPath($root, $entry['branch']);
 
@@ -460,6 +475,93 @@ function setUpProfile(string $container, array $profile, array $url): bool
         if (! wp($container, array_merge(['option', 'update', $name, json_encode($value, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES), '--format=json'], $url))) {
             return false;
         }
+    }
+
+    return true;
+}
+
+/**
+ * The files a profile script wrote below /tmp/pb-export in the builder
+ * container, by their path relative to tests/fixtures; null on failure.
+ *
+ * @return array<string, string>|null
+ */
+function exportedFiles(string $container, string $scratch): ?array
+{
+    $list = $scratch.'/exports.txt';
+
+    if (runToFile(['docker', 'exec', '-w', '/tmp', $container, 'sh', '-c', 'if [ -d pb-export ]; then cd pb-export && find . -type f | sort; fi'], $list) !== 0) {
+        return null;
+    }
+
+    $files = [];
+
+    foreach (preg_split('/\R/', trim((string) file_get_contents($list))) ?: [] as $index => $line) {
+        if ($line === '') {
+            continue;
+        }
+
+        try {
+            $relative = FixtureOutput::exportedFile(substr($line, 2));
+        } catch (InvalidArgumentException $e) {
+            fwrite(STDERR, $e->getMessage().PHP_EOL);
+
+            return null;
+        }
+
+        $copy = $scratch.'/export-'.$index;
+
+        if (runToFile(['docker', 'exec', $container, 'cat', '/tmp/pb-export/'.$relative], $copy) !== 0) {
+            return null;
+        }
+
+        try {
+            $files[$relative] = FixtureOutput::exportedText((string) file_get_contents($copy));
+        } catch (InvalidArgumentException $e) {
+            fwrite(STDERR, "{$relative}: {$e->getMessage()}".PHP_EOL);
+
+            return null;
+        }
+    }
+
+    return $files;
+}
+
+/**
+ * Writes the exported files below tests/fixtures and deletes files in the
+ * same folders that the export no longer contains.
+ *
+ * @param  array<string, string>  $files
+ */
+function writeExports(string $root, array $files): bool
+{
+    $base = $root.'/tests/fixtures/';
+    $existing = [];
+
+    foreach (array_unique(array_map('dirname', array_keys($files))) as $folder) {
+        foreach (glob($base.$folder.'/*') ?: [] as $file) {
+            if (is_file($file)) {
+                $existing[] = $folder.'/'.basename($file);
+            }
+        }
+    }
+
+    foreach (FixtureOutput::staleExports($existing, array_keys($files)) as $stale) {
+        if (! unlink($base.$stale)) {
+            return false;
+        }
+
+        echo "Deleted {$base}{$stale} (no longer exported).".PHP_EOL;
+    }
+
+    foreach ($files as $relative => $text) {
+        $path = $base.$relative;
+
+        if ((! is_dir(dirname($path)) && ! mkdir(dirname($path), 0777, true)) || file_put_contents($path, $text) === false) {
+            return false;
+        }
+
+        echo "Wrote {$path}.".PHP_EOL;
     }
 
     return true;

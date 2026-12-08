@@ -4,6 +4,7 @@
         {"label": "woo-legacy", "branch": "5.0", "db": "mysql:5.7", "plugins": [{"slug": "woocommerce", "version": "3.9.5"}], "multisite": false, "seed": ["profiles/woocommerce.php"], "options": {"pb_woo_storage": "posts"}},
         {"label": "woo-posts", "branch": "7.1", "db": "mysql:5.7", "plugins": [{"slug": "woocommerce", "version": "11.3.1"}], "multisite": false, "seed": ["profiles/woocommerce.php"], "options": {"pb_woo_storage": "posts"}},
         {"label": "woo-hpos", "branch": "7.1", "db": "mysql:5.7", "plugins": [{"slug": "woocommerce", "version": "11.3.1"}], "multisite": false, "seed": ["profiles/woocommerce.php"], "options": {"pb_woo_storage": "hpos"}},
-        {"label": "woo-hpos-sync", "branch": "7.1", "db": "mysql:5.7", "plugins": [{"slug": "woocommerce", "version": "11.3.1"}], "multisite": false, "seed": ["profiles/woocommerce.php"], "options": {"pb_woo_storage": "hpos-sync"}}
+        {"label": "woo-hpos-sync", "branch": "7.1", "db": "mysql:5.7", "plugins": [{"slug": "woocommerce", "version": "11.3.1"}], "multisite": false, "seed": ["profiles/woocommerce.php"], "options": {"pb_woo_storage": "hpos-sync"}},
+        {"label": "acf", "branch": "7.1", "db": "mysql:5.7", "plugins": [{"slug": "advanced-custom-fields", "version": "6.8.12"}], "multisite": false, "seed": ["profiles/acf.php", "profiles/acf-manifest.php"], "options": {}}
     ]
 }

@@ -88,6 +88,55 @@ final class FixtureOutput
     }
 
     /**
+     * Folders under tests/fixtures that a profile script may not write to:
+     * the builder writes those itself.
+     */
+    private const RESERVED_EXPORT_FOLDERS = ['build', 'hashes', 'wp'];
+
+    /**
+     * Checks a path, relative to tests/fixtures, of a file a profile script
+     * exported (e.g. acf/json/group_pb_post_fields.json) and returns it.
+     */
+    public static function exportedFile(string $relative): string
+    {
+        $segment = '[A-Za-z0-9][A-Za-z0-9_.-]*';
+
+        if (preg_match('#^'.$segment.'(/'.$segment.')+$#', $relative) !== 1
+            || in_array('..', explode('/', $relative), true)
+            || in_array(explode('/', $relative)[0], self::RESERVED_EXPORT_FOLDERS, true)) {
+            throw new InvalidArgumentException("A profile may not export \"{$relative}\": use a path below tests/fixtures, outside ".implode('/, ', self::RESERVED_EXPORT_FOLDERS).'/.');
+        }
+
+        return $relative;
+    }
+
+    /**
+     * Files already committed in the folders of a new export that the
+     * export no longer contains, so they can be deleted.
+     *
+     * @param  list<string>  $existing
+     * @param  list<string>  $written
+     * @return list<string>
+     */
+    public static function staleExports(array $existing, array $written): array
+    {
+        $folders = array_unique(array_map('dirname', $written));
+
+        return array_values(array_filter($existing, static fn (string $file): bool => in_array(dirname($file), $folders, true) && ! in_array($file, $written, true)));
+    }
+
+    public static function exportedText(string $raw): string
+    {
+        if (trim($raw) === '') {
+            throw new InvalidArgumentException('An exported file is empty.');
+        }
+
+        $text = str_replace("\r\n", "\n", $raw);
+
+        return str_ends_with($text, "\n") ? $text : $text."\n";
+    }
+
+    /**
      * @param  list<string>  $tables
      * @return list<string>
      */

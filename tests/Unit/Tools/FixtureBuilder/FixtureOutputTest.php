@@ -153,4 +153,61 @@ class FixtureOutputTest extends TestCase
 
         FixtureOutput::tablesWithPrefix(['wp_posts'], 'xyz_');
     }
+
+    public function test_exported_file_accepts_a_path_under_tests_fixtures(): void
+    {
+        $this->assertSame('acf/json/group_pb_post_fields.json', FixtureOutput::exportedFile('acf/json/group_pb_post_fields.json'));
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function badExportedFiles(): array
+    {
+        return [
+            'empty' => [''],
+            'no directory' => ['group.json'],
+            'absolute' => ['/acf/json/group.json'],
+            'parent directory' => ['acf/../wp/7.1/dump.sql'],
+            'dot segment' => ['acf/./group.json'],
+            'hidden file' => ['acf/json/.group.json'],
+            'backslash' => ['acf\\json\\group.json'],
+            'trailing slash' => ['acf/json/'],
+            'built fixtures' => ['wp/acf/dump.sql'],
+            'builder scripts' => ['build/seed.php'],
+            'hash vectors' => ['hashes/7.1.json'],
+        ];
+    }
+
+    /**
+     * @dataProvider badExportedFiles
+     */
+    #[DataProvider('badExportedFiles')]
+    public function test_exported_file_rejects_paths_outside_its_own_folders(string $relative): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+
+        FixtureOutput::exportedFile($relative);
+    }
+
+    public function test_stale_exports_are_old_files_in_the_written_folders_only(): void
+    {
+        $existing = ['acf/json/group_pb_a.json', 'acf/json/group_pb_old.json', 'other/keep.json'];
+        $written = ['acf/json/group_pb_a.json', 'acf/json/group_pb_b.json'];
+
+        $this->assertSame(['acf/json/group_pb_old.json'], FixtureOutput::staleExports($existing, $written));
+    }
+
+    public function test_exported_text_uses_lf_and_ends_with_one(): void
+    {
+        $this->assertSame("{\n    \"a\": 1\n}\n", FixtureOutput::exportedText("{\r\n    \"a\": 1\r\n}"));
+        $this->assertSame("{}\n", FixtureOutput::exportedText("{}\n"));
+    }
+
+    public function test_empty_exported_text_throws(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+
+        FixtureOutput::exportedText(" \n");
+    }
 }
