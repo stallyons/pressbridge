@@ -60,7 +60,7 @@ If you have no `config/pressbridge.php` yet, PressBridge reads your old `config/
 | Meta values | Unserialized with objects allowed | Objects are never instantiated (they read back as `__PHP_Incomplete_Class`; store arrays instead) | Security |
 | `saveMeta()` | Updated only the first row with the key | Updates every row with the key, or inserts one when there is none; true on success | Same as WordPress's `update_post_meta` |
 | `$post->meta` higher-order proxies | `$post->meta->map->value` did not work | Still does not work: `$post->meta` is a `MetaCollection` whose `__get` reads meta keys. Use `->map(fn ($m) => $m->value)` | Same as Corcel |
-| Unknown attributes | `$post->subtitle` read meta | Same; it loads the post's meta once (lazy). Use `with('meta')` when looping over many posts. With `Model::preventLazyLoading()` on, such reads throw | Avoids N+1 queries |
+| Unknown attributes | `$post->subtitle` read meta | Same; it loads the post's meta once (lazy). Use `with('meta')` when looping over many posts. With `Model::preventLazyLoading()` on, Laravel throws for posts loaded in a multi-row result; a single `find()` still loads lazily | Avoids N+1 queries |
 | Meta writes on an unsaved model | Failed with a database error | Throw a `LogicException` | Clear errors |
 | `status()` / `type()` | Untyped | Take a string (an array never worked in Corcel either); use `typeIn()` for several types | Clear errors |
 | `registerPostType()` / `post_types` | Any class name accepted; a wrong one failed later | The class must extend `Post`, checked when registered (or when a row is loaded, for config) | Clear errors |
