@@ -11,8 +11,12 @@ use PHPUnit\Framework\Attributes\Group;
 /**
  * Proof that the profile fixtures (tests/fixtures/build/profiles.json) hold
  * what their manifests say. Each test reads its capability from the
- * manifest, so it runs only on the fixtures that have it.
+ * manifest, so it runs only on the fixtures that have it. These tests prove
+ * the fixture data, not package behaviour, so they carry no test case IDs.
+ *
+ * @group fixtures
  */
+#[Group('fixtures')]
 class ProfileFixturesTest extends IntegrationTestCase
 {
     /**
@@ -207,15 +211,8 @@ class ProfileFixturesTest extends IntegrationTestCase
 
     /**
      * @dataProvider wooLabels
-     *
-     * @group TC-103
-     * @group TC-104
-     * @group TC-105
      */
     #[DataProvider('wooLabels')]
-    #[Group('TC-103')]
-    #[Group('TC-104')]
-    #[Group('TC-105')]
     public function test_woo_storage_option_matches_manifest(string $label): void
     {
         $fixture = $this->fixture($label);
@@ -258,17 +255,8 @@ class ProfileFixturesTest extends IntegrationTestCase
 
     /**
      * @dataProvider wooLabels
-     *
-     * @group TC-103
-     * @group TC-104
-     * @group TC-106
-     * @group TC-107
      */
     #[DataProvider('wooLabels')]
-    #[Group('TC-103')]
-    #[Group('TC-104')]
-    #[Group('TC-106')]
-    #[Group('TC-107')]
     public function test_woo_orders_match_manifest_in_their_storage(string $label): void
     {
         $fixture = $this->fixture($label);
@@ -332,11 +320,8 @@ class ProfileFixturesTest extends IntegrationTestCase
 
     /**
      * @dataProvider wooLabels
-     *
-     * @group TC-108
      */
     #[DataProvider('wooLabels')]
-    #[Group('TC-108')]
     public function test_woo_lookup_tables_match_manifest(string $label): void
     {
         $fixture = $this->fixture($label);
@@ -364,11 +349,8 @@ class ProfileFixturesTest extends IntegrationTestCase
 
     /**
      * @dataProvider wooLabels
-     *
-     * @group TC-102
      */
     #[DataProvider('wooLabels')]
-    #[Group('TC-102')]
     public function test_woo_products_by_sku_match_manifest(string $label): void
     {
         $fixture = $this->fixture($label);
@@ -492,15 +474,8 @@ class ProfileFixturesTest extends IntegrationTestCase
 
     /**
      * @dataProvider acfLabels
-     *
-     * @group TC-094
-     * @group TC-096
-     * @group TC-097
      */
     #[DataProvider('acfLabels')]
-    #[Group('TC-094')]
-    #[Group('TC-096')]
-    #[Group('TC-097')]
     public function test_acf_fields_have_meta_and_reference_rows(string $label): void
     {
         $fixture = $this->fixture($label);
@@ -554,6 +529,17 @@ class ProfileFixturesTest extends IntegrationTestCase
 
                 if (is_string($field['raw'])) {
                     $this->assertSame($field['raw'], $meta[$name], "{$where}: raw value");
+                } elseif (is_array($field['raw']) && $field['type'] === 'group') {
+                    // A group stores '' under its name and each sub field
+                    // as <group>_<sub>; the raw value is keyed by sub field key.
+                    $this->assertSame('', $meta[$name], "{$where}: group value row");
+
+                    foreach ($definition['sub_fields'] ?? [] as $sub => $subField) {
+                        $this->assertArrayHasKey($subField['key'], $field['raw'], "{$where}: raw sub field {$sub}");
+                        $this->assertEquals($field['raw'][$subField['key']], $meta["{$name}_{$sub}"] ?? null, "{$where}: sub field {$sub} value");
+                    }
+                } elseif (is_array($field['raw'])) {
+                    $this->assertEquals($field['raw'], unserialize($meta[$name], ['allowed_classes' => false]), "{$where}: raw array value");
                 }
 
                 foreach ($definition['sub_fields'] ?? [] as $sub => $subField) {
@@ -578,11 +564,8 @@ class ProfileFixturesTest extends IntegrationTestCase
 
     /**
      * @dataProvider acfLabels
-     *
-     * @group TC-098
      */
     #[DataProvider('acfLabels')]
-    #[Group('TC-098')]
     public function test_acf_relationship_decoy_contains_target_id(string $label): void
     {
         $fixture = $this->fixture($label);
@@ -655,11 +638,8 @@ class ProfileFixturesTest extends IntegrationTestCase
 
     /**
      * @dataProvider acfLabels
-     *
-     * @group TC-099
      */
     #[DataProvider('acfLabels')]
-    #[Group('TC-099')]
     public function test_acf_json_groups_match_database_groups(string $label): void
     {
         $fixture = $this->fixture($label);
