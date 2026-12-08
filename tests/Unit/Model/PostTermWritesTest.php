@@ -595,6 +595,68 @@ class PostTermWritesTest extends TestCase
         $this->assertSame($terms, $this->db()->table('terms')->count());
     }
 
+    public function test_new_name_is_stored_without_tags_and_with_escaped_ampersands(): void
+    {
+        $terms = $this->db()->table('terms')->count();
+
+        $this->post(1)->attachTerms('category', ['Arts & Crafts <b>bold</b>'], create: true);
+
+        $created = $this->created('Arts &amp; Crafts bold', 'category');
+        $this->assertSame('arts-crafts-bold', $created['slug']);
+
+        // The stored form, and the name as typed again, find the same term.
+        $this->post(2)->attachTerms('category', ['Arts &amp; Crafts bold', 'ARTS & crafts <i>bold</i>'], create: true);
+        $this->assertSame([$created['term_taxonomy_id']], $this->links(2));
+
+        // An &amp; already in the name is not escaped twice.
+        $this->post(1)->attachTerms('category', ['Salt &amp; Pepper'], create: true);
+        $this->assertSame('salt-pepper', $this->created('Salt &amp; Pepper', 'category')['slug']);
+
+        $this->assertSame($terms + 2, $this->db()->table('terms')->count());
+    }
+
+    public function test_stray_angle_brackets_are_stored_as_typed(): void
+    {
+        $this->post(1)->attachTerms('category', ['1 < 2 > 0'], create: true);
+
+        $this->assertSame('1-2-0', $this->created('1 < 2 > 0', 'category')['slug']);
+    }
+
+    public function test_name_left_empty_by_removing_tags_throws(): void
+    {
+        $before = $this->snapshot();
+
+        try {
+            $this->post(1)->attachTerms('category', ['news', '<b></b>'], create: true);
+            $this->fail('InvalidArgumentException expected');
+        } catch (InvalidArgumentException $e) {
+            $this->assertNotInstanceOf(TermNotFound::class, $e);
+            $this->assertStringContainsString('<b></b>', $e->getMessage());
+        }
+
+        $this->assertSame($before, $this->snapshot());
+    }
+
+    public function test_name_length_is_checked_on_the_stored_name(): void
+    {
+        $before = $this->snapshot();
+
+        // 200 characters typed, 204 stored: "&" is stored as "&amp;".
+        try {
+            $this->post(1)->attachTerms('category', [str_repeat('a', 196).' & b'], create: true);
+            $this->fail('InvalidArgumentException expected');
+        } catch (InvalidArgumentException $e) {
+            $this->assertNotInstanceOf(TermNotFound::class, $e);
+            $this->assertStringContainsString('200', $e->getMessage());
+        }
+
+        $this->assertSame($before, $this->snapshot());
+
+        // 207 characters typed, 200 stored once the tags are removed.
+        $this->post(1)->attachTerms('category', [str_repeat('a', 200).'<b></b>'], create: true);
+        $this->assertSame(1, $this->db()->table('terms')->where('name', str_repeat('a', 200))->count());
+    }
+
     public function test_at_sign_is_dropped_from_a_new_slug(): void
     {
         $this->post(1)->attachTerms('category', ['Email @ Work', 'me@home'], create: true);
