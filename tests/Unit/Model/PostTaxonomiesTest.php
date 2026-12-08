@@ -122,6 +122,18 @@ class PostTaxonomiesTest extends TestCase
         $this->assertSame([], $this->post(4)->terms);
     }
 
+    public function test_has_term_accepts_an_integer_like_slug_as_int_or_string(): void
+    {
+        $this->db()->table('terms')->insert(['term_id' => 20, 'name' => 'Year', 'slug' => '2024', 'term_group' => 0]);
+        $this->db()->table('term_taxonomy')->insert(['term_taxonomy_id' => 20, 'term_id' => 20, 'taxonomy' => 'category', 'description' => '', 'parent' => 0, 'count' => 1]);
+        $this->db()->table('term_relationships')->insert(['object_id' => 4, 'term_taxonomy_id' => 20]);
+
+        $post = $this->post(4);
+        $this->assertTrue($post->hasTerm('category', 2024));
+        $this->assertTrue($post->hasTerm('category', '2024'));
+        $this->assertFalse($post->hasTerm('category', 2025));
+    }
+
     public function test_has_term_accepts_tag_and_post_tag(): void
     {
         $post = $this->post(1);

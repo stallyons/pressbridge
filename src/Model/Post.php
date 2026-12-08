@@ -61,7 +61,7 @@ use Stallyons\PressBridge\Model\Meta\ThumbnailMeta;
  * @property-read ThumbnailMeta|null $thumbnail
  * @property-read string|null $image
  * @property-read Collection<int, Taxonomy> $taxonomies
- * @property-read array<string, array<string, string>> $terms
+ * @property-read array<string, array<int|string, string>> $terms
  * @property-read list<string> $keywords
  * @property-read string $keywords_str
  *
@@ -477,7 +477,9 @@ class Post extends Model
      * post_tag is keyed as "tag". Rows without a term are skipped. Not in
      * $appends, so serializing posts never loads taxonomies.
      *
-     * @return array<string, array<string, string>>
+     * An integer-like slug such as "2024" is an int key.
+     *
+     * @return array<string, array<int|string, string>>
      */
     public function getTermsAttribute(): array
     {
@@ -501,7 +503,7 @@ class Post extends Model
      * Whether the post has the term with this slug in the taxonomy
      * ("post_tag" and "tag" both name tags).
      */
-    public function hasTerm(string $taxonomy, string $slug): bool
+    public function hasTerm(string $taxonomy, int|string $slug): bool
     {
         return isset($this->getTermsAttribute()[self::termGroup($taxonomy)][$slug]);
     }
