@@ -215,5 +215,14 @@ class MetaQueryTest extends IntegrationTestCase
         $this->assertFalse($posts->first()->meta->isComplete());
         $this->assertLessThanOrEqual(3, $queries);
         $this->assertEquals($expected, $actual);
+
+        $connection->flushQueryLog();
+        $connection->enableQueryLog();
+        $color = $posts->first()->color;
+        $missQueries = count($connection->getQueryLog());
+        $connection->disableQueryLog();
+
+        $this->assertSame('red', $color);
+        $this->assertSame(1, $missQueries);
     }
 }
