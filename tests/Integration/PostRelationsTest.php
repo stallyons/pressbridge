@@ -39,22 +39,37 @@ class PostRelationsTest extends IntegrationTestCase
     {
         $table = $this->wp->prefix().'posts';
 
-        // A post that has revisions, and a parent that has attachments (possibly none in this fixture).
+        // A post that has revisions (the seed gives the featured post some).
         $revisionParent = (int) $this->column("SELECT post_parent FROM `$table` WHERE post_type = 'revision' AND post_parent > 0 LIMIT 1");
-        $attachmentParent = (int) $this->column("SELECT post_parent FROM `$table` WHERE post_type = 'attachment' AND post_parent > 0 LIMIT 1");
         $this->assertGreaterThan(0, $revisionParent, 'The fixture should hold a post with revisions.');
 
-        foreach (array_unique([$revisionParent, $attachmentParent ?: $revisionParent]) as $id) {
-            $post = Post::query()->with(['attachment', 'revision', 'children'])->findOrFail($id);
+        $post = Post::query()->with(['revision', 'children'])->findOrFail($revisionParent);
 
-            $this->assertSame($this->ids($table, $id, 'attachment'), $this->sorted($post->attachment));
-            $this->assertSame($this->ids($table, $id, 'revision'), $this->sorted($post->revision));
-            $this->assertSame($this->ids($table, $id, null), $this->sorted($post->children));
-            $this->assertContainsOnlyInstancesOf(Attachment::class, $post->attachment);
-        }
+        $this->assertNotEmpty($post->revision);
+        $this->assertSame($this->ids($table, $revisionParent, 'revision'), $this->sorted($post->revision));
+        $this->assertSame($this->ids($table, $revisionParent, null), $this->sorted($post->children));
 
         $revision = Post::query()->type('revision')->where('post_parent', $revisionParent)->firstOrFail();
         $this->assertSame($revisionParent, (int) $revision->parent?->ID);
+    }
+
+    /**
+     * @group TC-019
+     */
+    #[Group('TC-019')]
+    public function test_attachment_relation_matches_plain_sql(): void
+    {
+        $table = $this->wp->prefix().'posts';
+
+        // The seed attaches its image to the featured post.
+        $attachmentParent = (int) $this->column("SELECT post_parent FROM `$table` WHERE post_type = 'attachment' AND post_parent > 0 LIMIT 1");
+        $this->assertGreaterThan(0, $attachmentParent, 'The fixture should hold an attachment with a parent post.');
+
+        $post = Post::query()->with('attachment')->findOrFail($attachmentParent);
+
+        $this->assertNotEmpty($post->attachment);
+        $this->assertContainsOnlyInstancesOf(Attachment::class, $post->attachment);
+        $this->assertSame($this->ids($table, $attachmentParent, 'attachment'), $this->sorted($post->attachment));
     }
 
     private function column(string $sql): mixed
