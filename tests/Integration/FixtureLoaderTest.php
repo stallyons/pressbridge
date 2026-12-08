@@ -117,23 +117,31 @@ INSERT INTO t VALUES (1);
     {
         $this->writeFixture("CREATE TABLE t (id INT);\nINSERT INTO missing_table VALUES (1);\nINSERT INTO t VALUES (1);\n");
 
+        $thrown = null;
+
         try {
             $this->fixtureLoader($this->root)->load($this->label);
-            $this->fail('Expected the load to throw.');
         } catch (RuntimeException $e) {
-            $this->assertStringContainsString($this->label, $e->getMessage());
-            $this->assertStringContainsString('statement #2', $e->getMessage());
-            $this->assertStringContainsString('missing_table', $e->getMessage());
+            $thrown = $e;
         }
+
+        $this->assertNotNull($thrown, 'Expected the load to throw.');
+        $this->assertStringContainsString($this->label, $thrown->getMessage());
+        $this->assertStringContainsString('statement #2', $thrown->getMessage());
+        $this->assertStringContainsString('missing_table', $thrown->getMessage());
 
         $retry = $this->fixtureLoader($this->root);
 
+        $thrown = null;
+
         try {
             $retry->load($this->label);
-            $this->fail('Expected the retry to throw again, not skip.');
-        } catch (RuntimeException) {
-            $this->assertSame(0, $retry->loadsExecuted());
+        } catch (RuntimeException $e) {
+            $thrown = $e;
         }
+
+        $this->assertNotNull($thrown, 'Expected the retry to throw again, not skip.');
+        $this->assertSame(0, $retry->loadsExecuted());
 
         $markers = $this->scalar(
             $this->serverPdo(),
