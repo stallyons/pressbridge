@@ -78,7 +78,7 @@ If you have no `config/pressbridge.php` yet, PressBridge reads your old `config/
 
 ## 5. New things you get
 - `deleteMeta()` (all rows with a key, or only those with a given value), `withMeta()`, and comparison operators and casts in `hasMeta()`.
-- `$metaCasts` (Laravel cast types for meta keys, applied by `$post->key` and `getMeta()`), `$metaAliases` (other names for meta keys) and `getRawMeta()` (the uncast value).
+- `$metaCasts` (Laravel cast types for meta keys, applied by `$post->key` and `getMeta()`), `$metaAliases` (other names for meta keys, also accepted by `withMeta()`, `hasMeta()`, `doesntHaveMeta()` and `orderByMeta()`) and `getRawMeta()` (the uncast value).
 - `orderByMeta('price', 'asc', 'NUMERIC')` (chain it for several keys) and `doesntHaveMeta('price')`; both are new.
 - `attachTerms()`, `detachTerms()` and `syncTerms()`, with term counts kept correct.
 - A table prefix per model (`$tablePrefix`), for tables outside the connection's prefix.
