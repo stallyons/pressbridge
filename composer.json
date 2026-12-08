@@ -57,6 +57,11 @@
     "extra": {
         "branch-alias": {
             "dev-develop": "2.x-dev"
+        },
+        "laravel": {
+            "providers": [
+                "Stallyons\\PressBridge\\Laravel\\PressBridgeServiceProvider"
+            ]
         }
     },
     "config": {
