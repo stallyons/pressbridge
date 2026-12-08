@@ -13,16 +13,19 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Carbon;
 use InvalidArgumentException;
+use LogicException;
 use OutOfBoundsException;
 use Stallyons\PressBridge\Casts\WordPressDate;
 use Stallyons\PressBridge\Concerns\Aliases;
 use Stallyons\PressBridge\Concerns\MetaFields;
 use Stallyons\PressBridge\Concerns\OrderScopes;
+use Stallyons\PressBridge\Exceptions\TermNotFound;
 use Stallyons\PressBridge\Model;
 use Stallyons\PressBridge\Model\Builder\PostBuilder;
 use Stallyons\PressBridge\Model\Meta\MetaCollection;
 use Stallyons\PressBridge\Model\Meta\PostMeta;
 use Stallyons\PressBridge\Model\Meta\ThumbnailMeta;
+use Stallyons\PressBridge\Support\TermWriter;
 
 /**
  * A row of the WordPress posts table (posts, pages, attachments, custom post types...).
@@ -506,6 +509,61 @@ class Post extends Model
     public function hasTerm(string $taxonomy, int|string $slug): bool
     {
         return isset($this->getTermsAttribute()[self::termGroup($taxonomy)][$slug]);
+    }
+
+    /**
+     * Links the post to terms of the taxonomy ("tag" means post_tag) and
+     * updates their counts. A term is a term_id (int), a slug or name
+     * (string), or a Term or Taxonomy model; give one or a list. With
+     * $create, missing names become new terms; otherwise a missing term
+     * throws TermNotFound and nothing is written.
+     *
+     * @return $this
+     *
+     * @throws TermNotFound
+     * @throws LogicException for a post that is not saved
+     */
+    public function attachTerms(string $taxonomy, mixed $terms, bool $create = false): static
+    {
+        TermWriter::attach($this, $taxonomy, $terms, $create);
+        $this->unsetRelation('taxonomies');
+
+        return $this;
+    }
+
+    /**
+     * Unlinks the given terms of the taxonomy, or all of them (null), and
+     * updates their counts.
+     *
+     * @return $this
+     *
+     * @throws TermNotFound
+     * @throws LogicException for a post that is not saved
+     */
+    public function detachTerms(string $taxonomy, mixed $terms = null): static
+    {
+        TermWriter::detach($this, $taxonomy, $terms);
+        $this->unsetRelation('taxonomies');
+
+        return $this;
+    }
+
+    /**
+     * Makes the given terms the post's only terms in the taxonomy (an empty
+     * list removes them all) and updates the counts. Other taxonomies are
+     * left alone.
+     *
+     * @return $this
+     *
+     * @throws TermNotFound
+     * @throws LogicException for a post that is not saved
+     */
+    public function syncTerms(string $taxonomy, mixed $terms, bool $create = false): static
+    {
+        TermWriter::sync($this, $taxonomy, $terms, $create);
+        $this->unsetRelation('taxonomies');
+
+        return $this;
     }
 
     /**
