@@ -44,6 +44,7 @@ If you have no `config/pressbridge.php` yet, PressBridge reads your old `config/
   - other: `getFormat()`, `Option::get()`, `Option::add()`, `Option::asArray()`, `Menu::slug()`, `MenuItem::instance()`.
 - `$post->parent` is the parent post (relation); use `Post::query()->parent($id)` for the scope, as in Corcel.
 - Attribute aliases (`title`, `content`, `slug`, ...) and custom aliases on your own model classes.
+- `$post->thumbnail` (with `with('thumbnail')` loading the attachment too), the `ThumbnailMeta::SIZE_*` constants, `(string) $post->thumbnail` as the image URL, and an attachment's `toArray()` fields (`title`, `url`, `type`, `description`, `caption`, `alt`).
 - Standalone use with `Database::connect()`.
 
 ## 4. What is different (on purpose)

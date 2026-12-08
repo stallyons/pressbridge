@@ -420,7 +420,10 @@ class Post extends Model
     }
 
     /**
-     * Makes the attachment the featured image (meta _thumbnail_id).
+     * Makes the attachment the featured image (meta _thumbnail_id). The ID
+     * is stored as given: it is not checked against existing attachments.
+     * A save that fails without an exception (a model event cancelling
+     * it) is not reported.
      *
      * @throws InvalidArgumentException for an ID below 1 or an unsaved attachment
      */

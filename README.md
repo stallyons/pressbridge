@@ -76,7 +76,7 @@ $posts = Post::published()->type('post')->newest()->paginate(10);
 
 foreach ($posts as $post) {
     echo $post->title;
-    echo $post->thumbnail?->size('medium')->url;
+    echo $post->thumbnail?->size('medium')?->url;
     echo $post->meta->subtitle;
 }
 ```
@@ -203,19 +203,25 @@ $post->removeThumbnail();
 
 - `size()` always returns an `ImageSize`. A size the image does not have falls back to the original, whose `name` is `full`. `ImageSize` also reads as an array (`$size['url']`, `$size['mime-type']`), casts to its URL and serializes with `toArray()` / JSON.
 - `size()`, `sizes()` and `srcset()` are methods: `$photo->sizes` (property access) throws.
+- `(string) $post->thumbnail` gives the full URL (`''` when there is none), as in Corcel.
+- `setThumbnail()` stores the ID as given; it does not check that the attachment exists.
 - On a featured image whose attachment was deleted, `size()` and `url()` return null, `sizes()` returns `[]`, `srcset()` returns `''` and `$post->image` is null. Nothing throws.
 - The attachment URL is built from `_wp_attached_file` and the site's upload settings (`siteurl`, `upload_path`, `upload_url_path`), not from `guid`. The `guid` is used only when no file is recorded. A file stored as a full URL (by offload plugins) is used as it is.
 - `alt` is an accessor. To query or eager-load it, use the meta key: `Attachment::hasMeta('_wp_attachment_image_alt')`, `withMeta('_wp_attachment_image_alt')`.
 - `$post->image` is not part of `toArray()` / JSON, so serializing posts never queries their thumbnails. Add it yourself with `$post->append('image')` or `setAppends()` when you need it.
+- An attachment's `toArray()` / JSON adds `title`, `url`, `type`, `description`, `caption` and `alt` to its columns (Corcel's fields).
 
 #### Eager loading media
 
 ```php
 Post::withThumbnail()->get();                   // featured images and their media meta, in 3 extra queries
+Post::with('thumbnail')->get();                 // featured images and their attachments, in 2 extra queries
 Attachment::withMedia()->get();                 // only the meta the media helpers read
 ```
 
-With `withThumbnail()`, reading `image`, `size()`, `sizes()`, `srcset()` and `alt` across the whole result costs no further queries, apart from one read of the site options per connection. Without it, each post loads its thumbnail when first read.
+- With `withThumbnail()`, reading `image`, `size()`, `sizes()`, `srcset()` and `alt` across the whole result costs no further queries, apart from one read of the site options per connection.
+- `with('thumbnail')` also loads each attachment (as in Corcel), but not the attachment's meta: reading `image` or `size()` then makes one meta query per post. Use `withThumbnail()` for lists.
+- Without either, each post loads its thumbnail when first read.
 
 #### Upload base URL (CDN)
 
@@ -236,7 +242,8 @@ Attachment::useUploadBaseUrl(null);                                         // c
 
 - When a base URL is set, the site options are never read.
 - Otherwise the options are read once per connection and table prefix, and kept for the life of the process. A long-running worker (queue worker, Octane) that must see a changed upload setting calls `Stallyons\PressBridge\Media\UploadUrl::flush()`.
-- Multisite: per-site upload folders are not resolved yet. Point `media.base_url` at each site's connection for now.
+- The options are read with the model's table prefix, so a model with `$tablePrefix = 'wp_2_'` (or `setTablePrefix('wp_2_')`) reads site 2's `siteurl`.
+- Multisite: per-site upload folders (`uploads/sites/<id>`) are not resolved yet. Point `media.base_url` at each site's connection for now.
 
 ### Log in WordPress users to Laravel
 
