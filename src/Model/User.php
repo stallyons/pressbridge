@@ -6,6 +6,7 @@ namespace Stallyons\PressBridge\Model;
 
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Stallyons\PressBridge\Concerns\Aliases;
+use Stallyons\PressBridge\Concerns\HasRoles;
 use Stallyons\PressBridge\Concerns\MetaFields;
 use Stallyons\PressBridge\Concerns\OrderScopes;
 use Stallyons\PressBridge\Model;
@@ -39,10 +40,13 @@ use Stallyons\PressBridge\Model\Meta\UserMeta;
  * @property-read string $avatar
  * @property-read MetaCollection<int, UserMeta> $meta
  * @property-read MetaCollection<int, UserMeta> $fields
+ *
+ * @method static \Illuminate\Database\Eloquent\Builder<static> role(string|array<int, string> $roles)
  */
 class User extends Model
 {
     use Aliases;
+    use HasRoles;
     use MetaFields;
     use OrderScopes;
 
