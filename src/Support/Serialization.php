@@ -12,24 +12,64 @@ use Throwable;
  * Meta values as WordPress stores them: arrays and objects serialized,
  * scalars as strings, and strings that already look serialized serialized
  * again. Reading never instantiates objects.
+ *
+ * The rules in isSerialized() are derived only from recorded black-box
+ * vectors in tests/fixtures/serialization/ (the outputs WordPress produced
+ * for a fixed list of input strings); no other source was used.
  */
 final class Serialization
 {
     /**
+     * A run of number characters: digits, sign, decimal point and exponent
+     * ("i:-5;", "d:0.5;", "d:1.0E+25;"). "d:abc;" and "i:;" have none.
+     */
+    private const NUMBER = '[0-9E.+-]+';
+
+    /**
+     * Shape rules, one row per leading type letter: [strict, loose].
+     * Each pattern is matched against the trimmed value (from its start, with
+     * "s" so a payload may span lines). Strict patterns describe the whole
+     * value; loose patterns only its beginning, so text may follow.
+     *
+     * Evidence (strict / loose):
+     * - "N;" only, in both modes: "N;" and "N; " yes, "N;x" and "n;" no.
+     * - b, i, d: letter, ":", a number, ";". Strict ends there ("b:1;",
+     *   "b:2;", "i:-5;" yes; "b:1;x", "i:5;}" no). Loose lets anything follow
+     *   ("i:5; tail", "i:1;;", "b:0;;" yes). "i:5", "i:;", "d:1.5" never.
+     * - s: "s:<digits>:" then a '"'. Strict: the value ends in '";' or '"}'
+     *   ("s:3:\"abc\";", "s:1:\"x\"}", "s:1:x\";" yes; "s:1:\"x\";;",
+     *   "s:1:\"x\";}", "s:1:\"x\"z;" no). Loose: a ";" or "}" somewhere
+     *   after the quote ("s:1:\"x\"z;", "s:1:\"x\";x" yes; "s:3:\"abc\"" no).
+     *   The declared length is not checked ("s:3:\"abcd\";" yes); a missing
+     *   or non-numeric length is never accepted ("s:\"y\";", "s::\"y\";",
+     *   "s:x:\"y\";", "s:;\"}" no).
+     * - a, O, E: "X:<digits>:" then anything. Strict: ends in ";" or "}"
+     *   ("a:0:{}", "a:2:x;", "O:1:y;", "E:6:\"Suit:H\"}" yes; "a:1:{}x" no).
+     *   Loose: a ";" or "}" somewhere after the prefix ("a:1:{}x" yes;
+     *   "a:1:{broken", "a:1:{" no). "a:1}", "a:1;", "a:x:{}", "O:x:..." never.
+     * - Any other letter is not serialized ("C:8:\"stdClass\":0:{}", "x:1;").
+     *
+     * @var array<string, array{string, string}>
+     */
+    private const SHAPES = [
+        'N' => ['N;\z', 'N;\z'],
+        'b' => ['b:'.self::NUMBER.';\z', 'b:'.self::NUMBER.';'],
+        'i' => ['i:'.self::NUMBER.';\z', 'i:'.self::NUMBER.';'],
+        'd' => ['d:'.self::NUMBER.';\z', 'd:'.self::NUMBER.';'],
+        's' => ['s:\d+:.*"[;}]\z', 's:\d+:.*".*[;}]'],
+        'a' => ['a:\d+:.*[;}]\z', 'a:\d+:.*[;}]'],
+        'O' => ['O:\d+:.*[;}]\z', 'O:\d+:.*[;}]'],
+        'E' => ['E:\d+:.*[;}]\z', 'E:\d+:.*[;}]'],
+    ];
+
+    /**
      * Whether a value has the shape of a PHP serialized string, classified
-     * the way WordPress classifies it (checked against values observed from
-     * WordPress 7.1, tests/fixtures/serialization): only the shape is
-     * checked, not whether the value really unserializes.
+     * as WordPress classifies it (see SHAPES for the rules and evidence).
+     * Only the shape is checked, not whether the value really unserializes.
+     * Surrounding whitespace is ignored.
      *
-     * The trimmed value is "N;", or it has at least four characters and a ":"
-     * second, and then fits its type letter:
-     * - s: a '"' before the final character (strict) or anywhere (loose);
-     * - a, O, E: "X:<digits>:" at the start;
-     * - b, i, d: "X:<number>;" at the start, with nothing after it (strict).
-     *
-     * Strict mode (reading) also needs the value to end with ";" or "}";
-     * loose mode (deciding whether to serialize a string again) only needs
-     * a ";" or "}" past the type prefix.
+     * Strict mode is used when reading; loose mode decides whether a string
+     * being stored must be serialized again.
      */
     public static function isSerialized(mixed $value, bool $strict = true): bool
     {
@@ -38,46 +78,13 @@ final class Serialization
         }
 
         $value = trim($value);
+        $shape = self::SHAPES[$value[0] ?? ''] ?? null;
 
-        if ($value === 'N;') {
-            return true;
-        }
-
-        if (strlen($value) < 4 || $value[1] !== ':') {
+        if ($shape === null) {
             return false;
         }
 
-        if ($strict) {
-            $last = substr($value, -1);
-
-            if ($last !== ';' && $last !== '}') {
-                return false;
-            }
-        } else {
-            $semicolon = strpos($value, ';');
-            $brace = strpos($value, '}');
-
-            if (($semicolon === false || $semicolon < 3) && ($brace === false || $brace < 4)) {
-                return false;
-            }
-        }
-
-        $type = $value[0];
-
-        switch ($type) {
-            case 's':
-                return $strict ? substr($value, -2, 1) === '"' : str_contains($value, '"');
-            case 'a':
-            case 'O':
-            case 'E':
-                return preg_match('/^'.$type.':\d+:/', $value) === 1;
-            case 'b':
-            case 'i':
-            case 'd':
-                return preg_match('/^'.$type.':[0-9.E+-]+;'.($strict ? '$' : '').'/', $value) === 1;
-        }
-
-        return false;
+        return preg_match('/\A'.$shape[$strict ? 0 : 1].'/s', $value) === 1;
     }
 
     /**
