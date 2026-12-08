@@ -321,14 +321,22 @@ final class PostComposer
         }
 
         // An edit that changes what the post's terms count for locks those
-        // terms before the row, and recounts them after the term links are
-        // written, so the locks follow one order: term_taxonomy rows, then
+        // terms, and the existing terms that terms() targets, in one sorted
+        // pass before the row; it recounts them after the term links are
+        // written. The locks then follow one order: term_taxonomy rows, then
         // the post row.
         $recountIds = null;
+        $locked = [];
 
         if (! $inserting && $post->isDirty(Post::RECOUNT_COLUMNS)) {
             $recountIds = LinkedTerms::ids($post);
-            LinkedTerms::lock($post, $recountIds);
+            $locked = $recountIds;
+
+            foreach ($this->terms as $taxonomy => [$terms]) {
+                $locked = array_merge($locked, LinkedTerms::targetIds($post, $taxonomy, $terms));
+            }
+
+            LinkedTerms::lock($post, $locked);
         }
 
         $saved = $recountIds === null ? $post->save() : self::saveWithoutRecount($post);
@@ -338,6 +346,15 @@ final class PostComposer
         }
 
         $recount = $recountIds !== null && $post->wasChanged(Post::RECOUNT_COLUMNS);
+
+        if ($recount) {
+            // The first read was a plain one: a link another transaction
+            // committed since then is only seen by a locking read.
+            $late = array_values(array_diff(LinkedTerms::ids($post, true), $locked));
+            LinkedTerms::lock($post, $late);
+            $recountIds = array_values(array_unique(array_merge((array) $recountIds, $late)));
+            sort($recountIds);
+        }
 
         $after = [];
 

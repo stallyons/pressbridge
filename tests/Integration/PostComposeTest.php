@@ -41,6 +41,7 @@ class PostComposeTest extends IntegrationTestCase
         }
 
         Carbon::setTestNow();
+        Post::flushEventListeners();
         Post::clearRegisteredPostTypes();
         Database::reset();
         parent::tearDown();
@@ -219,6 +220,53 @@ class PostComposeTest extends IntegrationTestCase
         $this->assertCount(1, $countUpdates, 'one count update per linked term');
         $this->assertSame($newsCount + 1, $this->storedCount($news));
         $this->assertSame(TermCounter::count($draft, $news), $this->storedCount($news));
+    }
+
+    /**
+     * @group TC-021
+     */
+    #[Group('TC-021')]
+    public function test_edit_recollects_links_after_the_row_update(): void
+    {
+        $news = $this->termTaxonomyId('category', 'pb-news');
+        $tag = $this->termTaxonomyId('post_tag', 'pb-tag-three');
+        $newsCount = $this->storedCount($news);
+        $tagCount = $this->storedCount($tag);
+        $draft = Post::compose()->title('PB Late Link')->terms('category', ['PB News'])->save();
+        $id = (int) $draft->ID;
+        $db = $this->db();
+        Post::updating(static function (Post $post) use ($db, $id, $tag): void {
+            // Stands in for another writer linking a tag after compose's first read.
+            if ((int) $post->getKey() === $id) {
+                $db->table('term_relationships')->insertOrIgnore(['object_id' => $id, 'term_taxonomy_id' => $tag, 'term_order' => 0]);
+            }
+        });
+
+        $this->db()->flushQueryLog();
+        $this->db()->enableQueryLog();
+        Post::compose($draft)->status('publish')->save();
+        $queries = array_map(
+            static fn (array $entry): string => strtolower((string) $entry['query']),
+            $this->db()->getQueryLog()
+        );
+        $this->db()->disableQueryLog();
+
+        $posts = '`'.$this->db()->getTablePrefix().'posts`';
+        $relationships = '`'.$this->db()->getTablePrefix().'term_relationships`';
+        $rowUpdate = $this->firstIndex($queries, static fn (string $q): bool => str_starts_with($q, 'update '.$posts));
+        $recollect = $this->firstIndex($queries, static fn (string $q): bool => str_starts_with($q, 'select distinct')
+            && str_contains($q, 'from '.$relationships.' as ')
+            && str_contains($q, 'post_parent')
+            && str_ends_with(rtrim($q), 'lock in share mode'));
+
+        $this->assertNotNull($rowUpdate);
+        $this->assertNotNull($recollect, 'the links are read again with a locking read');
+        $this->assertGreaterThan($rowUpdate, $recollect, 'after the row update');
+        $this->assertSame($newsCount + 1, $this->storedCount($news));
+        $this->assertSame($tagCount + 1, $this->storedCount($tag), 'the late link is counted');
+        foreach ([$news, $tag] as $ttId) {
+            $this->assertSame(TermCounter::count($draft, $ttId), $this->storedCount($ttId), "count of {$ttId}");
+        }
     }
 
     /**

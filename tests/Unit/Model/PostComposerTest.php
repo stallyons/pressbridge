@@ -57,6 +57,7 @@ class PostComposerTest extends TestCase
 
     protected function tearDown(): void
     {
+        Post::flushEventListeners();
         Carbon::setTestNow();
         if ($this->timezone !== null) {
             date_default_timezone_set($this->timezone);
@@ -696,6 +697,47 @@ class PostComposerTest extends TestCase
         $this->assertNotNull($lock);
         $this->assertNotNull($row);
         $this->assertLessThan($row, $lock);
+    }
+
+    public function test_link_added_during_the_save_is_recounted(): void
+    {
+        $post = Post::compose()->title('Draft')->terms('category', ['News'])->save();
+        $id = (int) $post->ID;
+        $db = $this->db();
+        Post::updating(static function (Post $post) use ($db, $id): void {
+            // Another writer links a tag between compose's first read and its row update.
+            if ((int) $post->getKey() === $id && $db->table('term_relationships')->where('object_id', $id)->where('term_taxonomy_id', 12)->doesntExist()) {
+                $db->table('term_relationships')->insert(['object_id' => $id, 'term_taxonomy_id' => 12, 'term_order' => 0]);
+            }
+        });
+
+        Post::compose($this->load($id))->status('publish')->save();
+
+        $this->assertSame([11, 12], $this->links($id));
+        $this->assertSame(1, $this->termCount(11));
+        $this->assertSame(1, $this->termCount(12));
+    }
+
+    public function test_edit_locks_term_targets_with_the_linked_terms_before_the_row(): void
+    {
+        $this->db()->table('terms')->insert(['term_id' => 3, 'name' => 'Early', 'slug' => 'early', 'term_group' => 0]);
+        $this->db()->table('term_taxonomy')->insert(['term_taxonomy_id' => 5, 'term_id' => 3, 'taxonomy' => 'category', 'description' => '', 'parent' => 0, 'count' => 0]);
+        $post = Post::compose()->title('Draft')->terms('category', ['News'])->save();
+        $this->db()->enableQueryLog();
+
+        Post::compose($this->load((int) $post->ID))->status('publish')->terms('category', [3, 'news'])->save();
+
+        $log = $this->db()->getQueryLog();
+        $row = array_key_first(array_filter($log, static fn (array $e): bool => str_starts_with(strtolower((string) $e['query']), 'update "wp_posts"')));
+        $locks = array_filter($log, static fn (array $e): bool => str_starts_with(strtolower((string) $e['query']), 'select "term_taxonomy_id" from "wp_term_taxonomy" where "term_taxonomy_id" in'));
+        $first = array_key_first($locks);
+        $this->assertNotNull($row);
+        $this->assertNotNull($first);
+        $this->assertLessThan($row, $first);
+        $this->assertSame([5, 11], array_map('intval', $locks[$first]['bindings']), 'one sorted pass over linked terms and integer targets');
+        $this->assertSame([5, 11], $this->links((int) $post->ID));
+        $this->assertSame(1, $this->termCount(5));
+        $this->assertSame(1, $this->termCount(11));
     }
 
     public function test_composer_edit_restores_the_recount_on_plain_saves(): void
