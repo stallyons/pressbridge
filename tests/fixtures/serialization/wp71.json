@@ -913,6 +913,54 @@
             "maybe_serialize": "s:7:\"i:5;  ;\";",
             "maybe_unserialize_is_string": true,
             "maybe_unserialize": "i:5;  ;"
+        },
+        {
+            "value": "s:1:;x\"",
+            "is_serialized_strict": false,
+            "is_serialized_loose": true,
+            "maybe_serialize": "s:7:\"s:1:;x\"\";",
+            "maybe_unserialize_is_string": true,
+            "maybe_unserialize": "s:1:;x\""
+        },
+        {
+            "value": "s:1:}x\"",
+            "is_serialized_strict": false,
+            "is_serialized_loose": true,
+            "maybe_serialize": "s:7:\"s:1:}x\"\";",
+            "maybe_unserialize_is_string": true,
+            "maybe_unserialize": "s:1:}x\""
+        },
+        {
+            "value": "s:1:;\"",
+            "is_serialized_strict": false,
+            "is_serialized_loose": true,
+            "maybe_serialize": "s:6:\"s:1:;\"\";",
+            "maybe_unserialize_is_string": true,
+            "maybe_unserialize": "s:1:;\""
+        },
+        {
+            "value": "s:1:;\"x",
+            "is_serialized_strict": false,
+            "is_serialized_loose": true,
+            "maybe_serialize": "s:7:\"s:1:;\"x\";",
+            "maybe_unserialize_is_string": true,
+            "maybe_unserialize": "s:1:;\"x"
+        },
+        {
+            "value": "s:1:}\"",
+            "is_serialized_strict": false,
+            "is_serialized_loose": true,
+            "maybe_serialize": "s:6:\"s:1:}\"\";",
+            "maybe_unserialize_is_string": true,
+            "maybe_unserialize": "s:1:}\""
+        },
+        {
+            "value": "s:1:\"x\";\u0000",
+            "is_serialized_strict": true,
+            "is_serialized_loose": true,
+            "maybe_serialize": "s:9:\"s:1:\"x\";\u0000\";",
+            "maybe_unserialize_is_string": true,
+            "maybe_unserialize": "x"
         }
     ],
     "storage": [
