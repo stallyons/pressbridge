@@ -42,6 +42,7 @@ If you have no `config/pressbridge.php` yet, PressBridge reads your old `config/
   - meta: `hasMeta()`, `hasMetaLike()`, `saveMeta()`, `createMeta()`;
   - registration: `registerPostType()`, `addShortcode()`, `setShortcodeParser()`;
   - other: `getFormat()`, `Option::get()`, `Option::add()`, `Option::asArray()`, `Menu::slug()`, `MenuItem::instance()`.
+- `$post->parent` is the parent post (relation); use `Post::query()->parent($id)` for the scope, as in Corcel.
 - Attribute aliases (`title`, `content`, `slug`, ...) and custom aliases on your own model classes.
 - Standalone use with `Database::connect()`.
 
@@ -51,7 +52,6 @@ If you have no `config/pressbridge.php` yet, PressBridge reads your old `config/
 | `published()` | Also matched `future` posts whose date has passed | `post_status = 'publish'` only; use `publishedIncludingOverdue()` for the old behaviour | The old clause caused full-table scans (#509) |
 | Passwords | Only phpass `$P$` hashes | All formats, including WordPress 6.8+ `$wp$2y$` bcrypt, plain bcrypt, Argon2 and legacy MD5 | WordPress 6.8 changed hashing (#655) |
 | New password hashes | phpass | `auto`: WP bcrypt when the site is known to be 6.8+, otherwise phpass | Never lock users out of older WordPress |
-| `Post::parent()` | A static scope | The `parent($id)` scope is reached with `Post::query()->parent($id)`; `$post->parent` is the parent post | `$post->parent` is the parent post, matching `children()`; static `Post::parent($id)` now returns the relation |
 | `MenuItem::parent()` | Could return the parent post instead of the parent menu item | Returns the parent **menu item** | Bug fix (#520, #436, #365) |
 | `ThumbnailMeta::size()` | Returned an array, or a string fallback | Always returns an `ImageSize` object (`url`, `width`, `height`, `mime_type`; array access still works) | Consistent return type (#545) |
 | Dates | `$dates` property | `$casts` | `$dates` was removed in Laravel 10 (#642) |
