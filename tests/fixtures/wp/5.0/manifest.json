@@ -1,0 +1,259 @@
+{
+    "application_passwords": {},
+    "attachments": {
+        "pb-pixel": 5
+    },
+    "counts": {
+        "posts_by_type_status": {
+            "attachment": {
+                "inherit": 1
+            },
+            "book": {
+                "publish": 3
+            },
+            "nav_menu_item": {
+                "publish": 4
+            },
+            "page": {
+                "publish": 2
+            },
+            "post": {
+                "draft": 1,
+                "future": 1,
+                "private": 1,
+                "publish": 5,
+                "trash": 1
+            },
+            "revision": {
+                "inherit": 2
+            }
+        }
+    },
+    "features": [
+        "blocks"
+    ],
+    "menus": {
+        "Main": {
+            "items": [
+                {
+                    "id": 21,
+                    "object": "page",
+                    "object_id": 16,
+                    "order": 1,
+                    "parent": 0,
+                    "title": "PB Parent Page",
+                    "type": "post_type",
+                    "url": "http://pressbridge.test/?page_id=16"
+                },
+                {
+                    "id": 22,
+                    "object": "post",
+                    "object_id": 6,
+                    "order": 2,
+                    "parent": 21,
+                    "title": "PB Sticky Post",
+                    "type": "post_type",
+                    "url": "http://pressbridge.test/?p=6"
+                },
+                {
+                    "id": 23,
+                    "object": "category",
+                    "object_id": 2,
+                    "order": 3,
+                    "parent": 0,
+                    "title": "PB News",
+                    "type": "taxonomy",
+                    "url": "http://pressbridge.test/?cat=2"
+                },
+                {
+                    "id": 24,
+                    "object": "custom",
+                    "object_id": 24,
+                    "order": 4,
+                    "parent": 0,
+                    "title": "PB Link",
+                    "type": "custom",
+                    "url": "https://example.com/pressbridge"
+                }
+            ],
+            "term_id": 10
+        }
+    },
+    "options": {
+        "pb_array_option": {
+            "count": 3,
+            "enabled": true,
+            "items": [
+                "one",
+                "two"
+            ]
+        },
+        "pb_scalar_option": "pb option value"
+    },
+    "php": "7.3.33",
+    "posts": {
+        "pb-book-one": {
+            "id": 18,
+            "status": "publish",
+            "type": "book"
+        },
+        "pb-book-three": {
+            "id": 20,
+            "status": "publish",
+            "type": "book"
+        },
+        "pb-book-two": {
+            "id": 19,
+            "status": "publish",
+            "type": "book"
+        },
+        "pb-child-page": {
+            "id": 17,
+            "status": "publish",
+            "type": "page"
+        },
+        "pb-draft-post": {
+            "id": 11,
+            "status": "draft",
+            "type": "post"
+        },
+        "pb-future-post": {
+            "id": 12,
+            "status": "future",
+            "type": "post"
+        },
+        "pb-parent-page": {
+            "id": 16,
+            "status": "publish",
+            "type": "page"
+        },
+        "pb-post-blocks": {
+            "id": 10,
+            "status": "publish",
+            "type": "post"
+        },
+        "pb-post-featured": {
+            "id": 4,
+            "status": "publish",
+            "type": "post"
+        },
+        "pb-post-revised": {
+            "id": 7,
+            "status": "publish",
+            "type": "post"
+        },
+        "pb-post-shortcodes": {
+            "id": 9,
+            "status": "publish",
+            "type": "post"
+        },
+        "pb-post-sticky": {
+            "id": 6,
+            "status": "publish",
+            "type": "post"
+        },
+        "pb-private-post": {
+            "id": 13,
+            "status": "private",
+            "type": "post"
+        },
+        "pb-trashed-post__trashed": {
+            "id": 14,
+            "status": "trash",
+            "type": "post"
+        }
+    },
+    "prefix": "wp_",
+    "terms": {
+        "category/pb-local-news": {
+            "parent": 2,
+            "term_id": 3,
+            "term_taxonomy_id": 3
+        },
+        "category/pb-news": {
+            "parent": 0,
+            "term_id": 2,
+            "term_taxonomy_id": 2
+        },
+        "category/uncategorized": {
+            "parent": 0,
+            "term_id": 1,
+            "term_taxonomy_id": 1
+        },
+        "genre/pb-fantasy": {
+            "parent": 7,
+            "term_id": 8,
+            "term_taxonomy_id": 8
+        },
+        "genre/pb-fiction": {
+            "parent": 0,
+            "term_id": 7,
+            "term_taxonomy_id": 7
+        },
+        "genre/pb-non-fiction": {
+            "parent": 0,
+            "term_id": 9,
+            "term_taxonomy_id": 9
+        },
+        "nav_menu/main": {
+            "parent": 0,
+            "term_id": 10,
+            "term_taxonomy_id": 10
+        },
+        "post_tag/pb-tag-one": {
+            "parent": 0,
+            "term_id": 4,
+            "term_taxonomy_id": 4
+        },
+        "post_tag/pb-tag-three": {
+            "parent": 0,
+            "term_id": 6,
+            "term_taxonomy_id": 6
+        },
+        "post_tag/pb-tag-two": {
+            "parent": 0,
+            "term_id": 5,
+            "term_taxonomy_id": 5
+        }
+    },
+    "users": {
+        "admin": {
+            "id": 1,
+            "password": "pb-admin-pass",
+            "roles": [
+                "administrator"
+            ]
+        },
+        "author1": {
+            "id": 3,
+            "password": "pb-author1-pass",
+            "roles": [
+                "author"
+            ]
+        },
+        "editor1": {
+            "id": 2,
+            "password": "pb-editor1-pass",
+            "roles": [
+                "editor"
+            ]
+        },
+        "multi": {
+            "id": 5,
+            "password": "pb-multi-pass",
+            "roles": [
+                "editor",
+                "author"
+            ]
+        },
+        "subscriber1": {
+            "id": 4,
+            "password": "pb-subscriber1-pass",
+            "roles": [
+                "subscriber"
+            ]
+        }
+    },
+    "wordpress": "5.0.32",
+    "wp_cli": "3.0.1"
+}

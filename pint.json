@@ -4,6 +4,7 @@
         "tests/fixtures/build/seed.php",
         "tests/fixtures/build/manifest.php",
         "tests/fixtures/build/normalise.php",
+        "tests/fixtures/build/hashes.php",
         "tests/fixtures/build/mu-plugins/pressbridge-fixture.php"
     ]
 }

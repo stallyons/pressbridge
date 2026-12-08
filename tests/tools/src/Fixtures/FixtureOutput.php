@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Stallyons\PressBridge\Tools\Fixtures;
 
 use InvalidArgumentException;
+use stdClass;
 
 /**
  * Turns the raw outputs of a fixture build into the committed files:
@@ -25,13 +26,54 @@ final class FixtureOutput
      */
     public static function decodeManifest(string $json): array
     {
-        $data = json_decode($json, true);
+        $data = self::objectsToArrays(json_decode($json));
 
         if (! is_array($data)) {
             throw new InvalidArgumentException('The build did not return a valid manifest: '.json_last_error_msg().'. Output starts with: '.substr($json, 0, 200));
         }
 
         return $data;
+    }
+
+    /**
+     * One "generated" row of a hash vector file, by label.
+     *
+     * @return array{plain: string, hash: string}
+     */
+    public static function generatedVector(string $json, string $label): array
+    {
+        $data = json_decode($json, true);
+
+        foreach (is_array($data) && isset($data['generated']) && is_array($data['generated']) ? $data['generated'] : [] as $row) {
+            if (is_array($row) && ($row['label'] ?? null) === $label && is_string($row['plain'] ?? null) && is_string($row['hash'] ?? null)) {
+                return ['plain' => $row['plain'], 'hash' => $row['hash']];
+            }
+        }
+
+        throw new InvalidArgumentException("The hash vector file has no valid generated row \"{$label}\".");
+    }
+
+    /**
+     * Decoded JSON objects become arrays, except empty objects: those stay
+     * stdClass so they are written back as {} rather than [].
+     */
+    private static function objectsToArrays(mixed $value): mixed
+    {
+        if ($value instanceof stdClass) {
+            $value = get_object_vars($value);
+
+            if ($value === []) {
+                return new stdClass;
+            }
+        }
+
+        if (is_array($value)) {
+            foreach ($value as $key => $item) {
+                $value[$key] = self::objectsToArrays($item);
+            }
+        }
+
+        return $value;
     }
 
     public static function dumpText(string $raw): string

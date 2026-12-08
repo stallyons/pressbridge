@@ -32,6 +32,91 @@ final class BuildPlan
         return rtrim(str_replace(DIRECTORY_SEPARATOR, '/', $root), '/').'/tests/fixtures/wp/'.$label;
     }
 
+    /**
+     * The branch whose committed vectors supply the $wp$ input to older branches.
+     */
+    public const VECTOR_SOURCE_BRANCH = '6.8';
+
+    /**
+     * build-all also builds this branch once with this table prefix.
+     */
+    public const PREFIXED_BUILD = ['7.1', 'xyz_'];
+
+    /**
+     * The fixed wp-config.php keys and salts of every fixture site, also
+     * recorded in each hash vector file. No password hash depends on these;
+     * they are recorded for later cookie and nonce tests.
+     *
+     * @return array<string, string>
+     */
+    public static function salts(): array
+    {
+        $salts = [];
+
+        foreach (['AUTH_KEY', 'SECURE_AUTH_KEY', 'LOGGED_IN_KEY', 'NONCE_KEY', 'AUTH_SALT', 'SECURE_AUTH_SALT', 'LOGGED_IN_SALT', 'NONCE_SALT'] as $name) {
+            $salts[$name] = 'pressbridge-fixture-'.strtolower(str_replace('_', '-', $name));
+        }
+
+        return $salts;
+    }
+
+    /**
+     * Password hash vector file of a branch, e.g. 6.8 => wp68.json.
+     */
+    public static function vectorFileName(string $branch): string
+    {
+        return 'wp'.str_replace('.', '', $branch).'.json';
+    }
+
+    public static function vectorPath(string $root, string $branch): string
+    {
+        return rtrim(str_replace(DIRECTORY_SEPARATOR, '/', $root), '/').'/tests/fixtures/hashes/'.self::vectorFileName($branch);
+    }
+
+    /**
+     * Only default-prefix builds write hash vectors: the prefix changes no hashing.
+     */
+    public static function writesVectors(string $prefix): bool
+    {
+        return $prefix === 'wp_';
+    }
+
+    /**
+     * Branches before 6.8 check a $wp$ hash taken from the 6.8 vectors.
+     */
+    public static function needsVectorSource(string $branch): bool
+    {
+        return version_compare($branch, self::VECTOR_SOURCE_BRANCH, '<');
+    }
+
+    /**
+     * The build-all sequence as [branch, prefix] pairs: the vector source
+     * branch first, the rest in versions.json order, then the prefixed build.
+     *
+     * @param  list<string>  $branches
+     * @return list<array{string, string}>
+     */
+    public static function buildAllOrder(array $branches): array
+    {
+        foreach ([self::VECTOR_SOURCE_BRANCH, self::PREFIXED_BUILD[0]] as $required) {
+            if (! in_array($required, $branches, true)) {
+                throw new InvalidArgumentException("build-all needs WordPress branch {$required} in versions.json.");
+            }
+        }
+
+        $order = [[self::VECTOR_SOURCE_BRANCH, 'wp_']];
+
+        foreach ($branches as $branch) {
+            if ($branch !== self::VECTOR_SOURCE_BRANCH) {
+                $order[] = [$branch, 'wp_'];
+            }
+        }
+
+        $order[] = self::PREFIXED_BUILD;
+
+        return $order;
+    }
+
     public static function validatePrefix(string $prefix): void
     {
         if (preg_match('/^[a-z0-9_]+_$/', $prefix) !== 1) {

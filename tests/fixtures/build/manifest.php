@@ -54,7 +54,7 @@ foreach ($pb_rows as $pb_row) {
 $pb_menus = [];
 foreach (wp_get_nav_menus() as $pb_menu) {
     $pb_items = [];
-    foreach (wp_get_nav_menu_items($pb_menu->term_id) as $pb_item) {
+    foreach ((array) wp_get_nav_menu_items($pb_menu->term_id) as $pb_item) {
         $pb_items[] = [
             'id' => (int) $pb_item->ID,
             'title' => $pb_item->title,
@@ -79,6 +79,26 @@ foreach ($wpdb->get_results("SELECT ID, post_name FROM {$wpdb->posts} WHERE post
     $pb_attachments[$pb_row->post_name] = (int) $pb_row->ID;
 }
 
+// The seeded application password (5.6+); an empty object before 5.6.
+$pb_app_passwords = new stdClass();
+if (class_exists('WP_Application_Passwords')) {
+    $pb_app_passwords = [];
+    foreach (get_users(['orderby' => 'ID', 'order' => 'ASC']) as $pb_user) {
+        foreach ((array) WP_Application_Passwords::get_user_application_passwords($pb_user->ID) as $pb_item) {
+            if (isset($pb_item['name']) && $pb_item['name'] === 'PressBridge fixture') {
+                $pb_app_passwords[$pb_user->user_login][] = [
+                    'name' => $pb_item['name'],
+                    'uuid' => $pb_item['uuid'],
+                    'password' => 'PBfixtureAppPassword0001',
+                ];
+            }
+        }
+    }
+    if ($pb_app_passwords === []) {
+        WP_CLI::error('The seeded application password is missing.');
+    }
+}
+
 $pb_manifest = [
     'wordpress' => $wp_version,
     'php' => PHP_VERSION,
@@ -92,6 +112,7 @@ $pb_manifest = [
     'menus' => $pb_menus,
     'options' => $pb_options,
     'attachments' => $pb_attachments,
+    'application_passwords' => $pb_app_passwords,
 ];
 
 if (file_put_contents($args[0], json_encode($pb_manifest)) === false) {

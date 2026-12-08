@@ -5,8 +5,9 @@
  * Run by build.php:  wp eval-file seed.php --user=admin
  *
  * PHP 7.0 syntax: it runs on every builder image. Version-aware: blocks are
- * only written when the WordPress version supports them (5.0+).
- * All text below is neutral placeholder text written for these fixtures.
+ * only written when the WordPress version supports them (5.0+; group blocks
+ * and text alignment classes 5.3+), and the application password only from
+ * 5.6. All text below is neutral placeholder text written for these fixtures.
  */
 
 global $wp_version, $wpdb;
@@ -22,6 +23,7 @@ $pb_fail = function ($what, $result) {
 
 $pb_date = '2026-01-01 10:00:00';
 $pb_blocks = version_compare($wp_version, '5.0', '>=');
+$pb_group_blocks = version_compare($wp_version, '5.3', '>=');
 
 // 1. Remove the default content the installer created (posts, pages,
 //    comments and their meta), so only our own seed data remains.
@@ -137,7 +139,7 @@ $pb_fail('revision update', wp_update_post(['ID' => $pb_revised, 'post_content' 
 
 $pb_post('pb-post-shortcodes', 'PB Shortcode Post', "<p>Text before the shortcodes.</p>\n\n[gallery ids=\"{$pb_attachment}\"]\n\n[pb_note type=\"info\"]A note inside a shortcode.[/pb_note]");
 
-if ($pb_blocks) {
+if ($pb_group_blocks) {
     $pb_block_content = implode("\n", [
         '<!-- wp:paragraph -->',
         '<p>An opening paragraph block.</p>',
@@ -164,6 +166,21 @@ if ($pb_blocks) {
         '<!-- /wp:group -->',
         '',
         '<!-- wp:latest-posts {"postsToShow":2} /-->',
+    ]);
+} elseif ($pb_blocks) {
+    // 5.0-5.2: no group block and no has-text-align-* classes yet.
+    $pb_block_content = implode("\n", [
+        '<!-- wp:paragraph -->',
+        '<p>An opening paragraph block.</p>',
+        '<!-- /wp:paragraph -->',
+        '',
+        '<!-- wp:heading {"level":3} -->',
+        '<h3>A heading block</h3>',
+        '<!-- /wp:heading -->',
+        '',
+        '<!-- wp:paragraph -->',
+        '<p>A closing paragraph block.</p>',
+        '<!-- /wp:paragraph -->',
     ]);
 } else {
     $pb_block_content = '<p>Classic content: this WordPress version has no blocks.</p>';
@@ -245,5 +262,51 @@ $pb_item([
 // 8. Options.
 update_option('pb_scalar_option', 'pb option value');
 update_option('pb_array_option', ['enabled' => true, 'items' => ['one', 'two'], 'count' => 3]);
+
+// 9. Application password (5.6+) for editor1, created through the public
+//    API. The generated secret is replaced by a fixed test plaintext, hashed
+//    by this WordPress version's own function, and must pass its own checker.
+if (class_exists('WP_Application_Passwords') && method_exists('WP_Application_Passwords', 'create_new_application_password')) {
+    $pb_app_plain = 'PBfixtureAppPassword0001';
+    $pb_app_uuid = '0b1c5e2a-7f3d-4c1e-9a2b-5d6e7f8a9b0c';
+    $pb_app_user = $pb_users['editor1'];
+
+    $pb_created = WP_Application_Passwords::create_new_application_password($pb_app_user, ['name' => 'PressBridge fixture']);
+    if (is_wp_error($pb_created)) {
+        WP_CLI::error('Seeding the application password failed: '.$pb_created->get_error_message());
+    }
+
+    $pb_app_hash = method_exists('WP_Application_Passwords', 'hash_password')
+        ? WP_Application_Passwords::hash_password($pb_app_plain)
+        : wp_hash_password($pb_app_plain);
+
+    $pb_items = get_user_meta($pb_app_user, '_application_passwords', true);
+    $pb_found = false;
+    foreach ((array) $pb_items as $pb_index => $pb_app_item) {
+        if (is_array($pb_app_item) && isset($pb_app_item['uuid']) && $pb_app_item['uuid'] === $pb_created[1]['uuid']) {
+            $pb_items[$pb_index]['password'] = $pb_app_hash;
+            $pb_items[$pb_index]['uuid'] = $pb_app_uuid;
+            $pb_found = true;
+        }
+    }
+    if (! $pb_found || ! update_user_meta($pb_app_user, '_application_passwords', $pb_items)) {
+        WP_CLI::error('Could not store the fixed application password.');
+    }
+
+    // Read back what WordPress stored and check it with its own checker
+    // (no user id is passed, so the checker never rehashes or writes).
+    $pb_stored = null;
+    foreach ((array) WP_Application_Passwords::get_user_application_passwords($pb_app_user) as $pb_app_item) {
+        if (isset($pb_app_item['uuid']) && $pb_app_item['uuid'] === $pb_app_uuid) {
+            $pb_stored = $pb_app_item['password'];
+        }
+    }
+    $pb_accepts = method_exists('WP_Application_Passwords', 'check_password')
+        ? WP_Application_Passwords::check_password($pb_app_plain, (string) $pb_stored)
+        : wp_check_password($pb_app_plain, (string) $pb_stored);
+    if ($pb_stored === null || ! $pb_accepts) {
+        WP_CLI::error('WordPress does not accept the fixed application password.');
+    }
+}
 
 WP_CLI::success('Seeded the fixture site.');
