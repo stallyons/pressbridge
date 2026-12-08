@@ -12,11 +12,19 @@ use Stallyons\PressBridge\Tools\Fixtures\BuildPlan;
 use Throwable;
 
 /**
- * Loads a committed WordPress dump into its own database, once per distinct dump.
+ * Loads a committed WordPress dump into its own database: freshly on first use in each
+ * PHP process, then reused (by checksum) for the rest of that process.
  */
 final class FixtureLoader
 {
     private const MARKER_TABLE = '_pressbridge_fixture';
+
+    /**
+     * Labels already loaded by this PHP process; the first load of a label in a process always imports.
+     *
+     * @var array<string, true>
+     */
+    private static array $loadedInProcess = [];
 
     private int $loadsExecuted = 0;
 
@@ -28,6 +36,16 @@ final class FixtureLoader
     public function __construct(private PDO $server, private string $fixturesRoot, private Closure $connect)
     {
         $this->server->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+    }
+
+    /**
+     * Forgets which labels were loaded in this process, as if a new test run started.
+     *
+     * @internal for the loader's own tests
+     */
+    public static function forgetLoaded(): void
+    {
+        self::$loadedInProcess = [];
     }
 
     /**
@@ -61,8 +79,9 @@ final class FixtureLoader
         $checksum = hash('sha256', $dump);
         $loaded = false;
 
-        if ($this->storedChecksum($database) !== $checksum) {
+        if (! isset(self::$loadedInProcess[$label]) || $this->storedChecksum($database) !== $checksum) {
             $this->import($label, $database, $dump, $checksum);
+            self::$loadedInProcess[$label] = true;
             $loaded = true;
             $this->loadsExecuted++;
         }

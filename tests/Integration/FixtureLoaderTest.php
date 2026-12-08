@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Stallyons\PressBridge\Tests\Integration;
 
 use RuntimeException;
+use Stallyons\PressBridge\Tests\Support\Fixtures\FixtureLoader;
 use Stallyons\PressBridge\Tools\Fixtures\BuildPlan;
 
 /**
@@ -77,6 +78,21 @@ class FixtureLoaderTest extends IntegrationTestCase
         $this->assertSame(0, $second->loadsExecuted());
         // The extra row survives: a drop and recreate would have lost it.
         $this->assertSame(2, $this->scalar($fixture->pdo(), 'SELECT COUNT(*) FROM t'));
+    }
+
+    public function test_first_load_in_a_new_process_reloads_even_when_marker_matches(): void
+    {
+        $this->writeFixture('CREATE TABLE t (id INT);
+INSERT INTO t VALUES (1);
+');
+        $this->fixtureLoader($this->root)->load($this->label)->pdo()->exec('INSERT INTO t VALUES (2)');
+
+        FixtureLoader::forgetLoaded();
+
+        $fixture = $this->fixtureLoader($this->root)->load($this->label);
+
+        $this->assertTrue($fixture->wasLoaded());
+        $this->assertSame(1, $this->scalar($fixture->pdo(), 'SELECT COUNT(*) FROM t'));
     }
 
     public function test_changed_dump_reloads(): void

@@ -31,7 +31,9 @@ foreach ($wpdb->get_col("SELECT comment_ID FROM {$wpdb->comments}") as $pb_id) {
 foreach ($wpdb->get_col("SELECT ID FROM {$wpdb->posts}") as $pb_id) {
     wp_delete_post((int) $pb_id, true);
 }
-update_option('wp_page_for_privacy_policy', 0);
+if (get_option('wp_page_for_privacy_policy') !== false) {
+    update_option('wp_page_for_privacy_policy', 0);
+}
 
 // Stable attachment paths and no generated image sub-sizes.
 update_option('uploads_use_yearmonth_folders', 0);

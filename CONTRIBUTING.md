@@ -44,7 +44,7 @@ composer fixtures:build-all                  # rebuild every version
 - The versions, and the PHP / WP-CLI / database used to build each, are listed in `tests/fixtures/build/versions.json`.
 - The seed, manifest and clean-up scripts in `tests/fixtures/build/` are our own code; WordPress itself is downloaded inside a throwaway container and never copied into the repository. Its default sample content is removed before seeding.
 - `manifest.json` records the facts tests assert against (IDs, counts, terms, menus, seeded passwords). It is measured from the built site; never edit it, or `dump.sql`, by hand. Rebuild instead.
-- In tests, extend `Tests\Integration\IntegrationTestCase` and call `$this->fixture('7.1')` to get a loaded fixture database and its manifest. A fixture is loaded once per run and reloaded only when its dump changes.
+- In tests, extend `Tests\Integration\IntegrationTestCase` and call `$this->fixture('7.1')` to get a loaded fixture database and its manifest. Fixtures are reloaded fresh on first use in each test run; treat them as read-only within a run (a test that writes should use its own temporary data or wrap its writes in a transaction).
 
 ## Branches and versions
 - `develop`: ongoing 2.x work (installable as `2.x-dev`). CI runs on every push here.
