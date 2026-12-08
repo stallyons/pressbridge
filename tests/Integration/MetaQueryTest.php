@@ -102,14 +102,12 @@ class MetaQueryTest extends IntegrationTestCase
             return $ids;
         };
 
-        $this->assertSame(
-            $truth('{c} IN (?, ?)', [5, 500]),
-            $this->ids(Post::hasMeta('price', [5, 500], 'IN', 'NUMERIC')),
-        );
-        $this->assertSame(
-            $truth('{c} BETWEEN ? AND ?', [6, 600]),
-            $this->ids(Post::hasMeta('price', [6, 600], 'BETWEEN', 'NUMERIC')),
-        );
+        $in = $truth('{c} IN (?, ?)', [5, 500]);
+        $between = $truth('{c} BETWEEN ? AND ?', [6, 600]);
+        $this->assertNotSame([], $in);
+        $this->assertNotSame([], $between);
+        $this->assertSame($in, $this->ids(Post::hasMeta('price', [5, 500], 'IN', 'NUMERIC')));
+        $this->assertSame($between, $this->ids(Post::hasMeta('price', [6, 600], 'BETWEEN', 'NUMERIC')));
 
         $withKey = $db->table('postmeta')->where('meta_key', 'pb_never_set')->pluck('post_id')->all();
         $expected = $db->table('posts')->whereNotIn('ID', $withKey)->pluck('ID')->map(fn ($id): int => (int) $id)->all();
