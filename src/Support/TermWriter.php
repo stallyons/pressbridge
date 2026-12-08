@@ -22,8 +22,8 @@ use Stallyons\PressBridge\Model\Term;
  * transaction on the post's connection and table prefix.
  *
  * Items: an int is a term_id; a string is a slug, else a name (compared
- * case-insensitively, lowest term_id first); a Term or Taxonomy model is
- * used as it is.
+ * case-insensitively, also with its HTML-escaped form, lowest term_id
+ * first); a Term or Taxonomy model is used as it is.
  *
  * @internal
  */
@@ -314,7 +314,8 @@ final class TermWriter
 
     /**
      * term_taxonomy_id by string, for the strings that match a slug exactly,
-     * else a name case-insensitively (lowest term_id first). The database
+     * else a name case-insensitively, as it is or HTML-escaped (lowest
+     * term_id first). The database
      * only narrows the candidates to a superset of the matches; the
      * comparison runs in PHP, so the result does not depend on the column's
      * collation.
@@ -333,10 +334,17 @@ final class TermWriter
         // The grammar quotes the column (and writes the table prefix); no input is in this SQL.
         /** @var literal-string&non-falsy-string $lowerName */
         $lowerName = 'LOWER('.$query->getGrammar()->wrap('t.name').')';
-        [$ascii, $patterns] = self::nameCandidates($strings);
+        $names = [];
 
-        $query->where(static function (Builder $query) use ($strings, $lowerName, $ascii, $patterns): void {
-            $query->whereIn('t.slug', $strings)->orWhereIn('t.name', $strings);
+        foreach ($strings as $string) {
+            $names = array_merge($names, self::nameForms($string));
+        }
+
+        $names = array_values(array_unique($names));
+        [$ascii, $patterns] = self::nameCandidates($names);
+
+        $query->where(static function (Builder $query) use ($strings, $names, $lowerName, $ascii, $patterns): void {
+            $query->whereIn('t.slug', $strings)->orWhereIn('t.name', $names);
 
             if ($ascii !== []) {
                 $query->orWhereIn(new Expression($lowerName), $ascii);
@@ -348,6 +356,19 @@ final class TermWriter
         });
 
         return self::match($strings, self::termRows($query));
+    }
+
+    /**
+     * The stored forms a name may have: as it is and, when it has &, < or >,
+     * HTML-escaped (WordPress stores "A & B" as "A &amp; B").
+     *
+     * @return non-empty-list<string>
+     */
+    private static function nameForms(string $name): array
+    {
+        $escaped = strtr($name, ['&' => '&amp;', '<' => '&lt;', '>' => '&gt;']);
+
+        return $escaped === $name ? [$name] : [$name, $escaped];
     }
 
     /**
@@ -405,10 +426,10 @@ final class TermWriter
                 }
             }
 
-            $lower = mb_strtolower($string);
+            $forms = array_map('mb_strtolower', self::nameForms($string));
 
             foreach ($rows as $row) {
-                if (mb_strtolower($row['name']) === $lower) {
+                if (in_array(mb_strtolower($row['name']), $forms, true)) {
                     $found[$string] = $row['id'];
 
                     continue 2;

@@ -564,4 +564,25 @@ class PostTermWritesTest extends TestCase
         $this->assertMatchesRegularExpression('/^insert or ignore into "wp_term_relationships"/i', $inserts[0]);
         $this->assertSame([11, 15], $this->links(2));
     }
+
+    public function test_name_matches_its_html_escaped_stored_form(): void
+    {
+        $this->db()->table('terms')->insert([
+            ['term_id' => 20, 'name' => 'Arts &amp; Crafts', 'slug' => 'arts-crafts', 'term_group' => 0],
+            ['term_id' => 21, 'name' => 'Arts &amp; Crafts', 'slug' => 'arts-crafts-2', 'term_group' => 0],
+            ['term_id' => 22, 'name' => '&lt;Code&gt; Tips', 'slug' => 'code-tips', 'term_group' => 0],
+        ]);
+        $this->db()->table('term_taxonomy')->insert([
+            ['term_taxonomy_id' => 30, 'term_id' => 20, 'taxonomy' => 'category', 'description' => '', 'parent' => 0, 'count' => 0],
+            ['term_taxonomy_id' => 31, 'term_id' => 21, 'taxonomy' => 'category', 'description' => '', 'parent' => 0, 'count' => 0],
+            ['term_taxonomy_id' => 32, 'term_id' => 22, 'taxonomy' => 'category', 'description' => '', 'parent' => 0, 'count' => 0],
+        ]);
+        $terms = $this->db()->table('terms')->count();
+
+        // The lowest term_id wins; no duplicate is created.
+        $this->post(2)->attachTerms('category', ['Arts & Crafts', 'arts & CRAFTS', '<code> tips'], create: true);
+
+        $this->assertSame([30, 32], $this->links(2));
+        $this->assertSame($terms, $this->db()->table('terms')->count());
+    }
 }
