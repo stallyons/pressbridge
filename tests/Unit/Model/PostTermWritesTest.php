@@ -11,6 +11,7 @@ use InvalidArgumentException;
 use LogicException;
 use Stallyons\PressBridge\Database;
 use Stallyons\PressBridge\Exceptions\TermNotFound;
+use Stallyons\PressBridge\Model\Page;
 use Stallyons\PressBridge\Model\Post;
 use Stallyons\PressBridge\Model\Taxonomy;
 use Stallyons\PressBridge\Model\Term;
@@ -48,6 +49,7 @@ class PostTermWritesTest extends TestCase
             ['ID' => 1, 'post_type' => 'post', 'post_status' => 'publish'],
             ['ID' => 2, 'post_type' => 'post', 'post_status' => 'draft'],
             ['ID' => 3, 'post_type' => 'post', 'post_status' => 'publish'],
+            ['ID' => 4, 'post_type' => 'page', 'post_status' => 'publish'],
         ]);
         $db->table('terms')->insert([
             ['term_id' => 1, 'name' => 'News', 'slug' => 'news', 'term_group' => 0],
@@ -58,6 +60,11 @@ class PostTermWritesTest extends TestCase
             ['term_id' => 6, 'name' => 'Local News', 'slug' => 'local', 'term_group' => 0],
             ['term_id' => 7, 'name' => 'Local News', 'slug' => 'local-two', 'term_group' => 0],
             ['term_id' => 8, 'name' => 'Laravel News', 'slug' => 'laravel-news', 'term_group' => 0],
+            ['term_id' => 9, 'name' => 'tech news', 'slug' => 'tech', 'term_group' => 0],
+            ['term_id' => 10, 'name' => 'Tech News', 'slug' => 'tech-news', 'term_group' => 0],
+            ['term_id' => 11, 'name' => 'école', 'slug' => 'ecole', 'term_group' => 0],
+            ['term_id' => 12, 'name' => 'Year', 'slug' => '2024', 'term_group' => 0],
+            ['term_id' => 13, 'name' => '5', 'slug' => 'five', 'term_group' => 0],
         ]);
         $db->table('term_taxonomy')->insert([
             ['term_taxonomy_id' => 11, 'term_id' => 1, 'taxonomy' => 'category', 'description' => '', 'parent' => 0, 'count' => 2],
@@ -68,6 +75,11 @@ class PostTermWritesTest extends TestCase
             ['term_taxonomy_id' => 16, 'term_id' => 6, 'taxonomy' => 'category', 'description' => '', 'parent' => 0, 'count' => 0],
             ['term_taxonomy_id' => 17, 'term_id' => 7, 'taxonomy' => 'category', 'description' => '', 'parent' => 0, 'count' => 0],
             ['term_taxonomy_id' => 18, 'term_id' => 8, 'taxonomy' => 'post_tag', 'description' => '', 'parent' => 0, 'count' => 0],
+            ['term_taxonomy_id' => 19, 'term_id' => 9, 'taxonomy' => 'category', 'description' => '', 'parent' => 0, 'count' => 0],
+            ['term_taxonomy_id' => 20, 'term_id' => 10, 'taxonomy' => 'category', 'description' => '', 'parent' => 0, 'count' => 0],
+            ['term_taxonomy_id' => 21, 'term_id' => 11, 'taxonomy' => 'category', 'description' => '', 'parent' => 0, 'count' => 0],
+            ['term_taxonomy_id' => 22, 'term_id' => 12, 'taxonomy' => 'category', 'description' => '', 'parent' => 0, 'count' => 0],
+            ['term_taxonomy_id' => 23, 'term_id' => 13, 'taxonomy' => 'category', 'description' => '', 'parent' => 0, 'count' => 0],
         ]);
         $db->table('term_relationships')->insert([
             ['object_id' => 1, 'term_taxonomy_id' => 11, 'term_order' => 0],
@@ -286,6 +298,11 @@ class PostTermWritesTest extends TestCase
         $this->assertSame([11], $this->links(1));
         $this->assertSame(0, $this->storedCount(13));
         $this->assertSame(0, $this->storedCount(18));
+
+        // null is the same as [].
+        $this->post(1)->syncTerms('category', null);
+        $this->assertSame([], $this->links(1));
+        $this->assertSame(1, $this->storedCount(11));
     }
 
     public function test_sync_leaves_other_taxonomies_alone(): void
@@ -434,6 +451,85 @@ class PostTermWritesTest extends TestCase
         $this->assertSame($terms, $this->db()->table('terms')->count());
         $this->assertSame($taxonomies, $this->db()->table('term_taxonomy')->count());
         $this->assertSame(0, $this->db()->transactionLevel());
+    }
+
+    public function test_name_match_ignores_case_and_collation(): void
+    {
+        // "tech news" (term 9) and "Tech News" (term 10): the lowest term_id
+        // wins whatever the input's case and the column's collation.
+        $this->post(2)->attachTerms('category', 'Tech News');
+        $this->assertSame([19], $this->links(2));
+
+        $this->post(2)->syncTerms('category', 'TECH NEWS');
+        $this->assertSame([19], $this->links(2));
+
+        // Non-ASCII case variants match too.
+        $this->post(2)->syncTerms('category', 'ÉCOLE');
+        $this->assertSame([21], $this->links(2));
+    }
+
+    public function test_name_match_does_not_scan_the_taxonomy(): void
+    {
+        $this->db()->enableQueryLog();
+
+        $this->post(2)->attachTerms('category', ['Brand New Name'], create: true);
+
+        foreach ($this->db()->getQueryLog() as $entry) {
+            $sql = (string) $entry['query'];
+
+            if (preg_match('/^\s*select\b/i', $sql) === 1 && str_contains($sql, '"wp_terms"')) {
+                $this->assertMatchesRegularExpression('/"slug"\s*(=|in)/i', $sql, 'every terms select is narrowed: '.$sql);
+            }
+        }
+    }
+
+    public function test_numeric_string_is_a_slug_or_name_not_an_id(): void
+    {
+        $this->post(2)->attachTerms('category', '2024');
+        $this->assertSame([22], $this->links(2), '"2024" is the slug of term 12');
+
+        $this->post(2)->syncTerms('category', '5');
+        $this->assertSame([23], $this->links(2), '"5" is the name of term 13, not term_id 5');
+
+        $this->post(2)->syncTerms('category', 5);
+        $this->assertSame([15], $this->links(2), 'int 5 is term_id 5');
+
+        $this->expectException(TermNotFound::class);
+        $this->post(2)->attachTerms('category', 2024);
+    }
+
+    public function test_attach_on_a_page(): void
+    {
+        $page = Page::query()->find(4);
+        $this->assertInstanceOf(Page::class, $page);
+
+        $this->assertSame($page, $page->attachTerms('category', 'news'));
+
+        $this->assertSame([11], $this->links(4));
+        $this->assertSame(3, $this->storedCount(11));
+    }
+
+    public function test_long_non_latin_slug_fits_the_column(): void
+    {
+        $name = str_repeat('خبر ', 30).'عاجل';
+        $this->post(1)->attachTerms('category', [$name], create: true);
+        $this->post(1)->attachTerms('category', [$name.' جديد'], create: true);
+
+        $first = $this->created($name, 'category')['slug'];
+        $second = $this->created($name.' جديد', 'category')['slug'];
+
+        foreach ([$first, $second] as $slug) {
+            $this->assertLessThanOrEqual(200, strlen($slug), $slug);
+            $this->assertMatchesRegularExpression('/^(%[0-9a-f]{2}|[a-z0-9-])+$/', $slug, 'cut at a %xx boundary');
+            $this->assertTrue(mb_check_encoding(rawurldecode($slug), 'UTF-8'), 'cut at a character boundary');
+        }
+
+        $this->assertStringStartsWith(strtolower(rawurlencode('خبر')), $first);
+        $this->assertStringEndsWith('-2', $second);
+        // Both names cut to the same base, so the second one gets the suffix.
+        $this->assertStringStartsWith(substr($second, 0, -2), $first);
+        $this->assertNotSame($first, $second);
+        $this->assertGreaterThan(150, strlen($first), 'the slug is cut, not dropped');
     }
 
     public function test_loaded_taxonomies_are_refreshed(): void

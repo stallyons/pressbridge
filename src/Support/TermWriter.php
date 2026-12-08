@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Stallyons\PressBridge\Support;
 
 use Illuminate\Database\Query\Builder;
+use Illuminate\Database\Query\Expression;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
 use LogicException;
@@ -33,6 +34,9 @@ final class TermWriter
     private const DETACH = 'detach';
 
     private const SYNC = 'sync';
+
+    /** The length of the terms.slug column (varchar(200) from WordPress 4.4 to 7.1). */
+    private const SLUG_LENGTH = 200;
 
     /**
      * @param  mixed  $terms  one item or a list of them
@@ -285,8 +289,9 @@ final class TermWriter
     /**
      * term_taxonomy_id by string, for the strings that match a slug exactly,
      * else a name case-insensitively (lowest term_id first). The database
-     * only narrows the candidates; the comparison runs in PHP, so it does not
-     * depend on the column's collation.
+     * only narrows the candidates to a superset of the matches; the
+     * comparison runs in PHP, so the result does not depend on the column's
+     * collation.
      *
      * @param  list<string>  $strings
      * @return array<string, int>
@@ -297,18 +302,63 @@ final class TermWriter
             return [];
         }
 
-        $rows = self::termRows(self::termsIn($post, $taxonomy)->where(static function (Builder $query) use ($strings): void {
-            $query->whereIn('t.slug', $strings)->orWhereIn('t.name', $strings);
-        }));
-        $found = self::match($strings, $rows);
-        $left = array_values(array_diff($strings, array_keys($found)));
+        $query = self::termsIn($post, $taxonomy);
 
-        if ($left !== []) {
-            // Names that differ in case only: compare against every term of the taxonomy.
-            $found += self::match($left, self::termRows(self::termsIn($post, $taxonomy)));
+        // The grammar quotes the column (and writes the table prefix); no input is in this SQL.
+        /** @var literal-string&non-falsy-string $lowerName */
+        $lowerName = 'LOWER('.$query->getGrammar()->wrap('t.name').')';
+        [$ascii, $patterns] = self::nameCandidates($strings);
+
+        $query->where(static function (Builder $query) use ($strings, $lowerName, $ascii, $patterns): void {
+            $query->whereIn('t.slug', $strings)->orWhereIn('t.name', $strings);
+
+            if ($ascii !== []) {
+                $query->orWhereIn(new Expression($lowerName), $ascii);
+            }
+
+            foreach ($patterns as $pattern) {
+                $query->orWhere(new Expression($lowerName), 'like', $pattern);
+            }
+        });
+
+        return self::match($strings, self::termRows($query));
+    }
+
+    /**
+     * What LOWER(name) is compared with to find the names that may match.
+     * An ASCII string is compared as it is, lowercased. A string with other
+     * characters becomes a LIKE pattern in which each of them (and the LIKE
+     * specials %, _ and \) is "_", any one character: some databases
+     * (SQLite) lowercase ASCII letters only, so those characters are left to
+     * the comparison in PHP.
+     *
+     * @param  list<string>  $strings
+     * @return array{0: list<string>, 1: list<string>}
+     */
+    private static function nameCandidates(array $strings): array
+    {
+        $ascii = [];
+        $patterns = [];
+
+        foreach ($strings as $string) {
+            $lower = mb_strtolower($string);
+
+            if (preg_match('/[^\x00-\x7F]/', $lower) !== 1) {
+                $ascii[] = $lower;
+
+                continue;
+            }
+
+            $pattern = '';
+
+            foreach (mb_str_split($lower) as $char) {
+                $pattern .= strlen($char) === 1 && strpbrk($char, '%_\\') === false ? $char : '_';
+            }
+
+            $patterns[] = $pattern;
         }
 
-        return $found;
+        return [array_values(array_unique($ascii)), array_values(array_unique($patterns))];
     }
 
     /**
@@ -438,17 +488,44 @@ final class TermWriter
     }
 
     /**
-     * The slug, or the slug with -2, -3... when a term of the taxonomy has it.
+     * The slug, or the slug with -2, -3... when a term of the taxonomy has
+     * it, cut to fit the terms.slug column.
      */
     private static function uniqueSlug(Post $post, string $taxonomy, string $slug): string
     {
-        $candidate = $slug;
+        $candidate = self::fit($slug, self::SLUG_LENGTH);
 
         for ($n = 2; self::termsIn($post, $taxonomy)->where('t.slug', $candidate)->exists(); $n++) {
-            $candidate = $slug.'-'.$n;
+            $suffix = '-'.$n;
+            $candidate = self::fit($slug, self::SLUG_LENGTH - strlen($suffix)).$suffix;
         }
 
         return $candidate;
+    }
+
+    /**
+     * The slug cut to at most $length characters, at a character boundary,
+     * so a URL-encoded character (%d8%ae) is never split.
+     */
+    private static function fit(string $slug, int $length): string
+    {
+        if (strlen($slug) <= $length) {
+            return $slug;
+        }
+
+        $fitted = '';
+
+        foreach (mb_str_split(rawurldecode($slug)) as $char) {
+            $encoded = strtolower(rawurlencode($char));
+
+            if (strlen($fitted) + strlen($encoded) > $length) {
+                break;
+            }
+
+            $fitted .= $encoded;
+        }
+
+        return rtrim($fitted, '-');
     }
 
     /**
