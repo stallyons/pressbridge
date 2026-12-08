@@ -72,6 +72,11 @@ return [
         'pipeline' => ['blocks', 'shortcodes', 'autop'],
     ],
 
+    'media' => [
+        // CDN or uploads base URL: a string for every connection, or ['connection' => 'url']. Skips reading the site options.
+        'base_url' => null,
+    ],
+
     'compat' => [
         // Let existing Corcel\... class names keep working.
         'corcel_aliases' => false,

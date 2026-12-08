@@ -45,5 +45,6 @@ final class WordPressSchema
         $pdo->exec("CREATE TABLE {$prefix}termmeta (meta_id INTEGER PRIMARY KEY AUTOINCREMENT, term_id INTEGER NOT NULL DEFAULT 0, meta_key TEXT NULL, meta_value TEXT NULL)");
         $pdo->exec("CREATE TABLE {$prefix}usermeta (umeta_id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL DEFAULT 0, meta_key TEXT NULL, meta_value TEXT NULL)");
         $pdo->exec("CREATE TABLE {$prefix}commentmeta (meta_id INTEGER PRIMARY KEY AUTOINCREMENT, comment_id INTEGER NOT NULL DEFAULT 0, meta_key TEXT NULL, meta_value TEXT NULL)");
+        $pdo->exec("CREATE TABLE {$prefix}options (option_id INTEGER PRIMARY KEY AUTOINCREMENT, option_name TEXT NOT NULL DEFAULT '' UNIQUE, option_value TEXT NOT NULL DEFAULT '', autoload TEXT NOT NULL DEFAULT 'yes')");
     }
 }

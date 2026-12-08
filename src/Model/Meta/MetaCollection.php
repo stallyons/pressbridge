@@ -81,6 +81,17 @@ class MetaCollection extends Collection
     }
 
     /**
+     * The stored meta_value of the first row with this key, as read from
+     * the database (not unserialized), or null.
+     *
+     * @internal
+     */
+    public function storedValue(string $key): mixed
+    {
+        return $this->findByKey($key)?->meta_value;
+    }
+
+    /**
      * @param  string  $key
      */
     public function __isset($key): bool
