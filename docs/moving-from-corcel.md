@@ -39,7 +39,7 @@ If you have no `config/pressbridge.php` yet, PressBridge reads your old `config/
 - Every model: `Post`, `Page`, `Attachment`, `Comment`, `User`, `Term`, `Taxonomy`, `Category`, `Tag`, `TermRelationship`, `Option`, `Menu`, `MenuItem`, `CustomLink`, and all `Meta` classes.
 - Scopes and methods:
   - posts: `published()`, `status()`, `type()`, `typeIn()`, `slug()`, `parent()`, `search()`, `taxonomy()`, `newest()`, `oldest()`;
-  - meta: `hasMeta()`, `hasMetaLike()`, `saveMeta()`, `createMeta()` (on posts, terms and users now; comments get them with that model);
+  - meta: `hasMeta()`, `hasMetaLike()`, `saveMeta()`, `createMeta()` (on posts, terms, users and comments);
   - registration: `registerPostType()`, `addShortcode()`, `setShortcodeParser()`;
   - other: `getFormat()`, `Option::get()`, `Option::add()`, `Option::asArray()`, `Menu::slug()`, `MenuItem::instance()`.
 - `$post->parent` is the parent post (relation); use `Post::query()->parent($id)` for the scope, as in Corcel.
@@ -48,6 +48,7 @@ If you have no `config/pressbridge.php` yet, PressBridge reads your old `config/
 - Attribute aliases (`title`, `content`, `slug`, ...) and custom aliases on your own model classes.
 - `$post->thumbnail` (with `with('thumbnail')` loading the attachment too), the `ThumbnailMeta::SIZE_*` constants, `(string) $post->thumbnail` as the image URL, and an attachment's `toArray()` fields (`title`, `url`, `type`, `description`, `caption`, `alt`).
 - Users: `User` with the `login`, `email`, `slug`, `url`, `nickname`, `first_name`, `last_name` and `created_at` aliases, `avatar`, `$user->meta`, `$user->posts` and `$post->author`; `CREATED_AT` is `user_registered` and there is no `UPDATED_AT`, as in Corcel.
+- Comments: `Comment::findByPostId()`, `post`, `parent`, `original`, `replies`, `isApproved()`, `isReply()`, `hasReplies()`, the `approved()` scope, commentmeta and `$post->comments`; `CREATED_AT` is `comment_date` and there is no `UPDATED_AT`, as in Corcel.
 - Standalone use with `Database::connect()`.
 
 ## 4. What is different (on purpose)
@@ -97,6 +98,11 @@ If you have no `config/pressbridge.php` yet, PressBridge reads your old `config/
 | User meta loading | `$with = ['meta']`: every user query also loaded all its meta | Not eager-loaded on its own; use `User::withMeta()` (or `with('meta')`) for lists, as for posts | Loading every user's whole meta on each query was slow on big sites |
 | User meta aliases (`nickname`, `first_name`, `last_name`, `description`) | Returned whatever was stored | A string, or `null` when the stored value is not a string or number | The attributes are typed `?string` |
 | Roles and capabilities | Not available (#349, #526, #462, #546) | `roles()`, `hasRole()`, `capabilities()`, `hasCapability()`, `User::role()`, `assignRole()` and `removeRole()`; primitive capabilities only, no plugin filters or super admin (see the README) | Gate Laravel features on WordPress roles without a WordPress runtime |
+| Comment status scopes | Only `approved()` | Also `pending()`, `spam()`, `inTrash()`, `ofType()` and `topLevel()`. The trash scope is `inTrash()`, not `trashed()`, because Laravel's soft deletes own `trashed()` | Filter comments the way wp-admin does without raw `where` calls |
+| `ofType('comment')` | Not available | Matches only rows stored as `comment`. Databases from before WordPress 5.5 may store `''` for plain comments: use `ofType(['comment', ''])` there | WordPress changed the stored value in 5.5 |
+| Writing comments | Create the row by hand; `comment_count` was up to you | `Comment::compose()->on($post)->content(...)->save()` fills every column and updates `comment_count` in one transaction. **The status defaults to pending**, unlike WordPress's own low-level writer, which defaults to approved: call `approved()` to publish. The content is stored as given, not sanitized | A comment from a public form is never published by accident |
+| `comment_count` | Never updated | `Comment::compose()` keeps it right; after a plain `update()` or `delete()` of a comment, call `$post->recountComments()` | Counts match what WordPress shows |
+| `$comment->user` | Not available | The registered `User` who wrote the comment (`user_id`), or null for visitors; `$user->comments` lists a user's comments | Named after the column, so it does not clash with the `comment_author` text |
 | `main_category` in `toArray()` / JSON | Appended to every serialization | Not appended; read `$post->main_category`, or `$post->append('main_category')` (or list it in `$appends` of your own `Post` subclass), after `with('taxonomies')` for lists | Serializing posts ran taxonomy queries for every post |
 
 ## 5. New things you get
@@ -112,6 +118,7 @@ If you have no `config/pressbridge.php` yet, PressBridge reads your old `config/
 - A table prefix per model (`$tablePrefix`), for tables outside the connection's prefix.
 - The `publishedIncludingOverdue()` scope; aliases can be written as well as read (`$post->title = 'New'` saves `post_title`).
 - Roles and capabilities: `roles()`, `hasRole()`, `capabilities()`, `hasCapability()`, `roleDefinitions()` and the `User::role()` scope read what WordPress stores, custom roles included; `assignRole()` and `removeRole()` write the rows the way WordPress does.
+- Comments: `Comment::compose()` writes a comment (author or user, reply, status, date, meta) and keeps the post's `comment_count` right; `$post->recountComments()`; the `pending()`, `spam()`, `inTrash()`, `ofType()` and `topLevel()` scopes; `$comment->user` and `$user->comments`.
 - Application-password API auth.
 - `php artisan pressbridge:doctor`.
 - WooCommerce variations, customers and coupons.
