@@ -191,7 +191,7 @@ final class WordPressHasher implements Hasher
      *
      * @param  mixed  $value
      */
-    private function passwordString($value): ?string
+    private function passwordString(#[\SensitiveParameter] $value): ?string
     {
         if (is_string($value)) {
             return $value;
