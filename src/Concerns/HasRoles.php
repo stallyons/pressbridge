@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use InvalidArgumentException;
 use LogicException;
+use RuntimeException;
 use Stallyons\PressBridge\Support\Serialization;
 use Stallyons\PressBridge\Support\SiteOptions;
 
@@ -141,6 +142,7 @@ trait HasRoles
      *
      * @throws InvalidArgumentException for a role that is not defined
      * @throws LogicException for a user that is not saved
+     * @throws RuntimeException when a meta row cannot be saved (nothing is written)
      */
     public function assignRole(string $role): static
     {
@@ -148,11 +150,12 @@ trait HasRoles
     }
 
     /**
-     * Takes a defined role from the user. A role not held leaves the
-     * capabilities row as it is.
+     * Takes a role from the user, also one whose definition was deleted
+     * from the site. A role not held leaves the capabilities row as it is;
+     * user_level is rewritten either way.
      *
-     * @throws InvalidArgumentException for a role that is not defined
      * @throws LogicException for a user that is not saved
+     * @throws RuntimeException when a meta row cannot be saved (nothing is written)
      */
     public function removeRole(string $role): static
     {
@@ -232,7 +235,8 @@ trait HasRoles
      * In one transaction: locks the user's capabilities rows, sets or unsets
      * the role in the lowest one (or inserts one), then rewrites
      * <prefix>user_level from the roles held. Other entries keep their
-     * stored values and order.
+     * stored values and order. A save that is cancelled (by an observer,
+     * for example) throws, which rolls the whole write back.
      */
     private function writeRole(string $role, bool $assign): static
     {
@@ -242,7 +246,8 @@ trait HasRoles
 
         $definitions = $this->roleDefinitions();
 
-        if (! isset($definitions[$role])) {
+        // Removing grants nothing, so a held role whose definition is gone can still be removed.
+        if ($assign && ! isset($definitions[$role])) {
             throw new InvalidArgumentException(sprintf('The role "%s" is not defined.', $role));
         }
 
@@ -267,13 +272,21 @@ trait HasRoles
                 $value = serialize($entries);
 
                 if ($row === null) {
-                    $this->meta()->create(['meta_key' => $this->capabilitiesKey(), 'meta_value' => $value]);
+                    // A removal from a user without a row has nothing to write.
+                    if ($assign && ! $this->meta()->create(['meta_key' => $this->capabilitiesKey(), 'meta_value' => $value])->exists) {
+                        throw new RuntimeException("The user's capabilities row could not be saved.");
+                    }
                 } elseif ($row->getAttribute('meta_value') !== $value) {
                     $row->setAttribute('meta_value', $value);
-                    $row->save();
+
+                    if (! $row->save()) {
+                        throw new RuntimeException("The user's capabilities row could not be saved.");
+                    }
                 }
 
-                $this->saveMeta($this->getTablePrefix().'user_level', self::userLevel($entries, $definitions));
+                if (! $this->saveMeta($this->getTablePrefix().'user_level', self::userLevel($entries, $definitions))) {
+                    throw new RuntimeException("The user's user_level row could not be saved.");
+                }
             });
         } finally {
             $this->unsetRelation('meta');

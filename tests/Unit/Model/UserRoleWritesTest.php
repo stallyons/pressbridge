@@ -9,8 +9,11 @@ use Illuminate\Database\Connection;
 use InvalidArgumentException;
 use LogicException;
 use PDO;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
+use RuntimeException;
 use Stallyons\PressBridge\Database;
+use Stallyons\PressBridge\Model\Meta\UserMeta;
 use Stallyons\PressBridge\Model\User;
 use Stallyons\PressBridge\Tests\Support\WordPressSchema;
 use Stallyons\PressBridge\Tests\TestCase;
@@ -47,6 +50,7 @@ class UserRoleWritesTest extends TestCase
 
     protected function tearDown(): void
     {
+        UserMeta::flushEventListeners();
         Database::reset();
         parent::tearDown();
     }
@@ -153,13 +157,66 @@ class UserRoleWritesTest extends TestCase
         $this->assertSame(['0'], $this->stored(1, 'wp_user_level'));
     }
 
-    public function test_remove_unknown_role_throws(): void
+    public function test_remove_held_role_whose_definition_was_deleted(): void
     {
-        $user = $this->user(1, 'a:1:{s:7:"pb_gone";b:1;}');
+        $user = $this->user(1, 'a:2:{s:7:"pb_gone";b:1;s:6:"author";b:1;}', '5');
 
-        $this->expectException(InvalidArgumentException::class);
+        $this->assertSame($user, $user->removeRole('pb_gone'));
 
-        $user->removeRole('pb_gone');
+        $this->assertSame(['a:1:{s:6:"author";b:1;}'], $this->stored(1, 'wp_capabilities'));
+        $this->assertSame(['2'], $this->stored(1, 'wp_user_level'));
+    }
+
+    public function test_remove_role_neither_held_nor_defined_keeps_capabilities(): void
+    {
+        $user = $this->user(1, 'a:2:{s:7:"pb_gone";b:0;s:6:"author";b:1;}', '5');
+
+        $user->removeRole('pb_gone')->removeRole('never_defined');
+
+        $this->assertSame(['a:2:{s:7:"pb_gone";b:0;s:6:"author";b:1;}'], $this->stored(1, 'wp_capabilities'));
+        $this->assertSame(['2'], $this->stored(1, 'wp_user_level'));
+    }
+
+    public function test_remove_role_from_user_without_capabilities_row_inserts_none(): void
+    {
+        $user = $this->user(1, null, '3');
+
+        $user->removeRole('author');
+
+        $this->assertSame([], $this->stored(1, 'wp_capabilities'));
+        $this->assertSame(['0'], $this->stored(1, 'wp_user_level'));
+    }
+
+    /**
+     * @return array<string, array{string, string}>
+     */
+    public static function cancelledSaves(): array
+    {
+        return [
+            'capabilities update' => ['wp_capabilities', 'a:1:{s:10:"subscriber";b:1;}'],
+            'capabilities insert' => ['wp_capabilities', ''],
+            'user_level update' => ['wp_user_level', 'a:1:{s:10:"subscriber";b:1;}'],
+        ];
+    }
+
+    /**
+     * @dataProvider cancelledSaves
+     */
+    #[DataProvider('cancelledSaves')]
+    public function test_cancelled_meta_save_rolls_the_role_write_back(string $cancelledKey, string $capabilities): void
+    {
+        $user = $this->user(1, $capabilities === '' ? null : $capabilities, '9');
+        UserMeta::saving(static fn (UserMeta $meta): ?bool => $meta->meta_key === $cancelledKey ? false : null);
+
+        try {
+            $user->assignRole('author');
+            $this->fail('A cancelled save was not reported.');
+        } catch (RuntimeException $e) {
+            $this->assertStringNotContainsString('author', $e->getMessage());
+        }
+
+        $this->assertSame($capabilities === '' ? [] : [$capabilities], $this->stored(1, 'wp_capabilities'));
+        $this->assertSame(['9'], $this->stored(1, 'wp_user_level'));
     }
 
     public function test_role_writes_need_a_saved_user(): void

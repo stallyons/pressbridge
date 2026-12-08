@@ -397,6 +397,7 @@ Page::compose()->title('About')->status('publish')->save();       // a page (any
 ### Users
 
 ```php
+use Stallyons\PressBridge\Model\Post;
 use Stallyons\PressBridge\Model\User;
 
 $user = User::find(1);
@@ -435,9 +436,10 @@ $user->removeRole('editor')->assignRole('contributor');
 - Roles come from the site's `<prefix>user_roles` option, and the user's roles and own capabilities from the `<prefix>capabilities` usermeta row, as WordPress stores them. Custom roles work the same way as the built-in ones.
 - `capabilities()` merges, in this order: the capabilities of each role held (a later role overrides an earlier one), then the user's own entries, which override the roles. A role the user holds is a capability too, so `hasCapability('editor')` is true for an editor. An entry stored as `false` denies the capability even when a role grants it.
 - `roles()` and `hasRole()` list only roles that are still defined. A role that was deleted from the site is left out, but its name still counts as one of the user's own entries in `capabilities()`.
-- `assignRole()` adds the role after the entries already stored, and `removeRole()` takes it out. Both leave the user's other entries as they are, and both rewrite `<prefix>user_level` from the highest `level_N` capability of the roles held (`0` with none), so the rows match the ones WordPress writes. Each call runs in one transaction on the user's connection and table prefix and locks the user's capabilities rows first. When a user has several capabilities rows, the one with the lowest `umeta_id` is read and written, as WordPress reads it. A user without one gets a new row.
-- Assigning a role the user already holds, or removing one they don't hold, leaves the capabilities row as it is.
-- `assignRole()` and `removeRole()` throw an `InvalidArgumentException` for a role that is not defined on the site, and a `LogicException` for a user that is not saved.
+- `assignRole()` adds the role after the entries already stored, and `removeRole()` takes it out. Both leave the user's other entries as they are, and both rewrite `<prefix>user_level` from the highest `level_N` capability of the roles held (`0` with none), so the rows match the ones WordPress writes. Each call runs in one transaction on the user's connection and table prefix and locks the user's capabilities rows first. When a user has several capabilities rows, the one with the lowest `umeta_id` is read and written, as WordPress reads it. A user without one gets a new row when a role is assigned; a removal inserts none.
+- Assigning a role the user already holds, or removing one they don't hold, leaves the capabilities row as it is. `user_level` is still rewritten from the roles held.
+- `assignRole()` throws an `InvalidArgumentException` for a role that is not defined on the site. `removeRole()` also takes a role whose definition was deleted from the site, so stale roles can be cleaned up.
+- Both throw a `LogicException` for a user that is not saved, and a `RuntimeException` when a meta row cannot be saved (an observer cancelled the save, for example). The transaction is then rolled back and nothing is written.
 
 **Limits.** PressBridge reads the database and never runs WordPress, so:
 - Only primitive capabilities are answered (`edit_posts`, `manage_options`, ...). Meta capabilities that WordPress works out for one object, such as `edit_post` for post 12, are not.
