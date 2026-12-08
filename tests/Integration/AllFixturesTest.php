@@ -93,7 +93,6 @@ class AllFixturesTest extends IntegrationTestCase
     {
         $fixture = $this->fixture($label);
         $manifest = $fixture->manifest();
-        $branch = explode('-', $label)[0];
 
         $this->assertIsArray($manifest['users']);
         $editor = $manifest['users']['editor1'];
@@ -105,7 +104,10 @@ class AllFixturesTest extends IntegrationTestCase
         $stmt->execute([$editor['id'], '_application_passwords']);
         $value = $stmt->fetchColumn();
 
-        if (version_compare($branch, '5.6', '<')) {
+        // Profile labels are not versions: read the capability from the manifest.
+        $this->assertIsArray($manifest['features']);
+
+        if (! in_array('application_passwords', $manifest['features'], true)) {
             $this->assertFalse($value, "{$label}: no application passwords before 5.6");
 
             return;
@@ -123,5 +125,35 @@ class AllFixturesTest extends IntegrationTestCase
         $uuids = array_column($items, 'uuid');
         $this->assertSame(array_column($expected, 'uuid'), $uuids);
         $this->assertSame(array_column($expected, 'name'), array_column($items, 'name'));
+    }
+
+    /**
+     * @dataProvider labels
+     */
+    #[DataProvider('labels')]
+    public function test_no_default_sample_content(string $label): void
+    {
+        $fixture = $this->fixture($label);
+        $pdo = $fixture->pdo();
+        $stmt = $pdo->query('SHOW TABLES');
+        $this->assertNotFalse($stmt);
+        $pattern = '/^'.preg_quote($fixture->prefix(), '/').'(\d+_)?(posts|comments)$/';
+        $checked = 0;
+
+        foreach ($stmt->fetchAll(\PDO::FETCH_COLUMN) as $table) {
+            if (preg_match($pattern, (string) $table, $m) !== 1) {
+                continue;
+            }
+
+            $sql = $m[2] === 'posts'
+                ? "SELECT COUNT(*) FROM `{$table}` WHERE post_name IN ('hello-world', 'sample-page', 'privacy-policy')"
+                : "SELECT COUNT(*) FROM `{$table}` WHERE comment_author = 'A WordPress Commenter'";
+            $count = $pdo->query($sql);
+            $this->assertNotFalse($count);
+            $this->assertSame(0, (int) $count->fetchColumn(), "{$label}: {$table} still holds WordPress's sample content");
+            $checked++;
+        }
+
+        $this->assertGreaterThanOrEqual(2, $checked);
     }
 }
