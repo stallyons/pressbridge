@@ -126,6 +126,18 @@ Notes:
 - `$post->meta` is a collection whose property access reads meta keys, so `$post->meta->map->value` does not work. Use `$post->meta->map(fn ($m) => $m->value)`.
 - Reading an unknown attribute such as `$post->subtitle` loads the post's meta once. When looping over many posts, use `Post::with('meta')` to avoid one query per post. With `Model::preventLazyLoading()` on, Laravel throws for posts loaded as part of a multi-row result; a post fetched on its own (such as with `find()`) still loads its meta lazily.
 - Writing meta on a post that is not saved yet throws a `LogicException`.
+
+#### Eager loading
+
+```php
+Post::withMeta()->get();                        // all meta of every post, in one extra query
+Post::withMeta(['price', 'color'])->get();      // only those keys
+```
+
+- Reading a key that was not loaded loads all of that post's meta once (one query), or throws under `Model::preventLazyLoading()`.
+- Iterating `$post->meta` or counting it sees only the loaded rows; `$post->meta->isComplete()` tells you whether that is everything.
+- `with(['meta' => fn ($q) => ...])` returns exactly the rows the closure selects.
+- `loadMissing('meta')` keeps a partial load as it is; `with('meta')` loads everything.
 - Meta keys must be non-empty strings (WordPress refuses `''` and `'0'`). Keys and values are checked before anything is written, so an invalid pair in `saveMeta([...])` or `createMeta([...])` throws an `InvalidArgumentException` and writes nothing. Numeric keys such as `'5'` must be saved one at a time, because PHP turns them into integer array keys.
 
 ### Log in WordPress users to Laravel
