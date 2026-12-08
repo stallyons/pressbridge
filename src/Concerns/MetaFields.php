@@ -4,17 +4,19 @@ declare(strict_types=1);
 
 namespace Stallyons\PressBridge\Concerns;
 
+use Closure;
 use Illuminate\Database\Connection;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Collection;
 use InvalidArgumentException;
 use LogicException;
 use Stallyons\PressBridge\Model\Meta\Meta;
 use Stallyons\PressBridge\Model\Meta\MetaCollection;
+use Stallyons\PressBridge\Model\Meta\MetaRelation;
 use Stallyons\PressBridge\Support\MetaQuery;
 use Stallyons\PressBridge\Support\Serialization;
+use WeakMap;
 
 /**
  * Meta of a WordPress object (post, term, user, comment), read through
@@ -27,21 +29,49 @@ use Stallyons\PressBridge\Support\Serialization;
 trait MetaFields
 {
     /**
-     * @return HasMany<Meta, $this>
+     * The key lists of the withMeta() eager loads, by their constraint.
+     *
+     * @var WeakMap<Closure, list<string>|null>|null
      */
-    public function meta(): HasMany
+    private static ?WeakMap $metaKeyLoads = null;
+
+    /**
+     * @return MetaRelation<Meta, $this>
+     */
+    public function meta(): MetaRelation
     {
-        return $this->hasMany($this->metaClass(), $this->metaForeignKey());
+        $instance = $this->newRelatedInstance($this->metaClass());
+
+        /** @var MetaRelation<Meta, $this> $relation */
+        $relation = new MetaRelation($instance->newQuery(), $this, $instance->qualifyColumn($this->metaForeignKey()), $this->getKeyName());
+
+        return $relation;
     }
 
     /**
-     * Corcel's other name for meta().
+     * Corcel's other name for meta(). Reading $model->fields gives the same
+     * collection as $model->meta.
      *
-     * @return HasMany<Meta, $this>
+     * @return MetaRelation<Meta, $this>
      */
-    public function fields(): HasMany
+    public function fields(): MetaRelation
     {
         return $this->meta();
+    }
+
+    /**
+     * $model->fields reads the loaded meta unless fields itself was loaded.
+     *
+     * @param  string  $key
+     * @return mixed
+     */
+    public function getRelationValue($key)
+    {
+        if ($key === 'fields' && ! $this->relationLoaded('fields')) {
+            $key = 'meta';
+        }
+
+        return parent::getRelationValue($key);
     }
 
     /**
@@ -52,6 +82,67 @@ trait MetaFields
         $meta = $this->getRelationValue('meta');
 
         return $meta instanceof MetaCollection ? $meta->__get($key) : null;
+    }
+
+    /**
+     * Eager-loads meta for every model of the result in one query: all of
+     * it with no keys, or only the rows with the given keys. Reading a key
+     * that was not loaded loads the model's whole meta once (or throws
+     * LazyLoadingViolationException when lazy loading is prevented).
+     * Several calls on one query add up; with('meta') loads everything.
+     *
+     * @param  Builder<static>  $query
+     * @param  string|array<array-key, mixed>|null  $keys
+     */
+    public function scopeWithMeta(Builder $query, string|array|null $keys = null): void
+    {
+        $keys = $keys === null ? null : $this->eagerMetaKeys($keys);
+        $loads = self::$metaKeyLoads ??= new WeakMap;
+        $eagerLoads = $query->getEagerLoads();
+        $current = $eagerLoads['meta'] ?? null;
+
+        if ($current instanceof Closure) {
+            if (! $loads->offsetExists($current)) {
+                // A plain with('meta') loads everything; a custom constraint is left as it is.
+                return;
+            }
+
+            $previous = $loads[$current];
+            $keys = $previous === null || $keys === null
+                ? null
+                : array_values(array_unique(array_merge($previous, $keys)));
+        }
+
+        $constraint = static function ($relation) use ($keys): void {
+            if ($relation instanceof MetaRelation) {
+                $relation->onlyKeys($keys);
+            }
+        };
+
+        // Set directly: with() wraps constraints, and the key list is found by this one.
+        $loads[$constraint] = $keys;
+        $eagerLoads['meta'] = $constraint;
+        $query->setEagerLoads($eagerLoads);
+    }
+
+    /**
+     * Loads all of this model's meta after a read missed a partial load and
+     * returns it. Lazy loading rules apply as for any relation.
+     *
+     * @internal Called by MetaCollection.
+     *
+     * @return MetaCollection<array-key, Meta>
+     */
+    public function resolveMissingMeta(): MetaCollection
+    {
+        if ($this->preventsLazyLoading) {
+            $this->handleLazyLoadingViolation('meta');
+        }
+
+        $this->load('meta');
+        $meta = $this->getRelation('meta');
+
+        return $meta instanceof MetaCollection ? $meta : new MetaCollection;
     }
 
     /**
@@ -404,6 +495,32 @@ trait MetaFields
         }
 
         return $pairs;
+    }
+
+    /**
+     * The checked, de-duplicated keys of a withMeta() call.
+     *
+     * @param  string|array<array-key, mixed>  $keys
+     * @return list<string>
+     */
+    private function eagerMetaKeys(string|array $keys): array
+    {
+        $list = is_array($keys) ? array_values($keys) : [$keys];
+
+        if ($list === []) {
+            throw new InvalidArgumentException('withMeta() needs at least one meta key, or none at all to load all meta.');
+        }
+
+        foreach ($list as $key) {
+            if (! is_string($key) || $key === '' || $key === '0') {
+                throw new InvalidArgumentException(sprintf(
+                    'Meta keys must be non-empty strings, %s given.',
+                    is_scalar($key) || $key === null ? var_export($key, true) : get_debug_type($key),
+                ));
+            }
+        }
+
+        return array_values(array_unique($list));
     }
 
     /**
