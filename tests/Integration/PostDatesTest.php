@@ -73,6 +73,18 @@ class PostDatesTest extends IntegrationTestCase
             $this->assertSame('2026-03-01 07:00:00', $row['post_modified_gmt']);
 
             $this->assertNull(Post::query()->findOrFail($draft->ID)->post_date_gmt);
+
+            // Reading the GMT columns before an update must not undo the sync.
+            $reloaded = Post::query()->findOrFail($published->ID);
+            $this->assertNotNull($reloaded->post_date_gmt);
+            $this->assertNotNull($reloaded->post_modified_gmt);
+            Carbon::setTestNow('2026-03-02 12:00:00');
+            $reloaded->post_date = '2026-02-10 10:00:00';
+            $reloaded->save();
+
+            $row = $this->row((int) $published->ID);
+            $this->assertSame('2026-02-10 05:00:00', $row['post_date_gmt']);
+            $this->assertSame('2026-03-02 07:00:00', $row['post_modified_gmt']);
         } finally {
             $this->connection->rollBack();
         }

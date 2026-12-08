@@ -305,6 +305,8 @@ class Post extends Model
     /**
      * Date attributes are WordPress local times: a DateTime in another
      * timezone is converted to the app timezone before it is formatted.
+     * Post always stores WordPress's 'Y-m-d H:i:s' format, whatever
+     * $dateFormat says, and stores '' or null as the zero date.
      *
      * @param  mixed  $value
      * @return string|null
@@ -312,6 +314,34 @@ class Post extends Model
     public function fromDateTime($value)
     {
         return $value === null ? null : WordPressDate::toStorage($value);
+    }
+
+    /**
+     * Dates with a class cast (all four WordPress date columns) are left to
+     * the cast, so a zero date serializes as null instead of year -1.
+     *
+     * @param  array<string, mixed>  $attributes
+     * @return array<string, mixed>
+     */
+    protected function addDateAttributesToArray(array $attributes)
+    {
+        $own = array_intersect_key($attributes, array_filter(
+            $this->getCasts(),
+            fn (string $cast, string $key): bool => $this->isClassCastable($key),
+            ARRAY_FILTER_USE_BOTH
+        ));
+
+        return array_merge(parent::addDateAttributesToArray(array_diff_key($attributes, $own)), $own);
+    }
+
+    /**
+     * Write a synced raw date and drop the cast's cached Carbon, which
+     * Eloquent would otherwise merge back over it before saving.
+     */
+    private function setSyncedDate(string $key, string $value): void
+    {
+        $this->attributes[$key] = $value;
+        unset($this->classCastCache[$key]);
     }
 
     /**
@@ -334,15 +364,15 @@ class Post extends Model
 
             if ($floating) {
                 if ($inserting) {
-                    $this->attributes['post_date_gmt'] = self::ZERO_DATE;
+                    $this->setSyncedDate('post_date_gmt', self::ZERO_DATE);
                 }
             } elseif ($inserting || $this->isDirty('post_date') || $leftDraft) {
-                $this->attributes['post_date_gmt'] = WordPressDate::toGmt($this->attributes['post_date'] ?? null);
+                $this->setSyncedDate('post_date_gmt', WordPressDate::toGmt($this->attributes['post_date'] ?? null));
             }
         }
 
         if (($inserting || $this->isDirty('post_modified')) && ! $this->isDirty('post_modified_gmt')) {
-            $this->attributes['post_modified_gmt'] = WordPressDate::toGmt($this->attributes['post_modified'] ?? null);
+            $this->setSyncedDate('post_modified_gmt', WordPressDate::toGmt($this->attributes['post_modified'] ?? null));
         }
     }
 

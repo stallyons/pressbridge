@@ -167,6 +167,56 @@ class PostDatesTest extends TestCase
         $this->assertSame(Post::ZERO_DATE, $post->getAttributes()['post_modified_gmt']);
     }
 
+    public function test_gmt_dates_read_before_saving_are_still_synced(): void
+    {
+        $this->insertPublished(7);
+
+        $post = Post::query()->findOrFail(7);
+        $this->assertNotNull($post->post_date_gmt);
+        $this->assertNotNull($post->post_modified_gmt);
+
+        $post->post_date = '2026-02-10 10:00:00';
+        $post->save();
+
+        $row = $this->row(7);
+        $this->assertSame('2026-02-10 10:00:00', $row['post_date']);
+        $this->assertSame('2026-02-10 05:00:00', $row['post_date_gmt']);
+        $this->assertSame('2026-03-01 12:00:00', $row['post_modified']);
+        $this->assertSame('2026-03-01 07:00:00', $row['post_modified_gmt']);
+        $this->assertSame('2026-02-10 05:00:00', $post->post_date_gmt?->format('Y-m-d H:i:s'));
+    }
+
+    public function test_zero_dates_serialize_as_null(): void
+    {
+        $this->db()->table('posts')->insert(['ID' => 8, 'post_title' => 'No dates', 'post_status' => 'auto-draft']);
+
+        $array = Post::query()->findOrFail(8)->toArray();
+
+        foreach (['post_date', 'post_date_gmt', 'post_modified', 'post_modified_gmt', 'created_at', 'updated_at'] as $key) {
+            $this->assertNull($array[$key], $key);
+        }
+    }
+
+    public function test_serializing_keeps_dates_in_the_app_timezone(): void
+    {
+        $this->insertPublished(9);
+        $post = Post::query()->findOrFail(9);
+
+        $array = $post->toArray();
+
+        $this->assertSame('Asia/Karachi', $post->post_date?->getTimezone()->getName());
+        $this->assertSame('2026-02-01 10:00:00', $post->post_date?->format('Y-m-d H:i:s'));
+        $this->assertIsString($array['post_date']);
+        $this->assertSame(
+            Carbon::parse('2026-02-01 05:00:00', 'UTC')->getTimestamp(),
+            Carbon::parse($array['post_date'])->getTimestamp()
+        );
+        $json = json_decode($post->toJson(), true);
+        $this->assertIsArray($json);
+        $this->assertSame($array['post_date'], $json['created_at']);
+        $this->assertFalse($post->isDirty());
+    }
+
     public function test_no_dates_property(): void
     {
         $this->assertTrue(
@@ -182,6 +232,19 @@ class PostDatesTest extends TestCase
         Database::connect(['driver' => 'sqlite', 'database' => ':memory:', 'strict' => true], 'strict');
 
         $this->assertTrue($this->capsule->getConnection('strict')->getConfig('strict'));
+    }
+
+    private function insertPublished(int $id): void
+    {
+        $this->db()->table('posts')->insert([
+            'ID' => $id,
+            'post_title' => 'Published',
+            'post_status' => 'publish',
+            'post_date' => '2026-02-01 10:00:00',
+            'post_date_gmt' => '2026-02-01 05:00:00',
+            'post_modified' => '2026-02-01 10:00:00',
+            'post_modified_gmt' => '2026-02-01 05:00:00',
+        ]);
     }
 
     private function db(): Connection

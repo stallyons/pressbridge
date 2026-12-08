@@ -90,7 +90,7 @@ class WordPressDate implements CastsAttributes
         $timezone = date_default_timezone_get();
         $date = Carbon::hasFormat($value, self::FORMAT) ? Carbon::createFromFormat(self::FORMAT, $value, $timezone) : false;
 
-        return $date instanceof Carbon ? $date : Carbon::parse($value, $timezone);
+        return ($date instanceof Carbon ? $date : Carbon::parse($value, $timezone))->setTimezone($timezone);
     }
 
     /**
