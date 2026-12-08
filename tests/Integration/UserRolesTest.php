@@ -141,6 +141,26 @@ class UserRolesTest extends IntegrationTestCase
     }
 
     /**
+     * The user's own level_8 counts towards user_level next to the role.
+     *
+     * @group TC-054
+     *
+     * @dataProvider labels
+     */
+    #[Group('TC-054')]
+    #[DataProvider('labels')]
+    public function test_assign_role_with_own_level_matches_wordpress_rows(string $label): void
+    {
+        $this->connect($label);
+
+        $this->db()->beginTransaction();
+        $this->user('pblevel_twin')->assignRole('author');
+
+        $this->assertSame($this->rows('pblevel'), $this->rows('pblevel_twin'), $label);
+        $this->assertSame('8', $this->rows('pblevel_twin')['level'], "{$label}: user_level");
+    }
+
+    /**
      * @group TC-054
      *
      * @dataProvider labels
