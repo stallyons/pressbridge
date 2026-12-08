@@ -298,6 +298,33 @@ $genre->save();                                 // the taxonomy column is filled
 - Rows read through `Taxonomy` come back as `Taxonomy`, not as `Category` or `Tag`.
 - Relations keep a model's table prefix, the `term_relationships` pivot included, so `(new Post)->setTablePrefix('wp_2_')` reads site 2's terms.
 
+#### Writing terms
+
+```php
+$post = Post::find(1);
+
+$post->attachTerms('category', 'news');                         // by slug
+$post->attachTerms('tag', ['PHP', 7, $laravelTerm]);            // by name, term_id or Term model ("tag" = post_tag)
+$post->attachTerms('category', ['Laravel News'], create: true); // creates the term when it is missing
+
+$post->detachTerms('tag', 'php');                               // some terms
+$post->detachTerms('tag');                                      // every tag of the post
+
+$post->syncTerms('category', ['news', 'sport']);                // exactly these categories; tags are left alone
+$post->syncTerms('tag', []);                                    // no tags
+
+$post->attachTerms('category', 'news')->detachTerms('tag');     // the methods return the post
+```
+
+- A term is an `int` (its `term_id`), a `string` (its slug, else its name), a `Term` model, or a `Taxonomy` model (a `term_taxonomy` row, which must be in that taxonomy). Pass one or a list. A numeric string such as `"2024"` is a slug or name, not an ID.
+- Names are compared case-insensitively. When two terms of the taxonomy have the same name, the one with the lowest `term_id` is used.
+- A term that is not found throws `Stallyons\PressBridge\Exceptions\TermNotFound` (an `InvalidArgumentException`). `$e->missing()` lists every missing item, and nothing is written.
+- With `create: true`, a missing **string** becomes a new term in that taxonomy, with a slug made from the name (`Laravel News` → `laravel-news`, then `-2`, `-3`... when the slug is taken in the taxonomy). Names in non-Latin scripts get a URL-encoded slug, as WordPress stores them. A term ID, or a `Term` with no row in the taxonomy, cannot be created and still throws `TermNotFound`.
+- Term counts are kept the way WordPress stores them. Only the terms whose links changed are recounted, and only published posts count (plus attachments whose parent post is published). Linking a draft writes the link but leaves the count as it is, as WordPress does. Saving a post with a new status (publishing a draft, for example) does not recount its terms yet.
+- `nav_menu` and `link_category` count every linked object, whatever its status, as WordPress does for them.
+- Taxonomy names are not validated: custom taxonomies are registered in WordPress's PHP code, which PressBridge never loads. A misspelt taxonomy has no terms, so it throws `TermNotFound`, unless `create: true` is set, which creates the terms in it.
+- Finding the terms, creating them, writing the links and updating the counts run in one transaction on the post's connection and table prefix. The post must be saved (`LogicException` otherwise), and `Term` / `Taxonomy` models must come from the same connection and prefix (`InvalidArgumentException` otherwise). The post's loaded `taxonomies` relation is cleared, so `$post->terms` reads the new terms.
+
 ### Log in WordPress users to Laravel
 
 ```php

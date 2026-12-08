@@ -91,7 +91,7 @@ If you have no `config/pressbridge.php` yet, PressBridge reads your old `config/
 - `$metaCasts` (Laravel cast types for meta keys, applied by `$post->key` and `getMeta()`), `$metaAliases` (other names for meta keys, also accepted by `withMeta()`, `hasMeta()`, `doesntHaveMeta()` and `orderByMeta()`) and `getRawMeta()` (the uncast value).
 - `orderByMeta('price', 'asc', 'NUMERIC')` (chain it for several keys) and `doesntHaveMeta('price')`; both are new.
 - `Post::withThumbnail()`, `Attachment::withMedia()`, `sizes()` and `srcset()` on any attachment, and `Attachment::useUploadBaseUrl()` / `media.base_url` for a CDN.
-- `attachTerms()`, `detachTerms()` and `syncTerms()`, with term counts kept correct.
+- `$post->attachTerms()`, `detachTerms()` and `syncTerms()`: link terms by slug, name, term ID or model, create missing ones with `create: true`, and keep the term counts the way WordPress stores them, in one transaction. Attaching through the `taxonomies()` relation still works, but it leaves the counts alone.
 - A table prefix per model (`$tablePrefix`), for tables outside the connection's prefix.
 - The `publishedIncludingOverdue()` scope; aliases can be written as well as read (`$post->title = 'New'` saves `post_title`).
 - Roles and capabilities: `hasRole()`, `hasCapability()`, `User::role()`.
