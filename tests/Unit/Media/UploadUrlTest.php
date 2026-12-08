@@ -96,6 +96,8 @@ class UploadUrlTest extends TestCase
 
     /**
      * @group TC-041
+     *
+     * @dataProvider ignoredUploadPaths
      */
     #[Group('TC-041')]
     #[DataProvider('ignoredUploadPaths')]
