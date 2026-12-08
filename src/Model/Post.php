@@ -66,6 +66,7 @@ use Stallyons\PressBridge\Support\TermWriter;
  * @property-read MetaCollection<int, PostMeta> $fields
  * @property-read ThumbnailMeta|null $thumbnail
  * @property-read string|null $image
+ * @property-read Collection<int, Comment> $comments
  * @property-read Collection<int, Taxonomy> $taxonomies
  * @property-read array<string, array<int|string, string>> $terms
  * @property-read list<string> $keywords
@@ -440,6 +441,17 @@ class Post extends Model
     public function children(): HasMany
     {
         return $this->hasMany(Post::class, 'post_parent');
+    }
+
+    /**
+     * The comments on this post (comment_post_ID), of every status and type.
+     * Chain a scope to narrow them: $post->comments()->approved().
+     *
+     * @return HasMany<Comment, $this>
+     */
+    public function comments(): HasMany
+    {
+        return $this->hasMany(Comment::class, 'comment_post_ID');
     }
 
     /**
