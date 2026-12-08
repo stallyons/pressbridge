@@ -75,4 +75,18 @@ class ImageSizeTest extends TestCase
         $this->assertSame(json_encode($expected), json_encode($size));
         $this->assertSame('http://x.test/a.pdf', (string) $size);
     }
+
+    /**
+     * @group TC-039
+     */
+    #[Group('TC-039')]
+    public function test_non_string_offsets_read_as_missing(): void
+    {
+        $size = $this->makeSize();
+
+        $this->assertFalse(isset($size[0]));
+        $this->assertNull($size[0]);
+        $this->assertFalse(isset($size[null]));
+        $this->assertNull($size[1.5]);
+    }
 }

@@ -19,7 +19,7 @@ use LogicException;
  * @property-read int|null $height
  * @property-read string|null $mime_type
  *
- * @implements ArrayAccess<string, mixed>
+ * @implements ArrayAccess<mixed, mixed>
  * @implements Arrayable<string, mixed>
  */
 final class ImageSize implements Arrayable, ArrayAccess, JsonSerializable
@@ -78,12 +78,12 @@ final class ImageSize implements Arrayable, ArrayAccess, JsonSerializable
 
     public function offsetExists(mixed $offset): bool
     {
-        return $this->__isset($offset);
+        return is_string($offset) && $this->__isset($offset);
     }
 
     public function offsetGet(mixed $offset): mixed
     {
-        return $this->__get($offset);
+        return is_string($offset) ? $this->__get($offset) : null;
     }
 
     public function offsetSet(mixed $offset, mixed $value): void
