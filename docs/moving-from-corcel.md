@@ -39,7 +39,7 @@ If you have no `config/pressbridge.php` yet, PressBridge reads your old `config/
 - Every model: `Post`, `Page`, `Attachment`, `Comment`, `User`, `Term`, `Taxonomy`, `Category`, `Tag`, `TermRelationship`, `Option`, `Menu`, `MenuItem`, `CustomLink`, and all `Meta` classes.
 - Scopes and methods:
   - posts: `published()`, `status()`, `type()`, `typeIn()`, `slug()`, `parent()`, `search()`, `taxonomy()`, `newest()`, `oldest()`;
-  - meta: `hasMeta()`, `hasMetaLike()`, `saveMeta()`, `createMeta()`;
+  - meta: `hasMeta()`, `hasMetaLike()`, `saveMeta()`, `createMeta()` (on posts now; terms, users and comments get them with those models);
   - registration: `registerPostType()`, `addShortcode()`, `setShortcodeParser()`;
   - other: `getFormat()`, `Option::get()`, `Option::add()`, `Option::asArray()`, `Menu::slug()`, `MenuItem::instance()`.
 - `$post->parent` is the parent post (relation); use `Post::query()->parent($id)` for the scope, as in Corcel.
@@ -57,7 +57,11 @@ If you have no `config/pressbridge.php` yet, PressBridge reads your old `config/
 | Dates | `$dates` property | `$casts` | `$dates` was removed in Laravel 10 (#642) |
 | WooCommerce orders | Posts storage only | HPOS **and** posts storage, detected automatically | HPOS has been the default since WooCommerce 8.2 (woo #42) |
 | ACF | Separate `corcel/acf` package | Built in; same `$post->acf->field` API | corcel/acf has been unreleased since 2020 |
-| Meta values | Unserialized with objects allowed | Objects are never instantiated | Security |
+| Meta values | Unserialized with objects allowed | Objects are never instantiated (they read back as `__PHP_Incomplete_Class`; store arrays instead) | Security |
+| `saveMeta()` | Updated only the first row with the key | Updates every row with the key, or inserts one when there is none; true on success | Same as WordPress's `update_post_meta` |
+| `$post->meta` higher-order proxies | `$post->meta->map->value` did not work | Still does not work: `$post->meta` is a `MetaCollection` whose `__get` reads meta keys. Use `->map(fn ($m) => $m->value)` | Same as Corcel |
+| Unknown attributes | `$post->subtitle` read meta | Same; it loads the post's meta once (lazy). Use `with('meta')` when looping over many posts. With `Model::preventLazyLoading()` on, Laravel throws for posts loaded in a multi-row result; a single `find()` still loads lazily | Avoids N+1 queries |
+| Meta writes on an unsaved model | Failed with a database error | Throw a `LogicException` | Clear errors |
 | `status()` / `type()` | Untyped | Take a string (an array never worked in Corcel either); use `typeIn()` for several types | Clear errors |
 | `registerPostType()` / `post_types` | Any class name accepted; a wrong one failed later | The class must extend `Post`, checked when registered (or when a row is loaded, for config) | Clear errors |
 | `Database::connect()` defaults | `utf8` charset | `utf8mb4` / `utf8mb4_unicode_ci`, host `127.0.0.1`; calling it again adds another database instead of replacing the first | WordPress has used utf8mb4 since 4.2 |
@@ -68,7 +72,7 @@ If you have no `config/pressbridge.php` yet, PressBridge reads your old `config/
 | Model events without Laravel | Needed a dispatcher set up by hand | `Database::connect()` installs one when `illuminate/events` is installed and none is set | `retrieved`, `saving` etc. fire in plain PHP |
 
 ## 5. New things you get
-- `deleteMeta()`, `orderByMeta()`, `withMeta()`, and comparison operators in `hasMeta()`.
+- `deleteMeta()` (all rows with a key, or only those with a given value), `orderByMeta()`, `withMeta()`, and comparison operators in `hasMeta()`.
 - `attachTerms()`, `detachTerms()` and `syncTerms()`, with term counts kept correct.
 - A table prefix per model (`$tablePrefix`), for tables outside the connection's prefix.
 - The `publishedIncludingOverdue()` scope; aliases can be written as well as read (`$post->title = 'New'` saves `post_title`).

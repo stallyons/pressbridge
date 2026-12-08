@@ -129,8 +129,8 @@ abstract class Model extends Eloquent
     }
 
     /**
-     * Related PressBridge models read from the same database as this one,
-     * unless their class names its own connection.
+     * Related PressBridge models read from the same database as this one
+     * (connection and table prefix), unless their class names its own.
      *
      * @param  string  $class
      * @return mixed
@@ -142,6 +142,11 @@ abstract class Model extends Eloquent
 
         if ($instance instanceof self && ! $instance->hasOwnConnection()) {
             $instance->setConnection($this->getConnectionName());
+
+            // A class that declares its own prefix keeps it; the others follow this model.
+            if ($this->tablePrefix !== null && $instance->tablePrefix === null) {
+                $instance->setTablePrefix($this->tablePrefix);
+            }
         } elseif (! $instance->getConnectionName()) {
             $instance->setConnection($this->connection);
         }

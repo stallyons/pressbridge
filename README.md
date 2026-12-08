@@ -81,6 +81,31 @@ foreach ($posts as $post) {
 }
 ```
 
+### Meta
+
+```php
+$post = Post::find(1);
+
+// Read: all three give the first row's value, with arrays unserialized
+$post->meta->subtitle;
+$post->fields->subtitle;
+$post->subtitle;
+
+// Write: stored the way WordPress stores it
+$post->saveMeta('subtitle', 'New');                    // updates every row with the key, or inserts one
+$post->saveMeta(['subtitle' => 'New', 'rating' => 5]); // several at once
+$post->createMeta('gallery_id', 42);                   // always inserts a new row
+$post->deleteMeta('gallery_id');                       // every row with the key
+$post->deleteMeta('gallery_id', 42);                   // only rows holding that value (null, '' or false: every row, as in WordPress)
+```
+
+Notes:
+- Objects are never created from stored meta. Store arrays instead of objects.
+- `$post->meta` is a collection whose property access reads meta keys, so `$post->meta->map->value` does not work. Use `$post->meta->map(fn ($m) => $m->value)`.
+- Reading an unknown attribute such as `$post->subtitle` loads the post's meta once. When looping over many posts, use `Post::with('meta')` to avoid one query per post. With `Model::preventLazyLoading()` on, Laravel throws for posts loaded as part of a multi-row result; a post fetched on its own (such as with `find()`) still loads its meta lazily.
+- Writing meta on a post that is not saved yet throws a `LogicException`.
+- Meta keys must be non-empty strings (WordPress refuses `''` and `'0'`). Keys and values are checked before anything is written, so an invalid pair in `saveMeta([...])` or `createMeta([...])` throws an `InvalidArgumentException` and writes nothing. Numeric keys such as `'5'` must be saved one at a time, because PHP turns them into integer array keys.
+
 ### Log in WordPress users to Laravel
 
 ```php

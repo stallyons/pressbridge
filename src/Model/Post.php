@@ -9,11 +9,15 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Carbon;
 use InvalidArgumentException;
+use OutOfBoundsException;
 use Stallyons\PressBridge\Casts\WordPressDate;
 use Stallyons\PressBridge\Concerns\Aliases;
+use Stallyons\PressBridge\Concerns\MetaFields;
 use Stallyons\PressBridge\Concerns\OrderScopes;
 use Stallyons\PressBridge\Model;
 use Stallyons\PressBridge\Model\Builder\PostBuilder;
+use Stallyons\PressBridge\Model\Meta\MetaCollection;
+use Stallyons\PressBridge\Model\Meta\PostMeta;
 
 /**
  * A row of the WordPress posts table (posts, pages, attachments, custom post types...).
@@ -47,6 +51,8 @@ use Stallyons\PressBridge\Model\Builder\PostBuilder;
  * @property string $url
  * @property int $author_id
  * @property int $parent_id
+ * @property-read MetaCollection<int, PostMeta> $meta
+ * @property-read MetaCollection<int, PostMeta> $fields
  *
  * @method static PostBuilder<static> query()
  * @method static PostBuilder<static> newest()
@@ -63,6 +69,7 @@ use Stallyons\PressBridge\Model\Builder\PostBuilder;
 class Post extends Model
 {
     use Aliases;
+    use MetaFields;
     use OrderScopes;
 
     public const CREATED_AT = 'post_date';
@@ -114,6 +121,11 @@ class Post extends Model
         'status',
     ];
 
+    /** @var class-string<PostMeta> */
+    protected string $metaClass = PostMeta::class;
+
+    protected string $metaForeignKey = 'post_id';
+
     /**
      * The post type every instance of this class has (null: any type).
      */
@@ -137,6 +149,61 @@ class Post extends Model
         'updated_at' => 'post_modified',
         'status' => 'post_status',
     ];
+
+    /**
+     * Unknown attributes fall back to meta ($post->subtitle), when the key
+     * is not a column, alias, method, relation or property of the post.
+     *
+     * @param  string  $key
+     * @return mixed
+     */
+    public function __get($key)
+    {
+        if (! $this->readsMetaFor($key)) {
+            return parent::__get($key);
+        }
+
+        $missing = null;
+
+        try {
+            $value = parent::__get($key);
+        } catch (OutOfBoundsException $e) {
+            // Strict mode (preventAccessingMissingAttributes) still reads meta.
+            $value = null;
+            $missing = $e;
+        }
+
+        if ($value !== null) {
+            return $value;
+        }
+
+        $meta = $this->getMeta($key);
+
+        if ($meta === null && $missing !== null) {
+            throw $missing;
+        }
+
+        return $meta;
+    }
+
+    /**
+     * isset() and empty() agree with __get(), meta fallback included.
+     *
+     * @param  string  $key
+     * @return bool
+     */
+    public function __isset($key)
+    {
+        return parent::__isset($key) || ($this->readsMetaFor($key) && $this->getMeta($key) !== null);
+    }
+
+    /**
+     * The meta fallback guards, plus: the key is not an alias.
+     */
+    private function readsMetaFor(mixed $key): bool
+    {
+        return $this->usesMetaFallback($key) && ! array_key_exists((string) $key, static::getAliases());
+    }
 
     /**
      * @param  Builder  $query
