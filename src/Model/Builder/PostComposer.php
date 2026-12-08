@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Stallyons\PressBridge\Model\Builder;
 
+use Closure;
 use DateTimeInterface;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
@@ -12,8 +13,10 @@ use RuntimeException;
 use Stallyons\PressBridge\Casts\WordPressDate;
 use Stallyons\PressBridge\Model\Attachment;
 use Stallyons\PressBridge\Model\Post;
+use Stallyons\PressBridge\Support\LinkedTerms;
 use Stallyons\PressBridge\Support\PostSlug;
 use Stallyons\PressBridge\Support\SiteOptions;
+use Stallyons\PressBridge\Support\TermCounter;
 use Throwable;
 
 /**
@@ -317,9 +320,24 @@ final class PostComposer
             $nameById = $this->resolveName($status);
         }
 
-        if (! $post->save()) {
+        // An edit that changes what the post's terms count for locks those
+        // terms before the row, and recounts them after the term links are
+        // written, so the locks follow one order: term_taxonomy rows, then
+        // the post row.
+        $recountIds = null;
+
+        if (! $inserting && $post->isDirty(Post::RECOUNT_COLUMNS)) {
+            $recountIds = LinkedTerms::ids($post);
+            LinkedTerms::lock($post, $recountIds);
+        }
+
+        $saved = $recountIds === null ? $post->save() : self::saveWithoutRecount($post);
+
+        if (! $saved) {
             throw new RuntimeException('The post was not saved: a model event cancelled the save.');
         }
+
+        $recount = $recountIds !== null && $post->wasChanged(Post::RECOUNT_COLUMNS);
 
         $after = [];
 
@@ -355,6 +373,28 @@ final class PostComposer
 
         foreach ($this->terms as $taxonomy => [$terms, $create]) {
             $post->syncTerms($taxonomy, $terms, $create);
+        }
+
+        if ($recount) {
+            TermCounter::recount($post, $recountIds);
+        }
+    }
+
+    /**
+     * Saves the post with Post's own recount on update turned off.
+     */
+    private static function saveWithoutRecount(Post $post): bool
+    {
+        $toggle = Closure::bind(static function (Post $post, bool $on): void {
+            $post->recountsOnUpdate = $on;
+        }, null, Post::class);
+
+        $toggle($post, false);
+
+        try {
+            return $post->save();
+        } finally {
+            $toggle($post, true);
         }
     }
 

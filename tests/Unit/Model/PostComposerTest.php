@@ -656,6 +656,46 @@ class PostComposerTest extends TestCase
         Post::compose()->commentStatus('maybe');
     }
 
+    public function test_edit_changing_status_and_terms_counts_both(): void
+    {
+        $post = Post::compose()->title('Draft')->terms('category', ['News'])->save();
+
+        Post::compose($this->load((int) $post->ID))->status('publish')
+            ->terms('category', [])->terms('post_tag', ['php'])->save();
+
+        $this->assertSame([12], $this->links((int) $post->ID));
+        $this->assertSame(0, $this->termCount(11));
+        $this->assertSame(1, $this->termCount(12));
+    }
+
+    public function test_edit_changing_status_locks_terms_before_the_row(): void
+    {
+        $post = Post::compose()->title('Draft')->terms('category', ['News'])->save();
+        $this->db()->enableQueryLog();
+
+        Post::compose($this->load((int) $post->ID))->status('publish')->save();
+
+        $queries = array_map(static fn (array $entry): string => strtolower((string) $entry['query']), $this->db()->getQueryLog());
+        $lock = array_key_first(array_filter($queries, static fn (string $q): bool => str_starts_with($q, 'select "term_taxonomy_id" from "wp_term_taxonomy"')));
+        $row = array_key_first(array_filter($queries, static fn (string $q): bool => str_starts_with($q, 'update "wp_posts"')));
+        $this->assertNotNull($lock);
+        $this->assertNotNull($row);
+        $this->assertLessThan($row, $lock);
+    }
+
+    public function test_composer_edit_restores_the_recount_on_plain_saves(): void
+    {
+        $post = Post::compose()->title('Draft')->terms('category', ['News'])->save();
+        $post = $this->load((int) $post->ID);
+        Post::compose($post)->status('publish')->save();
+        $this->assertSame(1, $this->termCount(11));
+
+        $post->post_status = 'draft';
+        $post->save();
+
+        $this->assertSame(0, $this->termCount(11));
+    }
+
     public function test_update_with_status_change_recounts_once_per_term(): void
     {
         $post = Post::compose()->title('Draft')->terms('category', ['News'])->save();

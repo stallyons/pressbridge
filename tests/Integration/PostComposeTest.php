@@ -187,6 +187,56 @@ class PostComposeTest extends IntegrationTestCase
     }
 
     /**
+     * @group TC-021
+     */
+    #[Group('TC-021')]
+    public function test_edit_locks_linked_terms_before_the_post_row(): void
+    {
+        $news = $this->termTaxonomyId('category', 'pb-news');
+        $newsCount = $this->storedCount($news);
+        $draft = Post::compose()->title('PB Lock Order')->terms('category', ['PB News'])->save();
+        $this->assertSame('draft', $this->row($draft->ID)['post_status']);
+
+        $this->db()->flushQueryLog();
+        $this->db()->enableQueryLog();
+        Post::compose($draft)->status('publish')->save();
+        $queries = array_map(
+            static fn (array $entry): string => strtolower((string) $entry['query']),
+            $this->db()->getQueryLog()
+        );
+        $this->db()->disableQueryLog();
+
+        $termTaxonomy = '`'.$this->db()->getTablePrefix().'term_taxonomy`';
+        $posts = '`'.$this->db()->getTablePrefix().'posts`';
+        $lock = $this->firstIndex($queries, static fn (string $q): bool => str_contains($q, 'from '.$termTaxonomy)
+            && str_ends_with(rtrim($q), 'for update'));
+        $rowUpdate = $this->firstIndex($queries, static fn (string $q): bool => str_starts_with($q, 'update '.$posts));
+        $countUpdates = array_filter($queries, static fn (string $q): bool => str_starts_with($q, 'update '.$termTaxonomy));
+
+        $this->assertNotNull($lock, 'the linked terms are locked');
+        $this->assertNotNull($rowUpdate, 'the post row is updated');
+        $this->assertLessThan($rowUpdate, $lock, 'term_taxonomy rows are locked before the post row');
+        $this->assertCount(1, $countUpdates, 'one count update per linked term');
+        $this->assertSame($newsCount + 1, $this->storedCount($news));
+        $this->assertSame(TermCounter::count($draft, $news), $this->storedCount($news));
+    }
+
+    /**
+     * @param  list<string>  $queries
+     * @param  callable(string): bool  $match
+     */
+    private function firstIndex(array $queries, callable $match): ?int
+    {
+        foreach ($queries as $index => $query) {
+            if ($match($query)) {
+                return $index;
+            }
+        }
+
+        return null;
+    }
+
+    /**
      * @group TC-022
      */
     #[Group('TC-022')]
