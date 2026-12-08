@@ -7,6 +7,7 @@ namespace Stallyons\PressBridge\Model;
 use Illuminate\Database\Eloquent\Model as Eloquent;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Carbon;
 use InvalidArgumentException;
@@ -19,6 +20,7 @@ use Stallyons\PressBridge\Model;
 use Stallyons\PressBridge\Model\Builder\PostBuilder;
 use Stallyons\PressBridge\Model\Meta\MetaCollection;
 use Stallyons\PressBridge\Model\Meta\PostMeta;
+use Stallyons\PressBridge\Model\Meta\ThumbnailMeta;
 
 /**
  * A row of the WordPress posts table (posts, pages, attachments, custom post types...).
@@ -54,6 +56,8 @@ use Stallyons\PressBridge\Model\Meta\PostMeta;
  * @property int $parent_id
  * @property-read MetaCollection<int, PostMeta> $meta
  * @property-read MetaCollection<int, PostMeta> $fields
+ * @property-read ThumbnailMeta|null $thumbnail
+ * @property-read string|null $image
  *
  * @method static PostBuilder<static> query()
  * @method static PostBuilder<static> newest()
@@ -66,6 +70,7 @@ use Stallyons\PressBridge\Model\Meta\PostMeta;
  * @method static PostBuilder<static> slug(string $slug)
  * @method static PostBuilder<static> taxonomy(string $taxonomy, string|array<int, string> $terms)
  * @method static PostBuilder<static> search(string|array<int, string>|bool|null $terms = null)
+ * @method static PostBuilder<static> withThumbnail()
  */
 class Post extends Model
 {
@@ -99,6 +104,9 @@ class Post extends Model
         'post_content_filtered', 'post_parent', 'guid', 'menu_order', 'post_type',
         'post_mime_type', 'comment_count',
     ];
+
+    /** The meta key of the featured image. */
+    private const THUMBNAIL_KEY = '_thumbnail_id';
 
     /** Laravel's strict-mode check for a missing attribute (illuminate 9.35 and later). */
     private const MISSING_ATTRIBUTE_CHECK = 'throwMissingAttributeExceptionIfApplicable';
@@ -373,6 +381,70 @@ class Post extends Model
     public function attachment(): HasMany
     {
         return $this->hasMany(Attachment::class, 'post_parent');
+    }
+
+    /**
+     * The featured image row (meta _thumbnail_id), or null when the post has none.
+     *
+     * @return HasOne<ThumbnailMeta, $this>
+     */
+    public function thumbnail(): HasOne
+    {
+        return $this->hasOne(ThumbnailMeta::class, 'post_id')->where('meta_key', self::THUMBNAIL_KEY);
+    }
+
+    /**
+     * The full URL of the featured image, or null. Not in $appends, so
+     * serializing posts never queries thumbnails.
+     */
+    public function getImageAttribute(): ?string
+    {
+        $thumbnail = $this->getRelationValue('thumbnail');
+
+        return $thumbnail instanceof ThumbnailMeta ? $thumbnail->url() : null;
+    }
+
+    /**
+     * Eager-loads the featured image and its media meta, so image URLs,
+     * sizes, srcsets and alt text of the whole result need no further
+     * queries.
+     *
+     * @param  \Illuminate\Database\Eloquent\Builder<static>  $query
+     * @return \Illuminate\Database\Eloquent\Builder<static>
+     */
+    public function scopeWithThumbnail(\Illuminate\Database\Eloquent\Builder $query): \Illuminate\Database\Eloquent\Builder
+    {
+        return $query->with(['thumbnail.attachment' => static function (BelongsTo $relation): void {
+            $relation->getModel()->scopeWithMedia($relation->getQuery());
+        }]);
+    }
+
+    /**
+     * Makes the attachment the featured image (meta _thumbnail_id).
+     *
+     * @throws InvalidArgumentException for an ID below 1 or an unsaved attachment
+     */
+    public function setThumbnail(Attachment|int $attachment): void
+    {
+        $id = $attachment instanceof Attachment
+            ? ($attachment->exists ? $attachment->getKey() : null)
+            : $attachment;
+
+        if (! is_numeric($id) || (int) $id < 1) {
+            throw new InvalidArgumentException('A featured image must be a saved attachment or an ID above 0.');
+        }
+
+        $this->saveMeta(self::THUMBNAIL_KEY, (string) (int) $id);
+        $this->unsetRelation('thumbnail');
+    }
+
+    /**
+     * Removes the featured image.
+     */
+    public function removeThumbnail(): void
+    {
+        $this->deleteMeta(self::THUMBNAIL_KEY);
+        $this->unsetRelation('thumbnail');
     }
 
     /**
