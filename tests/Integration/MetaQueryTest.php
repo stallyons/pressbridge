@@ -212,6 +212,7 @@ class MetaQueryTest extends IntegrationTestCase
         $connection->disableQueryLog();
 
         $this->assertCount(100, $posts);
+        $this->assertFalse($posts->first()->meta->isComplete());
         $this->assertLessThanOrEqual(3, $queries);
         $this->assertEquals($expected, $actual);
     }
