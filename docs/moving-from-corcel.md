@@ -53,7 +53,10 @@ If you have no `config/pressbridge.php` yet, PressBridge reads your old `config/
 | Passwords | Only phpass `$P$` hashes | All formats, including WordPress 6.8+ `$wp$2y$` bcrypt, plain bcrypt, Argon2 and legacy MD5 | WordPress 6.8 changed hashing (#655) |
 | New password hashes | phpass | `auto`: WP bcrypt when the site is known to be 6.8+, otherwise phpass | Never lock users out of older WordPress |
 | `MenuItem::parent()` | Could return the parent post instead of the parent menu item | Returns the parent **menu item** | Bug fix (#520, #436, #365) |
-| `ThumbnailMeta::size()` | Returned an array, or a string fallback | Always returns an `ImageSize` object (`url`, `width`, `height`, `mime_type`; array access still works) | Consistent return type (#545) |
+| `ThumbnailMeta::size()` | Returned an array, or a string fallback | Always returns an `ImageSize` object (`url`, `width`, `height`, `mime_type`, `file`; array access, including `mime-type`, still works). `Attachment::size()` too. Null only when the featured image's attachment was deleted | Consistent return type (#545) |
+| Attachment `url` | Returned `guid` | Built from `_wp_attached_file` and the site's upload settings (`siteurl`, `upload_path`, `upload_url_path`, or `media.base_url`); `guid` only when no file is recorded | `guid` is not a reliable URL: it keeps the old domain after a migration |
+| `$post->image` | Appended to every `toArray()` / JSON | Not appended; read `$post->image`, or `append('image')` | Serializing posts ran thumbnail queries for every post (#454) |
+| Setting a featured image | `$post->thumbnail->saveMeta(...)` by hand | `$post->setThumbnail($attachmentOrId)` and `removeThumbnail()` | One call that keeps the loaded relation fresh |
 | Dates | `$dates` property | `$casts` | `$dates` was removed in Laravel 10 (#642) |
 | WooCommerce orders | Posts storage only | HPOS **and** posts storage, detected automatically | HPOS has been the default since WooCommerce 8.2 (woo #42) |
 | ACF | Separate `corcel/acf` package | Built in; same `$post->acf->field` API | corcel/acf has been unreleased since 2020 |
@@ -80,6 +83,7 @@ If you have no `config/pressbridge.php` yet, PressBridge reads your old `config/
 - `deleteMeta()` (all rows with a key, or only those with a given value), `withMeta()`, and comparison operators and casts in `hasMeta()`.
 - `$metaCasts` (Laravel cast types for meta keys, applied by `$post->key` and `getMeta()`), `$metaAliases` (other names for meta keys, also accepted by `withMeta()`, `hasMeta()`, `doesntHaveMeta()` and `orderByMeta()`) and `getRawMeta()` (the uncast value).
 - `orderByMeta('price', 'asc', 'NUMERIC')` (chain it for several keys) and `doesntHaveMeta('price')`; both are new.
+- `Post::withThumbnail()`, `Attachment::withMedia()`, `sizes()` and `srcset()` on any attachment, and `Attachment::useUploadBaseUrl()` / `media.base_url` for a CDN.
 - `attachTerms()`, `detachTerms()` and `syncTerms()`, with term counts kept correct.
 - A table prefix per model (`$tablePrefix`), for tables outside the connection's prefix.
 - The `publishedIncludingOverdue()` scope; aliases can be written as well as read (`$post->title = 'New'` saves `post_title`).
