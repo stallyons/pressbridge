@@ -17,6 +17,7 @@ use Stallyons\PressBridge\Model\Tag;
 use Stallyons\PressBridge\Model\Taxonomy;
 use Stallyons\PressBridge\Model\Term;
 use Stallyons\PressBridge\Model\TermRelationship;
+use Stallyons\PressBridge\Tests\Support\Models\Genre;
 use Stallyons\PressBridge\Tests\Support\Models\PostWithCategories;
 use Stallyons\PressBridge\Tests\Support\WordPressSchema;
 use Stallyons\PressBridge\Tests\TestCase;
@@ -229,6 +230,22 @@ class TaxonomyTest extends TestCase
         $this->assertInstanceOf(Term::class, $term);
         $this->assertNull($term->hasOne(Category::class, 'term_id')->first());
         $this->assertInstanceOf(Tag::class, $term->hasOne(Tag::class, 'term_id')->first());
+    }
+
+    public function test_subclass_overriding_booted_keeps_its_constraint(): void
+    {
+        $this->assertSame([4], $this->ids(Genre::query()));
+        $this->assertTrue(Genre::$bootedRan);
+        $this->assertNull(Genre::query()->find(1));
+        $this->assertSame([1, 2, 3, 4, 9, 10], $this->ids(Genre::query()->withoutGlobalScope('taxonomy')));
+    }
+
+    public function test_where_has_through_a_constrained_subclass(): void
+    {
+        $this->db()->table('posts')->insert(['ID' => 4, 'post_title' => 'Tag only', 'post_type' => 'post']);
+        $this->db()->table('term_relationships')->insert(['object_id' => 4, 'term_taxonomy_id' => 3, 'term_order' => 0]);
+
+        $this->assertSame([1, 2, 3], $this->ids(PostWithCategories::query()->whereHas('categories'), 'ID'));
     }
 
     public function test_without_global_scope_removes_the_constraint(): void

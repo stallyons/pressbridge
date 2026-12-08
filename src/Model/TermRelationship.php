@@ -12,7 +12,9 @@ use Stallyons\PressBridge\Model;
  * A row of the WordPress term_relationships table: one object (post)
  * in one taxonomy term. The key is the pair (object_id, term_taxonomy_id);
  * getKeyName() gives object_id, as in Corcel, but saves and deletes match
- * both columns.
+ * both columns. find(), getKey() and is() look only at object_id, as in
+ * Corcel: find(5) gives one of object 5's rows, and two rows of the same
+ * object compare equal with is().
  *
  * Portions adapted from Corcel (MIT), see THIRD_PARTY_NOTICES.md
  *

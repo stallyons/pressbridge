@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Query\Builder as QueryBuilder;
+use Stallyons\PressBridge\Concerns\TaxonomyScope;
 use Stallyons\PressBridge\Model;
 use Stallyons\PressBridge\Model\Builder\TaxonomyBuilder;
 use Stallyons\PressBridge\Model\Meta\TermMeta;
@@ -41,6 +42,8 @@ use Stallyons\PressBridge\Model\Meta\TermMeta;
  */
 class Taxonomy extends Model
 {
+    use TaxonomyScope;
+
     /** The name of the global scope that constrains subclasses to their taxonomy. */
     public const SCOPE = 'taxonomy';
 
@@ -68,18 +71,6 @@ class Taxonomy extends Model
      * @var string|null
      */
     protected $taxonomy = null;
-
-    protected static function booted(): void
-    {
-        static::addGlobalScope(self::SCOPE, static function (Builder $query): void {
-            $model = $query->getModel();
-            $taxonomy = $model->taxonomy;
-
-            if (is_string($taxonomy) && $taxonomy !== '') {
-                $query->where($model->qualifyColumn('taxonomy'), $taxonomy);
-            }
-        });
-    }
 
     /**
      * @param  QueryBuilder  $query
