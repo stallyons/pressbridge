@@ -24,8 +24,7 @@ class MediaTest extends IntegrationTestCase
 
         $fixture = $this->fixture('7.1');
         Post::clearRegisteredPostTypes();
-        UploadUrl::override(null);
-        UploadUrl::flush();
+        UploadUrl::reset();
         Database::reset();
         Database::connect($this->connectionParams($fixture));
         $this->connected = true;
@@ -39,8 +38,7 @@ class MediaTest extends IntegrationTestCase
         }
 
         Post::clearRegisteredPostTypes();
-        UploadUrl::override(null);
-        UploadUrl::flush();
+        UploadUrl::reset();
         Database::reset();
         parent::tearDown();
     }

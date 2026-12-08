@@ -28,8 +28,7 @@ class AttachmentMediaTest extends TestCase
         parent::setUp();
 
         Post::clearRegisteredPostTypes();
-        UploadUrl::override(null);
-        UploadUrl::flush();
+        UploadUrl::reset();
         Database::reset();
         $this->capsule = Database::connect(['driver' => 'sqlite', 'database' => ':memory:']);
         WordPressSchema::create($this->db()->getPdo());
@@ -46,8 +45,7 @@ class AttachmentMediaTest extends TestCase
 
     protected function tearDown(): void
     {
-        UploadUrl::override(null);
-        UploadUrl::flush();
+        UploadUrl::reset();
         Database::reset();
         parent::tearDown();
     }

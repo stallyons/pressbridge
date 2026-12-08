@@ -99,6 +99,19 @@ final class UploadUrl
         self::$options = [];
     }
 
+    /**
+     * Forget every override (global and per connection) and the site
+     * options read so far.
+     *
+     * @internal For test suites.
+     */
+    public static function reset(): void
+    {
+        self::$globalOverride = null;
+        self::$connectionOverrides = [];
+        self::$options = [];
+    }
+
     private static function connectionName(Model $model): string
     {
         $name = $model->getConnectionName();
@@ -139,11 +152,12 @@ final class UploadUrl
      */
     private static function options(Model $model, string $connection): array
     {
-        $database = $model->getConnection();
-        $key = $connection."\0".$database->getTablePrefix();
+        $key = implode("\0", [$connection, $model->getTablePrefix(), (string) $model->getConnection()->getDatabaseName()]);
 
         if (! isset(self::$options[$key])) {
-            $rows = $database->table('options')
+            // A new query from the model's base query keeps the model's own
+            // table prefix (a per-model prefix swaps the query grammar).
+            $rows = $model->newModelQuery()->getQuery()->newQuery()->from('options')
                 ->whereIn('option_name', ['siteurl', 'upload_url_path', 'upload_path'])
                 ->get(['option_name', 'option_value']);
 

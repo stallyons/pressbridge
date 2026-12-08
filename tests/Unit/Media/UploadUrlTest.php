@@ -22,8 +22,7 @@ class UploadUrlTest extends TestCase
     {
         parent::setUp();
 
-        UploadUrl::override(null);
-        UploadUrl::flush();
+        UploadUrl::reset();
         Database::reset();
         $this->capsule = Database::connect(['driver' => 'sqlite', 'database' => ':memory:']);
         WordPressSchema::create($this->db()->getPdo());
@@ -31,9 +30,7 @@ class UploadUrlTest extends TestCase
 
     protected function tearDown(): void
     {
-        UploadUrl::override(null);
-        UploadUrl::override(null, 'shop');
-        UploadUrl::flush();
+        UploadUrl::reset();
         Database::reset();
         parent::tearDown();
     }
@@ -218,5 +215,38 @@ class UploadUrlTest extends TestCase
         UploadUrl::override('https://cdn.shop', 'shop');
         $this->assertSame('https://cdn.shop', UploadUrl::base($this->model('shop')));
         $this->assertSame('http://one.test/wp-content/uploads', UploadUrl::base($this->model()));
+    }
+
+    /**
+     * @group TC-041
+     */
+    #[Group('TC-041')]
+    public function test_bases_follow_the_model_table_prefix(): void
+    {
+        WordPressSchema::create($this->db()->getPdo(), 'wp_2_');
+        $this->options(['siteurl' => 'http://one.test']);
+        $this->db()->statement("INSERT INTO wp_2_options (option_name, option_value) VALUES ('siteurl', 'http://two.test')");
+
+        $this->assertSame('http://one.test/wp-content/uploads', UploadUrl::base($this->model()));
+        $this->assertSame('http://two.test/wp-content/uploads', UploadUrl::base($this->model()->setTablePrefix('wp_2_')));
+        $this->assertSame('http://one.test/wp-content/uploads', UploadUrl::base($this->model()->setTablePrefix('wp_')));
+    }
+
+    public function test_reset_clears_overrides_and_options(): void
+    {
+        $this->options(['siteurl' => 'http://example.test']);
+        UploadUrl::for($this->model(), 'a.jpg');
+        UploadUrl::override('https://global.example');
+        UploadUrl::override('https://wordpress.example', 'wordpress');
+
+        UploadUrl::reset();
+        $this->db()->enableQueryLog();
+
+        $this->assertSame('http://example.test/wp-content/uploads', UploadUrl::base($this->model()));
+        $this->assertCount(1, $this->db()->getQueryLog());
+
+        UploadUrl::override('https://wordpress.example', 'wordpress');
+        UploadUrl::reset();
+        $this->assertSame('http://example.test/wp-content/uploads', UploadUrl::base($this->model()));
     }
 }

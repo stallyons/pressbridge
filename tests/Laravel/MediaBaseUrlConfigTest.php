@@ -28,8 +28,7 @@ class MediaBaseUrlConfigTest extends TestCase
     {
         parent::setUp();
 
-        UploadUrl::override(null);
-        UploadUrl::flush();
+        UploadUrl::reset();
 
         foreach (['wp' => 'http://wp.test', 'shop' => 'http://shop.test'] as $connection => $siteUrl) {
             WordPressSchema::create($this->app['db']->connection($connection)->getPdo());
@@ -39,8 +38,7 @@ class MediaBaseUrlConfigTest extends TestCase
 
     protected function tearDown(): void
     {
-        UploadUrl::override(null);
-        UploadUrl::flush();
+        UploadUrl::reset();
 
         parent::tearDown();
     }
