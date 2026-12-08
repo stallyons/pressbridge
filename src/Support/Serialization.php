@@ -38,8 +38,10 @@ final class Serialization
      *   ("i:5; tail", "i:1;;", "b:0;;" yes). "i:5", "i:;", "d:1.5" never.
      * - s: "s:<digits>:" then a '"'. Strict: the value ends in '";' or '"}'
      *   ("s:3:\"abc\";", "s:1:\"x\"}", "s:1:x\";" yes; "s:1:\"x\";;",
-     *   "s:1:\"x\";}", "s:1:\"x\"z;" no). Loose: a ";" or "}" somewhere
-     *   after the quote ("s:1:\"x\"z;", "s:1:\"x\";x" yes; "s:3:\"abc\"" no).
+     *   "s:1:\"x\";}", "s:1:\"x\"z;" no). Loose: after the prefix, a '"'
+     *   and a ";" or "}" somewhere, in either order ("s:1:\"x\"z;",
+     *   "s:1:\"x\";x", "s:1:;x\"", "s:1:}x\"", "s:1:;\"", "s:1:;\"x",
+     *   "s:1:}\"" yes; "s:3:\"abc\"" and "s:1:x;" no).
      *   The declared length is not checked ("s:3:\"abcd\";" yes); a missing
      *   or non-numeric length is never accepted ("s:\"y\";", "s::\"y\";",
      *   "s:x:\"y\";", "s:;\"}" no).
@@ -56,7 +58,7 @@ final class Serialization
         'b' => ['b:'.self::NUMBER.';\z', 'b:'.self::NUMBER.';'],
         'i' => ['i:'.self::NUMBER.';\z', 'i:'.self::NUMBER.';'],
         'd' => ['d:'.self::NUMBER.';\z', 'd:'.self::NUMBER.';'],
-        's' => ['s:\d+:.*"[;}]\z', 's:\d+:.*".*[;}]'],
+        's' => ['s:\d+:.*"[;}]\z', 's:\d+:(?=.*")(?=.*[;}])'],
         'a' => ['a:\d+:.*[;}]\z', 'a:\d+:.*[;}]'],
         'O' => ['O:\d+:.*[;}]\z', 'O:\d+:.*[;}]'],
         'E' => ['E:\d+:.*[;}]\z', 'E:\d+:.*[;}]'],
