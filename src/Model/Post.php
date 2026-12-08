@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Stallyons\PressBridge\Model;
 
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Query\Builder;
 use InvalidArgumentException;
 use Stallyons\PressBridge\Concerns\Aliases;
@@ -47,7 +49,6 @@ use Stallyons\PressBridge\Model\Builder\PostBuilder;
  * @method static PostBuilder<static> type(string $type)
  * @method static PostBuilder<static> typeIn(array<int, string> $types)
  * @method static PostBuilder<static> slug(string $slug)
- * @method static PostBuilder<static> parent(int|string $id)
  * @method static PostBuilder<static> taxonomy(string $taxonomy, string|array<int, string> $terms)
  * @method static PostBuilder<static> search(string|array<int, string>|bool|null $terms = null)
  */
@@ -175,6 +176,46 @@ class Post extends Model
         $model->fireModelEvent('retrieved', false);
 
         return $model;
+    }
+
+    /**
+     * The parent post (post_parent), or null for a top-level row.
+     *
+     * @return BelongsTo<Post, $this>
+     */
+    public function parent(): BelongsTo
+    {
+        return $this->belongsTo(Post::class, 'post_parent');
+    }
+
+    /**
+     * Every row whose post_parent is this post, of any post type.
+     *
+     * @return HasMany<Post, $this>
+     */
+    public function children(): HasMany
+    {
+        return $this->hasMany(Post::class, 'post_parent');
+    }
+
+    /**
+     * Attachments of this post.
+     *
+     * @return HasMany<Attachment, $this>
+     */
+    public function attachment(): HasMany
+    {
+        return $this->hasMany(Attachment::class, 'post_parent');
+    }
+
+    /**
+     * Revisions of this post.
+     *
+     * @return HasMany<Post, $this>
+     */
+    public function revision(): HasMany
+    {
+        return $this->hasMany(Post::class, 'post_parent')->where('post_type', 'revision');
     }
 
     /**
