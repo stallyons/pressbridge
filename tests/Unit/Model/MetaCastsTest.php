@@ -1,0 +1,508 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Stallyons\PressBridge\Tests\Unit\Model;
+
+use Illuminate\Database\Capsule\Manager as Capsule;
+use Illuminate\Database\Connection;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
+use InvalidArgumentException;
+use LogicException;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
+use PHPUnit\Framework\Attributes\RequiresPhp;
+use Stallyons\PressBridge\Database;
+use Stallyons\PressBridge\Model\Post;
+use Stallyons\PressBridge\Tests\Support\Casts\RecordingCast;
+use Stallyons\PressBridge\Tests\Support\Enums\ChannelStatus;
+use Stallyons\PressBridge\Tests\Support\Models\Channel;
+use Stallyons\PressBridge\Tests\Support\WordPressSchema;
+use Stallyons\PressBridge\Tests\TestCase;
+use Throwable;
+
+class MetaCastsTest extends TestCase
+{
+    private Capsule $capsule;
+
+    /** Raw meta values of post 1, by key. */
+    private const RAW = [
+        'price' => '9.5',
+        'count' => '42',
+        'flag' => '1',
+        'tags' => '["news","tech"]',
+        'list' => '["x","y"]',
+        'launch' => '2026-12-08 10:30:00',
+        'day' => '2026-12-08',
+        'amount' => '3.14159',
+        'json_blob' => '{"a":1,"b":[2,3]}',
+        'label' => '123',
+        'channel_failures' => '10',
+        'secret' => 'shh',
+        'channel_status' => 'live',
+    ];
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        Post::clearRegisteredPostTypes();
+        Database::reset();
+        $this->capsule = Database::connect(['driver' => 'sqlite', 'database' => ':memory:']);
+        WordPressSchema::create($this->db()->getPdo());
+
+        for ($id = 1; $id <= 4; $id++) {
+            $this->db()->table('posts')->insert(['ID' => $id, 'post_title' => "Post $id", 'post_type' => 'post']);
+        }
+
+        foreach (self::RAW as $key => $value) {
+            $this->db()->table('postmeta')->insert(['post_id' => 1, 'meta_key' => $key, 'meta_value' => $value]);
+        }
+
+        // Post 2: empty strings. Post 3: no meta. Post 4: stored NULLs.
+        foreach (array_keys(self::RAW) as $key) {
+            $this->db()->table('postmeta')->insert(['post_id' => 2, 'meta_key' => $key, 'meta_value' => '']);
+            $this->db()->table('postmeta')->insert(['post_id' => 4, 'meta_key' => $key, 'meta_value' => null]);
+        }
+
+        $this->db()->table('postmeta')->insert([
+            ['post_id' => 1, 'meta_key' => 'post_title', 'meta_value' => 'Title from meta'],
+            ['post_id' => 1, 'meta_key' => 'headline', 'meta_value' => 'Headline from meta'],
+        ]);
+
+        RecordingCast::$calls = [];
+    }
+
+    protected function tearDown(): void
+    {
+        Model::preventAccessingMissingAttributes(false);
+        Database::reset();
+        parent::tearDown();
+    }
+
+    private function db(): Connection
+    {
+        /** @var Connection $connection */
+        $connection = $this->capsule->getConnection('wordpress');
+
+        return $connection;
+    }
+
+    private function channel(int $id = 1): Channel
+    {
+        $channel = Channel::query()->findOrFail($id);
+        $this->assertInstanceOf(Channel::class, $channel);
+
+        return $channel;
+    }
+
+    /**
+     * What Laravel gives for this raw value under this cast on a plain model.
+     */
+    private function laravel(string $type, mixed $raw): mixed
+    {
+        $model = new class extends Model
+        {
+            protected $guarded = [];
+        };
+        $model->mergeCasts(['value' => $type]);
+        $model->setRawAttributes(['value' => $raw]);
+
+        return $model->getAttribute('value');
+    }
+
+    private function startCounting(): void
+    {
+        $this->db()->flushQueryLog();
+        $this->db()->enableQueryLog();
+    }
+
+    private function queries(): int
+    {
+        return count($this->db()->getQueryLog());
+    }
+
+    /**
+     * @param  array<string, string>  $casts
+     */
+    private function setMetaCasts(Post $post, array $casts): void
+    {
+        (function () use ($casts): void {
+            $this->metaCasts = $casts;
+        })->call($post);
+    }
+
+    private function assertThrowsWith(string $class, callable $read, string ...$needles): void
+    {
+        try {
+            $read();
+        } catch (Throwable $e) {
+            $this->assertInstanceOf($class, $e);
+
+            foreach ($needles as $needle) {
+                $this->assertStringContainsString($needle, $e->getMessage());
+            }
+
+            return;
+        }
+
+        $this->fail("Expected $class.");
+    }
+
+    /**
+     * @group TC-038
+     */
+    #[Group('TC-038')]
+    public function test_meta_casts_and_aliases(): void
+    {
+        $channel = $this->channel();
+        $casts = [
+            'price' => 'float',
+            'count' => 'int',
+            'flag' => 'bool',
+            'tags' => 'array',
+            'list' => 'collection',
+            'launch' => 'datetime',
+            'day' => 'date:Y-m-d',
+            'amount' => 'decimal:2',
+            'json_blob' => 'json',
+            'label' => 'string',
+        ];
+
+        foreach ($casts as $key => $type) {
+            $expected = $this->laravel($type, self::RAW[$key]);
+            $actual = $channel->{$key};
+
+            if (is_object($expected)) {
+                $this->assertInstanceOf(get_class($expected), $actual, $key);
+                $this->assertEquals($expected, $actual, $key);
+            } else {
+                $this->assertSame($expected, $actual, $key);
+            }
+        }
+
+        $this->assertSame(9.5, $channel->price);
+        $this->assertSame(42, $channel->count);
+        $this->assertTrue($channel->flag);
+        $this->assertSame(['news', 'tech'], $channel->tags);
+        $this->assertEquals(new Collection(['x', 'y']), $channel->list);
+        $this->assertInstanceOf(Carbon::class, $channel->launch);
+        $this->assertSame('2026-12-08 10:30:00', $channel->launch->format('Y-m-d H:i:s'));
+        $this->assertSame('3.14', $channel->amount);
+        $this->assertSame(['a' => 1, 'b' => [2, 3]], $channel->json_blob);
+        $this->assertSame('123', $channel->label);
+
+        $this->assertSame(9.5, $channel->cost);
+        $this->assertSame($channel->price, $channel->cost);
+    }
+
+    /**
+     * Corcel issue 569: $casts and $aliases on meta keys.
+     */
+    public function test_corcel_style_casts_and_aliases_on_meta(): void
+    {
+        $channel = $this->channel();
+
+        $this->assertSame(10, $channel->channel_failures);
+        $this->assertSame(10, $channel->failures);
+        $this->assertNull($channel->secret);
+    }
+
+    public function test_get_meta_resolves_aliases_and_casts(): void
+    {
+        $channel = $this->channel();
+
+        $this->assertSame(9.5, $channel->getMeta('cost'));
+        $this->assertSame(9.5, $channel->getMeta('price'));
+        $this->assertSame(10, $channel->getMeta('channel_failures'));
+        $this->assertSame(10, $channel->getMeta('failures'));
+        $this->assertSame('9.5', $channel->getRawMeta('price'));
+        $this->assertNull($channel->getRawMeta('cost'));
+    }
+
+    public function test_meta_collection_stays_raw(): void
+    {
+        $channel = $this->channel();
+
+        $this->assertSame('9.5', $channel->meta->price);
+        $this->assertSame('10', $channel->meta->channel_failures);
+        $this->assertNull($channel->meta->cost);
+    }
+
+    public function test_isset_agrees_with_alias_reads(): void
+    {
+        $channel = $this->channel();
+
+        $this->assertTrue(isset($channel->cost));
+        $this->assertTrue(isset($channel->price));
+        $this->assertTrue(isset($channel->failures));
+        $this->assertTrue(isset($channel->channel_failures));
+        $this->assertFalse(empty($channel->failures));
+
+        $empty = $this->channel(3);
+
+        $this->assertFalse(isset($empty->cost));
+        $this->assertFalse(isset($empty->failures));
+        $this->assertTrue(empty($empty->cost));
+        $this->assertNull($empty->cost);
+        $this->assertNull($empty->failures);
+    }
+
+    public function test_null_stays_null_for_every_cast(): void
+    {
+        $keys = ['price', 'count', 'flag', 'tags', 'list', 'launch', 'day', 'amount', 'json_blob', 'label', 'cost', 'channel_failures', 'failures'];
+
+        foreach ([3, 4] as $id) {
+            $channel = $this->channel($id);
+
+            foreach ($keys as $key) {
+                $this->assertNull($channel->{$key}, "$key on post $id");
+                $this->assertNull($channel->getMeta($key), "getMeta($key) on post $id");
+            }
+        }
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function badCastTypes(): array
+    {
+        return [
+            'unknown' => ['nope'],
+            'encrypted' => ['encrypted'],
+            'encrypted array' => ['encrypted:array'],
+            'hashed' => ['hashed'],
+            'missing class' => ['App\\Casts\\Missing'],
+        ];
+    }
+
+    /**
+     * @dataProvider badCastTypes
+     */
+    #[DataProvider('badCastTypes')]
+    public function test_bad_meta_cast_type_throws_on_every_read(string $type): void
+    {
+        foreach ([1, 3] as $id) {
+            $channel = $this->channel($id);
+            $this->setMetaCasts($channel, ['x' => $type, 'price' => $type]);
+
+            foreach (['x', 'price', 'cost'] as $key) {
+                $needle = $key === 'cost' ? 'price' : $key;
+                $this->assertThrowsWith(InvalidArgumentException::class, fn () => $channel->{$key}, $needle, $type);
+                $this->assertThrowsWith(InvalidArgumentException::class, fn () => isset($channel->{$key}), $needle, $type);
+                $this->assertThrowsWith(InvalidArgumentException::class, fn () => empty($channel->{$key}), $needle, $type);
+                $this->assertThrowsWith(InvalidArgumentException::class, fn () => $channel->getMeta($key), $needle, $type);
+            }
+        }
+    }
+
+    public function test_meta_alias_shadowing_a_column_or_alias_throws(): void
+    {
+        $column = new class extends Post
+        {
+            /** @var array<string, string> */
+            protected static $metaAliases = ['post_title' => 'headline'];
+        };
+        $alias = new class extends Post
+        {
+            /** @var array<string, string> */
+            protected static $metaAliases = ['title' => 'headline'];
+        };
+        $empty = new class extends Post
+        {
+            /** @var array<string, string> */
+            protected static $metaAliases = ['kicker' => ''];
+        };
+        $self = new class extends Post
+        {
+            /** @var array<string, string> */
+            protected static $metaAliases = ['kicker' => 'kicker'];
+        };
+
+        foreach ([[$column, 'post_title'], [$alias, 'title'], [$empty, 'kicker'], [$self, 'kicker']] as [$model, $name]) {
+            $post = $model->newQuery()->findOrFail(1);
+
+            $this->assertThrowsWith(LogicException::class, fn () => $post->{$name}, $name);
+            $this->assertThrowsWith(LogicException::class, fn () => isset($post->{$name}), $name);
+            $this->assertThrowsWith(LogicException::class, fn () => $post->getMeta($name), $name);
+            $this->assertThrowsWith(LogicException::class, fn () => $post->getMeta('headline'), $name);
+        }
+    }
+
+    public function test_class_cast_receives_model_key_and_value_once(): void
+    {
+        $post = (new class extends Post
+        {
+            /** @var array<string, string> */
+            protected $metaCasts = ['price' => RecordingCast::class];
+        })->newQuery()->findOrFail(1);
+
+        $this->assertSame(['cast' => '9.5'], $post->price);
+        $this->assertCount(1, RecordingCast::$calls);
+        [$model, $key, $value, $attributes] = RecordingCast::$calls[0];
+        $this->assertSame($post, $model);
+        $this->assertSame('price', $key);
+        $this->assertSame('9.5', $value);
+        $this->assertSame($post->getAttributes(), $attributes);
+        $this->assertArrayNotHasKey('price', $post->getAttributes());
+    }
+
+    public function test_class_cast_from_corcel_style_casts_runs_once(): void
+    {
+        $post = (new class extends Post
+        {
+            /** @var array<string, string> */
+            protected $casts = ['price' => RecordingCast::class];
+
+            /** @var array<string, string> */
+            protected static $aliases = ['amount_paid' => 'price'];
+        })->newQuery()->findOrFail(1);
+
+        $this->assertSame(['cast' => '9.5'], $post->price);
+        $this->assertCount(1, RecordingCast::$calls);
+        $this->assertSame($post, RecordingCast::$calls[0][0]);
+
+        $this->assertSame(['cast' => '9.5'], $post->amount_paid);
+        $this->assertCount(2, RecordingCast::$calls);
+        $this->assertSame('price', RecordingCast::$calls[1][1]);
+    }
+
+    /**
+     * @requires PHP >= 8.1
+     */
+    #[RequiresPhp('>= 8.1')]
+    public function test_backed_enum_cast(): void
+    {
+        $post = (new class extends Post
+        {
+            /** @var array<string, string> */
+            protected $metaCasts = ['channel_status' => ChannelStatus::class];
+        })->newQuery()->findOrFail(1);
+
+        $this->assertSame(ChannelStatus::Live, $post->channel_status);
+        $this->assertSame(ChannelStatus::Live, $post->getMeta('channel_status'));
+        $this->assertSame('live', $post->meta->channel_status);
+    }
+
+    public function test_columns_are_never_redirected_to_meta(): void
+    {
+        $model = new class extends Post
+        {
+            /** @var array<string, string> */
+            protected $casts = ['post_title' => 'string'];
+
+            /** @var array<string, string> */
+            protected static $aliases = ['headline' => 'post_title'];
+        };
+
+        $post = $model->newQuery()->select('ID')->firstOrFail();
+        $this->startCounting();
+
+        $this->assertNull($post->post_title);
+        $this->assertNull($post->headline);
+        $this->assertFalse(isset($post->post_title));
+        $this->assertFalse(isset($post->headline));
+        $this->assertSame(0, $this->queries());
+        $this->assertFalse($post->relationLoaded('meta'));
+
+        $plain = Post::query()->select('ID')->firstOrFail();
+        $this->startCounting();
+        $this->assertNull($plain->post_title);
+        $this->assertNull($plain->post_content);
+        $this->assertSame(0, $this->queries());
+    }
+
+    public function test_empty_string_casts_like_laravel(): void
+    {
+        $channel = $this->channel(2);
+
+        foreach (['count' => 'int', 'price' => 'float', 'flag' => 'bool', 'label' => 'string'] as $key => $type) {
+            $this->assertSame($this->laravel($type, ''), $channel->{$key}, $key);
+        }
+
+        // Laravel 10 and later throw on '' under a decimal cast (Laravel 9 gives '0.00'): the meta read does the same.
+        try {
+            $expected = $this->laravel('decimal:2', '');
+        } catch (Throwable $e) {
+            $expected = $e;
+        }
+
+        try {
+            $actual = $channel->amount;
+        } catch (Throwable $e) {
+            $actual = $e;
+        }
+
+        $this->assertSame(is_object($expected) ? get_class($expected) : $expected, is_object($actual) ? get_class($actual) : $actual);
+
+        $this->assertSame(0, $channel->count);
+        $this->assertSame(0.0, $channel->price);
+        $this->assertFalse($channel->flag);
+        $this->assertSame(0, $channel->channel_failures);
+    }
+
+    public function test_serialized_arrays_with_array_casts(): void
+    {
+        $this->db()->table('postmeta')->where('post_id', 1)->whereIn('meta_key', ['tags', 'list', 'json_blob'])->delete();
+        $this->db()->table('postmeta')->insert([
+            ['post_id' => 1, 'meta_key' => 'tags', 'meta_value' => serialize(['news', 'tech'])],
+            ['post_id' => 1, 'meta_key' => 'list', 'meta_value' => serialize(['a' => 1.0, 'b' => ['c' => 'd']])],
+            ['post_id' => 1, 'meta_key' => 'json_blob', 'meta_value' => serialize(['k' => 'v'])],
+        ]);
+
+        $channel = $this->channel();
+
+        $this->assertSame(['news', 'tech'], $channel->tags);
+        $this->assertInstanceOf(Collection::class, $channel->list);
+        $this->assertSame(['a' => 1.0, 'b' => ['c' => 'd']], $channel->list->all());
+        $this->assertSame(['k' => 'v'], $channel->json_blob);
+        $this->assertSame(['news', 'tech'], $channel->getMeta('tags'));
+    }
+
+    public function test_casts_do_not_leak_between_reads(): void
+    {
+        $channel = $this->channel();
+        $attributes = $channel->getAttributes();
+        $casts = $channel->getCasts();
+
+        $this->assertSame(9.5, $channel->price);
+        $this->assertSame(42, $channel->count);
+        $this->assertSame(10, $channel->failures);
+        $this->assertSame(9.5, $channel->cost);
+        $this->assertSame('123', $channel->label);
+        $this->assertSame(9.5, $channel->price);
+
+        $this->assertSame($attributes, $channel->getAttributes());
+        $this->assertSame($casts, $channel->getCasts());
+        $this->assertFalse($channel->isDirty());
+        $this->assertArrayNotHasKey('price', $channel->getCasts());
+
+        $other = $this->channel();
+        $this->assertSame(42, $other->count);
+        $this->assertSame($casts, $other->getCasts());
+    }
+
+    public function test_casts_and_aliases_work_with_partial_meta(): void
+    {
+        $this->startCounting();
+        $channel = Channel::withMeta(['price'])->findOrFail(1);
+        $this->assertInstanceOf(Channel::class, $channel);
+        $this->assertSame(2, $this->queries());
+
+        $this->assertSame(9.5, $channel->price);
+        $this->assertSame(9.5, $channel->cost);
+        $this->assertSame(9.5, $channel->getMeta('cost'));
+        $this->assertSame(2, $this->queries());
+
+        $other = Channel::withMeta(['count'])->findOrFail(1);
+        $this->assertInstanceOf(Channel::class, $other);
+        $this->assertSame(4, $this->queries());
+        $this->assertSame(9.5, $other->cost);
+        $this->assertSame(5, $this->queries());
+        $this->assertSame(10, $other->failures);
+        $this->assertSame(42, $other->count);
+        $this->assertSame(5, $this->queries());
+    }
+}

@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace Stallyons\PressBridge\Concerns;
 
 use Closure;
+use Illuminate\Contracts\Database\Eloquent\Castable;
+use Illuminate\Contracts\Database\Eloquent\CastsAttributes;
+use Illuminate\Contracts\Database\Eloquent\CastsInboundAttributes;
 use Illuminate\Database\Connection;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -12,6 +15,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Collection;
 use InvalidArgumentException;
 use LogicException;
+use ReflectionClass;
 use Stallyons\PressBridge\Model\Meta\Meta;
 use Stallyons\PressBridge\Model\Meta\MetaCollection;
 use Stallyons\PressBridge\Model\Meta\MetaRelation;
@@ -29,6 +33,26 @@ use WeakMap;
  */
 trait MetaFields
 {
+    /**
+     * Casts applied when meta is read through the model ($post->price or
+     * getMeta('price')), by meta key or meta alias. Any type $casts takes,
+     * except the encrypted and hashed casts. $post->meta stays raw.
+     *
+     * @var array<string, string>
+     */
+    protected $metaCasts = [];
+
+    /**
+     * Other names for meta keys ('cost' => 'price'). Entries of parent
+     * classes are inherited; a subclass entry wins.
+     *
+     * @var array<string, string>
+     */
+    protected static $metaAliases = [];
+
+    /** @var array<class-string, array<string, string>> */
+    private static array $resolvedMetaAliases = [];
+
     /**
      * The key lists of the withMeta() eager loads, by their constraint.
      *
@@ -78,9 +102,23 @@ trait MetaFields
     }
 
     /**
-     * The value of the first meta row with this key, or null.
+     * The value of the first meta row with this key, or null. A meta alias
+     * reads its meta key, and a meta cast ($metaCasts, or a $casts entry on
+     * a key that is not a column or attribute) is applied.
      */
     public function getMeta(string $key): mixed
+    {
+        [$metaKey, $castKey, $probe] = $this->resolveMetaRead($key);
+        $value = $this->getRawMeta($metaKey);
+
+        return $probe === null ? $value : $this->castMetaValue($probe, $castKey, $value);
+    }
+
+    /**
+     * The unserialized value of the first meta row with exactly this key,
+     * or null: no alias, no cast.
+     */
+    public function getRawMeta(string $key): mixed
     {
         $meta = $this->getRelationValue('meta');
 
@@ -584,21 +622,286 @@ trait MetaFields
 
     /**
      * Whether $model->$key may fall back to meta: the model exists and the
-     * key is not a column, cast, accessor, method, relation or declared
-     * property. Classes with aliases also rule those out (see Post).
+     * key is not an attribute, table column, accessor, method, relation or
+     * declared property, nor a $casts entry the meta read cannot use.
+     * Classes with aliases also rule those out (see Post).
      */
     protected function usesMetaFallback(mixed $key): bool
     {
-        if (! $this->exists || ! is_string($key) || $key === '') {
-            return false;
+        return $this->exists && is_string($key) && $this->readsMetaKey($key);
+    }
+
+    /**
+     * Whether the key is a column of the model's table. Models that know
+     * their columns override this, so a column is never read from meta.
+     */
+    protected function isTableColumn(string $key): bool
+    {
+        return false;
+    }
+
+    /**
+     * The model's attribute aliases (name => column), when it has any.
+     *
+     * @return array<string, string>
+     */
+    protected function attributeAliases(): array
+    {
+        return [];
+    }
+
+    /**
+     * The meta key an attribute alias reads, when its target is not a
+     * column or attribute but a meta key.
+     */
+    private function aliasedMetaKey(string $name): ?string
+    {
+        $target = $this->attributeAliases()[$name] ?? null;
+
+        return $target !== null && $this->readsMetaKey($target) ? $target : null;
+    }
+
+    /**
+     * Whether a $casts entry for the key applies to meta: the key has a
+     * $casts entry of a type the meta read supports and is not an
+     * attribute, column, accessor, mutator, method or relation.
+     */
+    private function castsMetaKey(string $key): bool
+    {
+        return $this->metaCastFromCasts($key) !== null;
+    }
+
+    /**
+     * The meta aliases of this class and its parents, checked: a meta alias
+     * needs a target other than itself and must not shadow a column, an
+     * attribute alias, an accessor or a method.
+     *
+     * @return array<string, string>
+     */
+    private function metaAliases(): array
+    {
+        if (isset(self::$resolvedMetaAliases[static::class])) {
+            return self::$resolvedMetaAliases[static::class];
         }
 
-        return ! (array_key_exists($key, $this->attributes)
-            || array_key_exists($key, $this->getCasts())
+        $aliases = [];
+        $classes = array_reverse(array_merge([static::class], array_values(class_parents(static::class) ?: [])));
+
+        foreach ($classes as $class) {
+            $reflection = new ReflectionClass($class);
+
+            if (! $reflection->hasProperty('metaAliases')) {
+                continue;
+            }
+
+            $property = $reflection->getProperty('metaAliases');
+
+            if ($property->getDeclaringClass()->getName() !== $class || ! $property->isStatic()) {
+                continue;
+            }
+
+            if (PHP_VERSION_ID < 80100) {
+                $property->setAccessible(true);
+            }
+
+            $value = $property->getValue();
+
+            if (is_array($value)) {
+                $aliases = array_merge($aliases, $value);
+            }
+        }
+
+        $checked = [];
+
+        foreach ($aliases as $alias => $target) {
+            $alias = (string) $alias;
+
+            if (! is_string($target) || $target === '' || $target === $alias) {
+                throw new LogicException(sprintf(
+                    'The meta alias "%s" on %s needs a meta key other than itself as its target.',
+                    $alias,
+                    static::class
+                ));
+            }
+
+            $shadowed = match (true) {
+                $this->isTableColumn($alias) => 'the column',
+                array_key_exists($alias, $this->attributeAliases()) => 'the attribute alias',
+                $this->hasGetMutator($alias) || $this->hasAttributeMutator($alias) => 'the accessor',
+                method_exists($this, $alias) => 'the method',
+                default => null,
+            };
+
+            if ($shadowed !== null) {
+                throw new LogicException(sprintf(
+                    'The meta alias "%s" on %s shadows %s "%s": give the meta alias another name.',
+                    $alias,
+                    static::class,
+                    $shadowed,
+                    $alias
+                ));
+            }
+
+            $checked[$alias] = $target;
+        }
+
+        return self::$resolvedMetaAliases[static::class] = $checked;
+    }
+
+    /**
+     * Whether the key can name meta: it is not an attribute, table column,
+     * accessor, method, relation or declared property, and any $casts entry
+     * for it applies to meta.
+     */
+    private function readsMetaKey(string $key): bool
+    {
+        if ($key === ''
+            || array_key_exists($key, $this->attributes)
+            || $this->isTableColumn($key)
             || method_exists($this, $key)
             || property_exists($this, $key)
             || $this->relationLoaded($key)
             || $this->hasGetMutator($key)
-            || $this->hasAttributeMutator($key));
+            || $this->hasAttributeMutator($key)) {
+            return false;
+        }
+
+        return ! array_key_exists($key, $this->getCasts()) || $this->castsMetaKey($key);
+    }
+
+    /**
+     * Resolves a read: the meta key to fetch, the key whose cast applies and
+     * a model that casts it (null: no cast). The cast type is checked here,
+     * before anything is fetched.
+     *
+     * @return array{string, string, Model|null}
+     */
+    private function resolveMetaRead(string $name): array
+    {
+        $metaKey = $this->metaAliases()[$name] ?? $this->aliasedMetaKey($name) ?? $name;
+
+        foreach (array_unique([$name, $metaKey]) as $key) {
+            $probe = $this->metaCastFor($key);
+
+            if ($probe !== null) {
+                return [$metaKey, $key, $probe];
+            }
+        }
+
+        return [$metaKey, $metaKey, null];
+    }
+
+    /**
+     * The cast model for a key's $metaCasts entry, or its meta-eligible
+     * $casts entry. A $metaCasts entry of an unsupported type throws.
+     */
+    private function metaCastFor(string $key): ?Model
+    {
+        // Read as declared: a subclass may hold any value, which is checked here.
+        $casts = $this->metaSetting('metaCasts');
+
+        if (! is_array($casts) || ! array_key_exists($key, $casts)) {
+            return $this->metaCastFromCasts($key);
+        }
+
+        $type = $casts[$key];
+        $probe = is_string($type) ? $this->metaCastProbe($key, $type) : null;
+
+        if ($probe === null) {
+            throw new InvalidArgumentException(sprintf(
+                'The meta cast for "%s" has the unsupported type "%s": use a cast type that $casts takes, other than encrypted and hashed.',
+                $key,
+                is_string($type) ? $type : get_debug_type($type)
+            ));
+        }
+
+        return $probe;
+    }
+
+    private function metaCastFromCasts(string $key): ?Model
+    {
+        $type = $this->getCasts()[$key] ?? null;
+
+        if (! is_string($type)
+            || array_key_exists($key, $this->attributes)
+            || $this->isTableColumn($key)
+            || method_exists($this, $key)
+            || $this->relationLoaded($key)
+            || $this->hasGetMutator($key)
+            || $this->hasAttributeMutator($key)
+            || $this->hasSetMutator($key)
+            || $this->hasAttributeSetMutator($key)) {
+            return null;
+        }
+
+        return $this->metaCastProbe($key, $type);
+    }
+
+    /**
+     * A throwaway copy of this model whose only cast is $type on $key, so
+     * Laravel's own cast code runs on meta values without touching this
+     * model's casts, attributes or cast cache. Null when the meta read does
+     * not support the type (encrypted, hashed, unknown types and classes
+     * that are not casts or backed enums).
+     */
+    private function metaCastProbe(string $key, string $type): ?Model
+    {
+        $probe = clone $this;
+        $probe->casts = [$key => $type];
+        $normalized = $probe->getCastType($key);
+
+        if (str_starts_with($normalized, 'encrypted') || $normalized === 'hashed') {
+            return null;
+        }
+
+        if (in_array($normalized, static::$primitiveCastTypes, true)) {
+            return $probe;
+        }
+
+        $class = $probe->parseCasterClass($type);
+
+        if (! class_exists($class)) {
+            return null;
+        }
+
+        $supported = is_subclass_of($class, 'BackedEnum')
+            || is_subclass_of($class, CastsAttributes::class)
+            || is_subclass_of($class, CastsInboundAttributes::class)
+            || is_subclass_of($class, Castable::class);
+
+        return $supported ? $probe : null;
+    }
+
+    /**
+     * Casts a meta value with the probe's cast. Class casts get this model,
+     * the key, the value as read and this model's attributes. Arrays that
+     * WordPress serialized are already decoded: array and json casts keep
+     * them, collection wraps them.
+     */
+    private function castMetaValue(Model $probe, string $key, mixed $value): mixed
+    {
+        if ($probe->isClassCastable($key) && ! $probe->isEnumCastable($key)) {
+            $caster = $probe->resolveCasterClass($key);
+
+            return $caster instanceof CastsInboundAttributes
+                ? $value
+                : $caster->get($this, $key, $value, $this->attributes);
+        }
+
+        if (is_array($value) && $probe->isJsonCastable($key)) {
+            $type = $probe->getCastType($key);
+
+            if ($type === 'collection') {
+                return new Collection($value);
+            }
+
+            if ($type !== 'object') {
+                return $value;
+            }
+
+            $value = json_encode($value, JSON_PRESERVE_ZERO_FRACTION);
+        }
+
+        return $probe->castAttribute($key, $value);
     }
 }
