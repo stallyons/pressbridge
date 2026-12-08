@@ -24,38 +24,59 @@ final class LinkedTerms
      * lock, so the read sees links other transactions committed since this
      * one began, and they stay until it ends.
      *
+     * The links are read by object_id = ? and object_id IN (...), never by
+     * an OR with a subquery: MySQL runs that as a full index scan, and a
+     * locking read would then share-lock every link of every post.
+     *
      * @return list<int>
      */
     public static function ids(Post $post, bool $locking = false): array
     {
         $id = (int) $post->getKey();
+        $ids = self::linksOf($post, [$id], $locking);
 
-        $query = $post->newQueryWithoutScopes()->getQuery()->newQuery()
-            ->from('term_relationships as tr')
-            ->where(function (Builder $query) use ($id): void {
-                $query->where('tr.object_id', $id)
-                    ->orWhereIn('tr.object_id', function (Builder $children) use ($id): void {
-                        $children->from('posts')->select('ID')
-                            ->where('post_parent', $id)
-                            ->where('post_type', 'attachment');
-                    });
-            })
-            ->distinct()
-            ->orderBy('tr.term_taxonomy_id');
-
-        if ($locking) {
-            $query->sharedLock();
-        }
-
-        $ids = $query
-            ->pluck('tr.term_taxonomy_id')
+        $children = array_values(self::query($post)
+            ->from('posts')
+            ->where('post_parent', $id)
+            ->where('post_type', 'attachment')
+            ->pluck('ID')
             ->map(static fn ($value): int => (int) $value)
-            ->all();
+            ->all());
+
+        if ($children !== []) {
+            $ids = array_merge($ids, self::linksOf($post, $children, $locking));
+        }
 
         $ids = array_values(array_unique($ids));
         sort($ids);
 
         return $ids;
+    }
+
+    /**
+     * @param  list<int>  $objectIds
+     * @return list<int>
+     */
+    private static function linksOf(Post $post, array $objectIds, bool $locking): array
+    {
+        $query = self::query($post)->from('term_relationships');
+        count($objectIds) === 1
+            ? $query->where('object_id', $objectIds[0])
+            : $query->whereIn('object_id', $objectIds);
+
+        if ($locking) {
+            $query->sharedLock();
+        }
+
+        return array_values($query
+            ->pluck('term_taxonomy_id')
+            ->map(static fn ($value): int => (int) $value)
+            ->all());
+    }
+
+    private static function query(Post $post): Builder
+    {
+        return $post->newQueryWithoutScopes()->getQuery()->newQuery();
     }
 
     /**

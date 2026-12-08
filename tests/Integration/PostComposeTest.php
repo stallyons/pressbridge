@@ -254,9 +254,8 @@ class PostComposeTest extends IntegrationTestCase
         $posts = '`'.$this->db()->getTablePrefix().'posts`';
         $relationships = '`'.$this->db()->getTablePrefix().'term_relationships`';
         $rowUpdate = $this->firstIndex($queries, static fn (string $q): bool => str_starts_with($q, 'update '.$posts));
-        $recollect = $this->firstIndex($queries, static fn (string $q): bool => str_starts_with($q, 'select distinct')
-            && str_contains($q, 'from '.$relationships.' as ')
-            && str_contains($q, 'post_parent')
+        $recollect = $this->firstIndex($queries, static fn (string $q): bool => str_contains($q, 'from '.$relationships)
+            && str_contains($q, '`object_id` = ?')
             && str_ends_with(rtrim($q), 'lock in share mode'));
 
         $this->assertNotNull($rowUpdate);
@@ -266,6 +265,42 @@ class PostComposeTest extends IntegrationTestCase
         $this->assertSame($tagCount + 1, $this->storedCount($tag), 'the late link is counted');
         foreach ([$news, $tag] as $ttId) {
             $this->assertSame(TermCounter::count($draft, $ttId), $this->storedCount($ttId), "count of {$ttId}");
+        }
+    }
+
+    /**
+     * The locking reads of a post's links must use the object_id index
+     * (object_id = ? or object_id IN (...)), not an OR with a subquery,
+     * which MySQL runs as a full index scan that share-locks every link.
+     *
+     * @group TC-021
+     */
+    #[Group('TC-021')]
+    public function test_locking_link_reads_use_the_object_id_index(): void
+    {
+        $attachment = (int) $this->rowNamed('pb-pixel')['ID'];
+        $draft = Post::compose()->title('PB Sargable')->terms('category', ['PB News'])->save();
+        $this->db()->table('posts')->where('ID', $attachment)->update(['post_parent' => $draft->ID]);
+
+        $this->db()->flushQueryLog();
+        $this->db()->enableQueryLog();
+        Post::compose($draft)->status('publish')->save();
+        $queries = array_map(
+            static fn (array $entry): string => strtolower((string) $entry['query']),
+            $this->db()->getQueryLog()
+        );
+        $this->db()->disableQueryLog();
+
+        $relationships = '`'.$this->db()->getTablePrefix().'term_relationships`';
+        $linkReads = array_values(array_filter($queries, static fn (string $q): bool => str_contains($q, 'from '.$relationships)
+            && preg_match('/where (`[a-z0-9_]+`\.)?`object_id`/', $q) === 1
+            && str_ends_with(rtrim($q), 'lock in share mode')));
+
+        $this->assertCount(2, $linkReads, 'one read for the post, one for its attachment');
+        foreach ($linkReads as $query) {
+            $this->assertStringNotContainsString(' or ', $query);
+            $this->assertStringNotContainsString('(select', $query);
+            $this->assertMatchesRegularExpression('/where `object_id` (= \?|in \()/', $query);
         }
     }
 

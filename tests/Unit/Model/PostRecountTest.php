@@ -103,6 +103,20 @@ class PostRecountTest extends TestCase
         $this->assertSame(1, $this->termCount(12));
     }
 
+    public function test_publishing_parent_recounts_terms_of_every_attachment(): void
+    {
+        $this->db()->table('posts')->insert(['ID' => 4, 'post_type' => 'attachment', 'post_status' => 'inherit', 'post_parent' => 1]);
+        $this->db()->table('terms')->insert(['term_id' => 3, 'name' => 'u', 'slug' => 'u', 'term_group' => 0]);
+        $this->db()->table('term_taxonomy')->insert(['term_taxonomy_id' => 13, 'term_id' => 3, 'taxonomy' => 'post_tag', 'description' => '', 'parent' => 0, 'count' => 0]);
+        $this->db()->table('term_relationships')->insert(['object_id' => 4, 'term_taxonomy_id' => 13, 'term_order' => 0]);
+
+        $post = $this->post(1);
+        $post->post_status = 'publish';
+        $post->save();
+
+        $this->assertSame([1, 1, 1], [$this->termCount(11), $this->termCount(12), $this->termCount(13)]);
+    }
+
     public function test_attachment_parent_change_recounts(): void
     {
         $attachment = $this->post(3);
