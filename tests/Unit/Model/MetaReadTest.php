@@ -113,6 +113,10 @@ class MetaReadTest extends TestCase
         $this->assertInstanceOf(Collection::class, $post->children);
         $this->assertInstanceOf(MetaCollection::class, $post->meta);
         $this->assertSame('meta title', $post->meta->title);
+        $this->assertTrue(isset($post->post_title));
+        $this->assertTrue(isset($post->title));
+        $this->assertTrue(isset($post->children));
+        $this->assertSame('Column title', $post->getAttribute('title'));
     }
 
     public function test_unsaved_post_has_no_meta_fallback(): void

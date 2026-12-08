@@ -8,7 +8,9 @@ use Illuminate\Database\Capsule\Manager as Capsule;
 use Illuminate\Database\Connection;
 use Illuminate\Events\Dispatcher;
 use Illuminate\Support\Collection;
+use InvalidArgumentException;
 use LogicException;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Stallyons\PressBridge\Database;
 use Stallyons\PressBridge\Model\Meta\PostMeta;
 use Stallyons\PressBridge\Model\Post;
@@ -118,6 +120,75 @@ class MetaWriteTest extends TestCase
         $this->assertSame(0, $post->deleteMeta('pb_multi'));
         $this->assertSame(1, $post->deleteMeta('pb_array', ['size' => 'large']));
         $this->assertSame([], $this->stored('pb_array'));
+    }
+
+    public function test_delete_meta_with_an_empty_value_deletes_every_row_with_the_key(): void
+    {
+        $post = $this->post();
+
+        $this->assertSame(2, $post->deleteMeta('pb_multi', ''));
+        $this->assertSame([], $this->stored('pb_multi'));
+        $this->assertSame(1, $post->deleteMeta('subtitle', false));
+        $this->assertSame([], $this->stored('subtitle'));
+    }
+
+    /**
+     * @return array<string, array{string, array<int|string, mixed>}>
+     */
+    public static function invalidWrites(): array
+    {
+        $closure = fn () => 1;
+
+        return [
+            'saveMeta: closure after a valid pair' => ['saveMeta', [['a' => 1, 'b' => $closure]]],
+            'createMeta: closure after a valid pair' => ['createMeta', [['a' => 1, 'b' => $closure]]],
+            'saveMeta: list keys' => ['saveMeta', [['a', 'b']]],
+            'createMeta: list keys' => ['createMeta', [['a', 'b']]],
+            'saveMeta: empty key after a valid pair' => ['saveMeta', [['a' => 1, '' => 2]]],
+            'createMeta: empty key after a valid pair' => ['createMeta', [['a' => 1, '' => 2]]],
+            'saveMeta: empty key' => ['saveMeta', ['', 'x']],
+            'createMeta: empty key' => ['createMeta', ['', 'x']],
+            'saveMeta: "0" key' => ['saveMeta', ['0', 'x']],
+            'createMeta: closure' => ['createMeta', ['a', $closure]],
+            'deleteMeta: empty key' => ['deleteMeta', ['']],
+        ];
+    }
+
+    /**
+     * @dataProvider invalidWrites
+     *
+     * @param  array<int|string, mixed>  $arguments
+     */
+    #[DataProvider('invalidWrites')]
+    public function test_invalid_writes_throw_before_any_query(string $method, array $arguments): void
+    {
+        $before = $this->db()->table('postmeta')->orderBy('meta_id')->get()->map(fn ($row) => (array) $row)->all();
+        $queries = 0;
+        $this->db()->listen(function () use (&$queries): void {
+            $queries++;
+        });
+
+        try {
+            $this->post()->{$method}(...$arguments);
+            $this->fail($method.' should throw');
+        } catch (InvalidArgumentException) {
+            // expected
+        }
+
+        $this->assertSame(1, $queries, 'only the post itself was loaded');
+        $after = $this->db()->table('postmeta')->orderBy('meta_id')->get()->map(fn ($row) => (array) $row)->all();
+        $this->assertSame($before, $after);
+    }
+
+    public function test_numeric_keys_can_be_written_one_at_a_time(): void
+    {
+        $post = $this->post();
+
+        $this->assertTrue($post->saveMeta('5', 'five'));
+        $post->createMeta('6', 'six');
+
+        $this->assertSame(['five'], $this->stored('5'));
+        $this->assertSame(['six'], $this->stored('6'));
     }
 
     public function test_writes_refresh_loaded_meta(): void

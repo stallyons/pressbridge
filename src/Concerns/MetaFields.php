@@ -6,6 +6,7 @@ namespace Stallyons\PressBridge\Concerns;
 
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Collection;
+use InvalidArgumentException;
 use LogicException;
 use Stallyons\PressBridge\Model\Meta\Meta;
 use Stallyons\PressBridge\Model\Meta\MetaCollection;
@@ -55,27 +56,31 @@ trait MetaFields
      * an array of key => value pairs to save several. Always true on success,
      * even when the value did not change.
      *
+     * Every key and value is checked before the first query: an empty key,
+     * a list instead of key => value pairs, or a value that cannot be stored
+     * (a closure, a resource) throws InvalidArgumentException and nothing
+     * is written.
+     *
      * @param  string|array<string, mixed>  $key
      */
     public function saveMeta(string|array $key, mixed $value = null): bool
     {
         $this->requireSavedForMeta();
 
-        $pairs = is_array($key) ? $key : [$key => $value];
+        $pairs = $this->metaPairs($key, $value);
 
         try {
-            foreach ($pairs as $name => $item) {
-                $name = (string) $name;
+            foreach ($pairs as [$name, $stored]) {
                 $rows = $this->meta()->where('meta_key', $name)->get();
 
                 if ($rows->isEmpty()) {
-                    $this->meta()->create(['meta_key' => $name, 'meta_value' => Serialization::toStorage($item)]);
+                    $this->meta()->create(['meta_key' => $name, 'meta_value' => $stored]);
 
                     continue;
                 }
 
                 foreach ($rows as $row) {
-                    $row->meta_value = Serialization::toStorage($item);
+                    $row->meta_value = $stored;
 
                     if (! $row->save()) {
                         return false;
@@ -92,6 +97,7 @@ trait MetaFields
     /**
      * Adds a meta row even when the key exists (WordPress's add_*_meta with
      * unique = false). An array of key => value pairs adds one row each.
+     * Keys and values are checked first, as in saveMeta().
      *
      * @param  string|array<string, mixed>  $key
      * @return Meta|Collection<int, Meta>
@@ -100,21 +106,20 @@ trait MetaFields
     {
         $this->requireSavedForMeta();
 
+        $pairs = $this->metaPairs($key, $value);
+
         try {
             if (is_array($key)) {
                 $created = new Collection;
 
-                foreach ($key as $name => $item) {
-                    $created->push($this->meta()->create([
-                        'meta_key' => (string) $name,
-                        'meta_value' => Serialization::toStorage($item),
-                    ]));
+                foreach ($pairs as [$name, $stored]) {
+                    $created->push($this->meta()->create(['meta_key' => $name, 'meta_value' => $stored]));
                 }
 
                 return $created;
             }
 
-            return $this->meta()->create(['meta_key' => $key, 'meta_value' => Serialization::toStorage($value)]);
+            return $this->meta()->create(['meta_key' => $pairs[0][0], 'meta_value' => $pairs[0][1]]);
         } finally {
             $this->forgetLoadedMeta();
         }
@@ -122,15 +127,17 @@ trait MetaFields
 
     /**
      * Deletes every meta row with the key, or only those whose stored value
-     * equals the storage form of $value. Returns the number of rows deleted.
+     * equals the storage form of $value. As in WordPress, a null, '' or
+     * false $value means no value filter. Returns the number of rows deleted.
      */
     public function deleteMeta(string $key, mixed $value = null): int
     {
         $this->requireSavedForMeta();
+        $this->checkMetaKey($key);
 
         $query = $this->meta()->where('meta_key', $key);
 
-        if ($value !== null) {
+        if ($value !== null && $value !== '' && $value !== false) {
             $query->where('meta_value', Serialization::toStorage($value));
         }
 
@@ -138,6 +145,45 @@ trait MetaFields
             return (int) $query->delete();
         } finally {
             $this->forgetLoadedMeta();
+        }
+    }
+
+    /**
+     * Keys checked and values in their storage form, before any query runs.
+     *
+     * @param  string|array<array-key, mixed>  $key
+     * @return list<array{string, string}>
+     */
+    private function metaPairs(string|array $key, mixed $value): array
+    {
+        if (! is_array($key)) {
+            $this->checkMetaKey($key);
+
+            return [[$key, Serialization::toStorage($value)]];
+        }
+
+        $pairs = [];
+
+        foreach ($key as $name => $item) {
+            // PHP turns numeric string keys into integers: those cannot be told apart from a list.
+            if (! is_string($name)) {
+                throw new InvalidArgumentException('Meta keys must be strings: pass key => value pairs, not a list (save numeric keys one at a time).');
+            }
+
+            $this->checkMetaKey($name);
+            $pairs[] = [$name, Serialization::toStorage($item)];
+        }
+
+        return $pairs;
+    }
+
+    /**
+     * WordPress refuses empty meta keys ('' and '0').
+     */
+    private function checkMetaKey(string $key): void
+    {
+        if ($key === '' || $key === '0') {
+            throw new InvalidArgumentException('A meta key cannot be empty.');
         }
     }
 
