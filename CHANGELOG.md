@@ -38,6 +38,7 @@ Work towards **2.0.0** (Laravel 9–13, PHP 8.0–8.5).
 - `User` model with Corcel's aliases (`login`, `email`, `slug`, `url`, `created_at`, and the `nickname`, `first_name`, `last_name` and `description` meta), `avatar`, usermeta, `$user->posts` and `$post->author`; `description` is appended to `toArray()` / JSON, and `user_pass` and `user_activation_key` are hidden.
 - Roles and capabilities: `roles()`, `hasRole()`, `capabilities()`, `hasCapability()` and `roleDefinitions()` read what WordPress stores (custom roles included), and the `User::role()` scope finds users by role.
 - `assignRole()` and `removeRole()` write the capabilities row and `user_level` the way WordPress writes them, in one transaction.
+- `hasCapability()` denies the capabilities WordPress decides from its configuration (`do_not_allow`, file editing, plugin, theme, core and language updates, unfiltered HTML and uploads) unless they are listed in the new config key `capabilities.allow`, and on a multisite database also the user, plugin, theme, core and `unfiltered_html` capabilities WordPress keeps for super admins.
 
 ### Fixed
 - `Taxonomy::parent()` joins on the parent term's `term_id`, which is what WordPress stores in the `parent` column. Corcel joined on `term_taxonomy_id` and returned the wrong row wherever the two IDs differ.

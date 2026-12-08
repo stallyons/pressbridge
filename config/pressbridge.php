@@ -48,6 +48,21 @@ return [
         ],
     ],
 
+    'capabilities' => [
+        // WordPress grants some capabilities only when its own configuration
+        // allows them (wp-config.php constants such as DISALLOW_FILE_EDIT,
+        // DISALLOW_FILE_MODS and DISALLOW_UNFILTERED_HTML, and server checks):
+        // unfiltered_upload, unfiltered_html, edit_files, edit_plugins,
+        // edit_themes, install_plugins, install_themes, update_plugins,
+        // update_themes, delete_plugins, delete_themes, update_core,
+        // install_languages and update_languages. PressBridge cannot see that
+        // configuration, so hasCapability() denies them unless you list them
+        // here. Listed ones then follow the stored role and user grants.
+        // On a multisite database the user, plugin, theme, core and
+        // unfiltered_html capabilities stay denied even when listed.
+        'allow' => [],
+    ],
+
     'acf' => [
         // Make the ACF field reader available on models.
         'enabled' => true,

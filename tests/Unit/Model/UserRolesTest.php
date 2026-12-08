@@ -247,6 +247,28 @@ class UserRolesTest extends TestCase
         ));
     }
 
+    public function test_role_definitions_follow_a_table_prefix_change(): void
+    {
+        WordPressSchema::create($this->connection->getPdo(), 'wp_2_');
+        $this->connection->getPdo()->prepare('INSERT INTO wp_2_options (option_name, option_value) VALUES (?, ?)')->execute([
+            'wp_2_user_roles',
+            serialize(['editor' => ['name' => 'Site editor', 'capabilities' => ['site_cap' => true]]]),
+        ]);
+        $this->user(1, ['editor' => true]);
+        $user = User::findOrFail(1);
+
+        $this->assertTrue($user->hasCapability('edit_posts'));
+        $this->assertSame(self::ROLES['editor'], $user->roleDefinitions()['editor']);
+
+        $user->setTablePrefix('wp_2_');
+
+        $this->assertSame(['editor' => ['name' => 'Site editor', 'capabilities' => ['site_cap' => true]]], $user->roleDefinitions());
+
+        $user->setTablePrefix(null);
+
+        $this->assertSame(self::ROLES['editor'], $user->roleDefinitions()['editor']);
+    }
+
     public function test_capabilities_meta_with_object_is_not_instantiated(): void
     {
         $this->user(1, 'O:8:"stdClass":2:{s:6:"editor";b:1;s:4:"read";b:1;}');

@@ -21,6 +21,7 @@ class ServiceProviderTest extends TestCase
             'rehash_on_login' => false,
             'application_passwords' => ['update_last_used' => false],
         ],
+        'capabilities' => ['allow' => []],
         'acf' => ['enabled' => true, 'json_paths' => []],
         'woocommerce' => ['order_storage' => 'auto'],
         'blocks' => ['renderers' => []],

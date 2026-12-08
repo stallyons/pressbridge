@@ -10,6 +10,7 @@ use Illuminate\Database\Query\Builder as QueryBuilder;
 use InvalidArgumentException;
 use LogicException;
 use RuntimeException;
+use Stallyons\PressBridge\Support\RuntimeCapabilities;
 use Stallyons\PressBridge\Support\Serialization;
 use Stallyons\PressBridge\Support\SiteOptions;
 
@@ -23,16 +24,19 @@ use Stallyons\PressBridge\Support\SiteOptions;
  *
  * Only primitive capabilities are answered. Meta capabilities (edit_post
  * with an ID), plugin filters and super admins need WordPress itself and are
- * not covered. On any doubt (missing or malformed data) the answer is "no".
+ * not covered. Capabilities WordPress decides from its configuration are
+ * denied (see RuntimeCapabilities). On any doubt (missing or malformed data)
+ * the answer is "no".
  */
 trait HasRoles
 {
     /**
-     * The role definitions read for this instance, once loaded.
+     * The role definitions read for this instance, by connection and table
+     * prefix.
      *
-     * @var array<string, array{name: string, capabilities: array<string, bool>}>|null
+     * @var array<string, array<string, array{name: string, capabilities: array<string, bool>}>>
      */
-    private ?array $loadedRoleDefinitions = null;
+    private array $loadedRoleDefinitions = [];
 
     /**
      * The usermeta key of the user's roles and own capabilities.
@@ -44,14 +48,17 @@ trait HasRoles
 
     /**
      * The roles defined in the <prefix>user_roles option, by role name. A
-     * missing or malformed option defines no roles. Read once per instance.
+     * missing or malformed option defines no roles. Read once per instance,
+     * connection and table prefix.
      *
      * @return array<string, array{name: string, capabilities: array<string, bool>}>
      */
     public function roleDefinitions(): array
     {
-        if ($this->loadedRoleDefinitions !== null) {
-            return $this->loadedRoleDefinitions;
+        $key = ($this->getConnectionName() ?? '')."\0".$this->getTablePrefix();
+
+        if (isset($this->loadedRoleDefinitions[$key])) {
+            return $this->loadedRoleDefinitions[$key];
         }
 
         $stored = SiteOptions::get($this, $this->getTablePrefix().'user_roles');
@@ -70,7 +77,7 @@ trait HasRoles
             ];
         }
 
-        return $this->loadedRoleDefinitions = $definitions;
+        return $this->loadedRoleDefinitions[$key] = $definitions;
     }
 
     /**
@@ -105,7 +112,10 @@ trait HasRoles
     /**
      * The user's capabilities: the capabilities of each role held, a later
      * role overriding an earlier one, then the user's own entries (role names
-     * included) overriding them all.
+     * included) overriding them all. Last, the capabilities WordPress decides
+     * at run time are set to false: do_not_allow always, the configuration-
+     * dependent ones unless listed in pressbridge.capabilities.allow, and on
+     * a multisite database the ones WordPress keeps for super admins.
      *
      * @return array<string, bool>
      */
@@ -124,7 +134,7 @@ trait HasRoles
             $capabilities[$capability] = $granted;
         }
 
-        return $capabilities;
+        return $this->withoutRuntimeCapabilities($capabilities);
     }
 
     /**
@@ -319,6 +329,55 @@ trait HasRoles
         }
 
         return $level;
+    }
+
+    /**
+     * Sets to false the granted capabilities that WordPress would deny at run
+     * time. The multisite check runs only when one of its capabilities is
+     * still granted.
+     *
+     * @param  array<string, bool>  $capabilities
+     * @return array<string, bool>
+     */
+    private function withoutRuntimeCapabilities(array $capabilities): array
+    {
+        $allowed = self::allowedRuntimeCapabilities();
+        $denied = RuntimeCapabilities::ALWAYS_DENIED;
+
+        foreach (RuntimeCapabilities::RUNTIME as $capability) {
+            if (! in_array($capability, $allowed, true)) {
+                $denied[] = $capability;
+            }
+        }
+
+        foreach ($denied as $capability) {
+            if ($capabilities[$capability] ?? false) {
+                $capabilities[$capability] = false;
+            }
+        }
+
+        $granted = array_filter(RuntimeCapabilities::MULTISITE_DENIED, static fn (string $capability): bool => $capabilities[$capability] ?? false);
+
+        if ($granted !== [] && RuntimeCapabilities::isMultisite($this->getConnection(), $this->getTablePrefix())) {
+            foreach ($granted as $capability) {
+                $capabilities[$capability] = false;
+            }
+        }
+
+        return $capabilities;
+    }
+
+    /**
+     * The names in pressbridge.capabilities.allow (none without a Laravel
+     * config).
+     *
+     * @return list<string>
+     */
+    private static function allowedRuntimeCapabilities(): array
+    {
+        $allowed = static::config()?->get('pressbridge.capabilities.allow');
+
+        return is_array($allowed) ? array_values(array_filter($allowed, 'is_string')) : [];
     }
 
     /**
