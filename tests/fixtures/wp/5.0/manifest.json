@@ -289,6 +289,55 @@
                 "author"
             ]
         },
+        "pbassign": {
+            "id": 9,
+            "password": "pb-pbassign-pass",
+            "roles": [
+                "subscriber",
+                "author"
+            ]
+        },
+        "pbassign_twin": {
+            "id": 10,
+            "password": "pb-pbassign_twin-pass",
+            "roles": [
+                "subscriber"
+            ]
+        },
+        "pbcaps": {
+            "id": 6,
+            "password": "pb-pbcaps-pass",
+            "roles": [
+                "subscriber"
+            ]
+        },
+        "pbcustom": {
+            "id": 7,
+            "password": "pb-pbcustom-pass",
+            "roles": [
+                "pb_role"
+            ]
+        },
+        "pbgone": {
+            "id": 8,
+            "password": "pb-pbgone-pass",
+            "roles": []
+        },
+        "pbremove": {
+            "id": 11,
+            "password": "pb-pbremove-pass",
+            "roles": [
+                "author"
+            ]
+        },
+        "pbremove_twin": {
+            "id": 12,
+            "password": "pb-pbremove_twin-pass",
+            "roles": [
+                "editor",
+                "author"
+            ]
+        },
         "subscriber1": {
             "id": 4,
             "password": "pb-subscriber1-pass",
