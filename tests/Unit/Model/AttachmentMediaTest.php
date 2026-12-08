@@ -423,4 +423,31 @@ class AttachmentMediaTest extends TestCase
         $this->assertSame('https://cdn.x/2024/05/photo.jpg', $attachment->url);
         $this->assertSame('https://cdn.x/2024/05/photo-300x200.jpg', $attachment->size('medium')->url);
     }
+
+    public function test_saved_metadata_is_read_on_the_next_size(): void
+    {
+        $attachment = $this->find(10);
+        $this->assertSame(300, $attachment->size('medium')->width);
+
+        $metadata = self::photoMetadata();
+        $metadata['sizes']['medium'] = ['file' => 'photo-400x267.jpg', 'width' => 400, 'height' => 267];
+        $attachment->saveMeta('_wp_attachment_metadata', $metadata);
+
+        $this->assertSame(400, $attachment->size('medium')->width);
+        $this->assertSame(self::BASE.'2024/05/photo-400x267.jpg', $attachment->size('medium')->url);
+        $this->assertSame($metadata, $attachment->metadata());
+    }
+
+    public function test_metadata_follows_a_changed_meta_row(): void
+    {
+        $attachment = $this->find(10);
+        $this->assertSame(1200, $attachment->size()->width);
+
+        $row = $attachment->meta->first(static fn ($meta): bool => $meta->meta_key === '_wp_attachment_metadata');
+        $this->assertNotNull($row);
+        $row->meta_value = serialize(['width' => 640, 'height' => 480]);
+
+        $this->assertSame(640, $attachment->size()->width);
+        $this->assertSame(['full'], array_keys($attachment->sizes()));
+    }
 }

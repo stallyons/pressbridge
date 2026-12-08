@@ -7,6 +7,8 @@ namespace Stallyons\PressBridge\Model;
 use Illuminate\Database\Eloquent\Builder;
 use Stallyons\PressBridge\Media\ImageSize;
 use Stallyons\PressBridge\Media\UploadUrl;
+use Stallyons\PressBridge\Model\Meta\MetaCollection;
+use Stallyons\PressBridge\Support\Serialization;
 
 /**
  * A WordPress attachment (post type "attachment"): its file URL, image
@@ -27,6 +29,14 @@ class Attachment extends Post
     private const FULL = 'full';
 
     protected ?string $postType = 'attachment';
+
+    /**
+     * The last stored metadata value read and its parsed array, so the
+     * size methods parse it once per value.
+     *
+     * @var array{0: mixed, 1: array<array-key, mixed>}|null
+     */
+    private ?array $parsedMetadata = null;
 
     /**
      * The attachment fields toArray() adds (Corcel's list; it replaces Post's).
@@ -100,9 +110,15 @@ class Attachment extends Post
      */
     public function metadata(): array
     {
-        $metadata = $this->getMeta('_wp_attachment_metadata');
+        $meta = $this->getRelationValue('meta');
+        $raw = $meta instanceof MetaCollection ? $meta->storedValue('_wp_attachment_metadata') : null;
 
-        return is_array($metadata) ? $metadata : [];
+        if ($this->parsedMetadata === null || $this->parsedMetadata[0] !== $raw) {
+            $metadata = is_string($raw) ? Serialization::maybeUnserialize($raw) : $raw;
+            $this->parsedMetadata = [$raw, is_array($metadata) ? $metadata : []];
+        }
+
+        return $this->parsedMetadata[1];
     }
 
     /**
