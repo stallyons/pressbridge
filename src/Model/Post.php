@@ -424,4 +424,24 @@ class Post extends Model
 
         return $class;
     }
+
+    /**
+     * The post format slug ("video", "gallery"...), or false when the post has none.
+     */
+    public function getFormat(): string|false
+    {
+        $slug = $this->newQuery()->getQuery()->newQuery()
+            ->from('term_relationships')
+            ->join('term_taxonomy', 'term_taxonomy.term_taxonomy_id', '=', 'term_relationships.term_taxonomy_id')
+            ->join('terms', 'terms.term_id', '=', 'term_taxonomy.term_id')
+            ->where('term_relationships.object_id', $this->getKey())
+            ->where('term_taxonomy.taxonomy', 'post_format')
+            ->value('terms.slug');
+
+        if (! is_string($slug) || $slug === '') {
+            return false;
+        }
+
+        return str_starts_with($slug, 'post-format-') ? substr($slug, strlen('post-format-')) : $slug;
+    }
 }
