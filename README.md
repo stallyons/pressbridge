@@ -394,6 +394,64 @@ Page::compose()->title('About')->status('publish')->save();       // a page (any
 - A plain `$post->save()` that changes the status also recounts the post's terms, but it writes the row outside the recount's transaction; use `compose()` when the row and its counts must change together. On an edit that changes the status, type or parent, `compose()` locks the post's terms before its row, in the order term writes use, unless an `updating` observer is what changes them. The existing terms that `terms()` names by term ID, `Term` or `Taxonomy` model are locked in the same pass; terms named by slug or name are locked later, when the links are written. `save()` does not retry on its own: under heavy concurrent writes the database can still, rarely, end the transaction with a deadlock error (MySQL error 1213, SQLSTATE 40001). Nothing is written then, and the caller can run the same `save()` again.
 - As in WordPress, a slug is made unique without a lock, so two processes inserting posts with the same title at the same moment can both get the same slug.
 
+### Users
+
+```php
+use Stallyons\PressBridge\Model\Post;
+use Stallyons\PressBridge\Model\User;
+
+$user = User::find(1);
+$user->login;                                   // user_login (also: email, slug, url, created_at)
+$user->first_name;                              // usermeta (also: nickname, last_name, description)
+$user->avatar;                                  // https://secure.gravatar.com/avatar/<md5 of the email>?d=mm
+$user->posts;                                   // every post the user wrote (post_author), of any post type
+$user->meta;                                    // usermeta; saveMeta(), createMeta() and deleteMeta() work as on posts
+Post::find(1)->author;                          // the post's User
+
+User::withMeta()->get()->toArray();             // login, email, slug, url, nickname, first_name, last_name,
+                                                // description, avatar and created_at are appended
+```
+
+- `user_pass` and `user_activation_key` are hidden from `toArray()` and JSON. They can still be read as attributes.
+- The meta aliases (`nickname`, `first_name`, `last_name`, `description`) read `null` when the stored value is not a string or number.
+- Meta is not eager-loaded on its own. Use `User::withMeta()` (or `with('meta')`) for lists, as for posts, so that the appended meta aliases don't run one query per user.
+
+#### Roles and capabilities
+
+```php
+$user->roles();                                 // ['editor', 'author'], in the order WordPress stored them
+$user->hasRole('editor');                       // true
+$user->hasRole('author', 'contributor');        // true when the user holds any of them
+$user->hasCapability('edit_others_posts');      // true
+$user->capabilities();                          // ['read' => true, 'edit_posts' => true, ..., 'editor' => true]
+$user->roleDefinitions();                       // every role defined on the site, custom roles included
+
+User::role('editor')->get();                    // users holding the role
+User::role(['editor', 'author'])->count();      // users holding either
+
+$user->assignRole('author');                    // returns the user
+$user->removeRole('editor')->assignRole('contributor');
+```
+
+- Roles come from the site's `<prefix>user_roles` option, and the user's roles and own capabilities from the `<prefix>capabilities` usermeta row, as WordPress stores them. Custom roles work the same way as the built-in ones.
+- `capabilities()` merges, in this order: the capabilities of each role held (a later role overrides an earlier one), then the user's own entries, which override the roles. A role the user holds is a capability too, so `hasCapability('editor')` is true for an editor. An entry stored as `false` denies the capability even when a role grants it.
+- `roles()` and `hasRole()` list only roles that are still defined. A role that was deleted from the site is left out, but its name still counts as one of the user's own entries in `capabilities()`.
+- `assignRole()` adds the role after the entries already stored, and `removeRole()` takes it out. Both leave the user's other entries as they are, and both rewrite `<prefix>user_level` from the highest `level_N` capability the user is granted (`0` with none), so the rows match the ones WordPress writes. That counts the roles held and the user's own entries, merged as in `capabilities()`: an own `level_8` counts, and an own `level_9` stored as `false` cancels a role's `level_9`. Each call runs in one transaction on the user's connection and table prefix and locks the user's capabilities rows first. When a user has several capabilities rows, the one with the lowest `umeta_id` is read and written, as WordPress reads it. A user without one gets a new row when a role is assigned; a removal inserts none.
+- Assigning a role the user already holds, or removing one they don't hold, leaves the capabilities row as it is. `user_level` is still rewritten from the roles held.
+- `assignRole()` throws an `InvalidArgumentException` for a role that is not defined on the site. `removeRole()` also takes a role whose definition was deleted from the site, so stale roles can be cleaned up.
+- Both throw a `LogicException` for a user that is not saved, and a `RuntimeException` when a meta row cannot be saved (an observer cancelled the save, for example). The transaction is then rolled back and nothing is written.
+
+**Limits.** PressBridge reads the database and never runs WordPress, so:
+- Only primitive capabilities are answered (`edit_posts`, `manage_options`, ...). Meta capabilities that WordPress works out for one object, such as `edit_post` for post 12, are not.
+- Plugin filters that change capabilities at run time are not applied; only what is stored counts.
+- `do_not_allow` is always denied. Capabilities that WordPress grants only when its own configuration allows them (`wp-config.php` constants such as `DISALLOW_FILE_EDIT`, `DISALLOW_FILE_MODS` and `DISALLOW_UNFILTERED_HTML`, and server checks) are denied too, even when a role grants them: `unfiltered_upload`, `unfiltered_html`, `edit_files`, `edit_plugins`, `edit_themes`, `install_plugins`, `install_themes`, `update_plugins`, `update_themes`, `delete_plugins`, `delete_themes`, `update_core`, `install_languages` and `update_languages`. If your site allows some of them, list them in `config/pressbridge.php` under `capabilities.allow` (for example `['unfiltered_html']`); a listed capability then follows the stored grants. Without Laravel's config the list is empty.
+- On a multisite database (one where the network's `<base prefix>blogs` table exists, the base prefix being the site prefix without its trailing `<number>_`), `edit_users`, `delete_users`, `create_users`, `unfiltered_html`, `install_plugins`, `delete_plugins`, `edit_plugins`, `install_themes`, `delete_themes`, `edit_themes`, `update_plugins`, `update_themes` and `update_core` are denied, even when listed in `capabilities.allow`: WordPress keeps them for network super admins.
+- Super admins of a multisite network are not recognised as such: they get only the capabilities stored for them.
+- The capabilities key and the `user_roles` option use the model's table prefix, which is right for a single site. On a multisite network the users tables use the network's base prefix while capabilities use each site's prefix.
+- The `role()` scope is case-sensitive, as WordPress role names are: `role('Editor')` does not match `editor`.
+- A stored entry that is a non-empty string or a non-zero number (such as `"1"`) counts as a grant; arrays, objects and `null` deny. On any doubt, such as a missing or malformed option or row, the answer is "no".
+- With a missing or malformed `user_roles` option no roles are defined: role capabilities are denied, only the user's own entries count, and `assignRole()` throws.
+
 ### Log in WordPress users to Laravel
 
 ```php

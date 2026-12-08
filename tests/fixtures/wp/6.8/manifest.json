@@ -298,6 +298,77 @@
                 "author"
             ]
         },
+        "pbassign": {
+            "id": 9,
+            "password": "pb-pbassign-pass",
+            "roles": [
+                "subscriber",
+                "author"
+            ]
+        },
+        "pbassign_twin": {
+            "id": 10,
+            "password": "pb-pbassign_twin-pass",
+            "roles": [
+                "subscriber"
+            ]
+        },
+        "pbcaps": {
+            "id": 6,
+            "password": "pb-pbcaps-pass",
+            "roles": [
+                "subscriber"
+            ]
+        },
+        "pbcustom": {
+            "id": 7,
+            "password": "pb-pbcustom-pass",
+            "roles": [
+                "pb_role"
+            ]
+        },
+        "pbgone": {
+            "id": 8,
+            "password": "pb-pbgone-pass",
+            "roles": []
+        },
+        "pblevel": {
+            "id": 13,
+            "password": "pb-pblevel-pass",
+            "roles": [
+                "subscriber",
+                "author"
+            ]
+        },
+        "pblevel_twin": {
+            "id": 14,
+            "password": "pb-pblevel_twin-pass",
+            "roles": [
+                "subscriber"
+            ]
+        },
+        "pbremove": {
+            "id": 11,
+            "password": "pb-pbremove-pass",
+            "roles": [
+                "author"
+            ]
+        },
+        "pbremove_twin": {
+            "id": 12,
+            "password": "pb-pbremove_twin-pass",
+            "roles": [
+                "editor",
+                "author"
+            ]
+        },
+        "pbsiteadmin": {
+            "id": 15,
+            "password": "pb-pbsiteadmin-pass",
+            "roles": [
+                "administrator"
+            ]
+        },
         "subscriber1": {
             "id": 4,
             "password": "pb-subscriber1-pass",

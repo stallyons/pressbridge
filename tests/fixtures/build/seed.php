@@ -360,4 +360,84 @@ $pb_tree_parent = $pb_term('PB Tree Parent', 'pb-tree-parent', 'category');
 $pb_tree_child = $pb_term('PB Tree Child', 'pb-tree-child', 'category', $pb_tree_parent);
 update_option('pb_tree_evidence', ['parent' => $pb_tree_parent, 'child' => $pb_tree_child]);
 
+// 12. Role and capability evidence, appended so the rows above keep their ids.
+//     Order matters: create, then add caps and roles, then remove, and only
+//     then record what user_can() answers. The answers go to the option
+//     pb_cap_evidence, the new user ids to pb_user_ids.
+foreach (['description' => 'PB editor bio', 'first_name' => 'Ed', 'last_name' => 'One'] as $pb_key => $pb_value) {
+    update_user_meta($pb_users['editor1'], $pb_key, $pb_value);
+}
+
+add_role('pb_role', 'PB Role', ['read' => true, 'pb_role_cap' => true, 'level_3' => true]);
+add_role('pb_gone', 'PB Gone', ['read' => true, 'pb_gone_cap' => true]);
+
+$pb_role_users = [
+    ['pbcaps', 'subscriber'],
+    ['pbcustom', 'pb_role'],
+    ['pbgone', 'pb_gone'],
+    ['pbassign', 'subscriber'],
+    ['pbassign_twin', 'subscriber'],
+    ['pbremove', 'editor'],
+    ['pbremove_twin', 'editor'],
+    ['pblevel', 'subscriber'],
+    ['pblevel_twin', 'subscriber'],
+    ['pbsiteadmin', 'administrator'],
+];
+$pb_role_ids = [];
+foreach ($pb_role_users as $pb_user) {
+    $pb_role_ids[$pb_user[0]] = (int) $pb_fail('user '.$pb_user[0], wp_insert_user([
+        'user_login' => $pb_user[0],
+        'user_pass' => 'pb-'.$pb_user[0].'-pass',
+        'user_email' => $pb_user[0].'@pressbridge.test',
+        'user_url' => '',
+        'display_name' => $pb_user[0],
+        'nickname' => $pb_user[0],
+        'role' => $pb_user[1],
+    ]));
+}
+
+$pb_caps_user = new WP_User($pb_role_ids['pbcaps']);
+$pb_caps_user->add_cap('pb_custom_cap');
+$pb_caps_user->add_cap('read', false);
+
+(new WP_User($pb_role_ids['pbassign']))->add_role('author');
+(new WP_User($pb_role_ids['pbremove']))->add_role('author');
+(new WP_User($pb_role_ids['pbremove_twin']))->add_role('author');
+(new WP_User($pb_role_ids['pbremove']))->remove_role('editor');
+
+// A user's own level_N grant next to a role write: WordPress adds author to
+// pblevel; pblevel_twin is left for the role-write test to do the same.
+foreach (['pblevel', 'pblevel_twin'] as $pb_login) {
+    (new WP_User($pb_role_ids[$pb_login]))->add_cap('level_8');
+}
+(new WP_User($pb_role_ids['pblevel']))->add_role('author');
+
+// The definition is deleted after the user was given the role.
+remove_role('pb_gone');
+
+// Every user seeded here gets answers, twins included (before any test
+// changes them), so role tests have WordPress's answer for each of them.
+$pb_cap_logins = [
+    'admin' => $pb_users['admin'],
+    'editor1' => $pb_users['editor1'],
+    'author1' => $pb_users['author1'],
+    'subscriber1' => $pb_users['subscriber1'],
+    'multi' => $pb_users['multi'],
+] + $pb_role_ids;
+$pb_cap_names = [
+    'read', 'edit_posts', 'publish_posts', 'manage_options', 'upload_files', 'pb_custom_cap',
+    'pb_role_cap', 'pb_gone_cap', 'level_7', 'level_3', 'editor', 'author', 'pb_gone',
+    'do_not_allow', 'unfiltered_upload', 'unfiltered_html', 'edit_files', 'edit_plugins',
+    'edit_themes', 'install_plugins', 'update_core', 'edit_users', 'create_users', 'delete_users',
+    'level_8', 'level_10',
+];
+$pb_cap_evidence = [];
+foreach ($pb_cap_logins as $pb_login => $pb_id) {
+    foreach ($pb_cap_names as $pb_cap) {
+        $pb_cap_evidence[$pb_login][$pb_cap] = (bool) user_can($pb_id, $pb_cap);
+    }
+}
+update_option('pb_cap_evidence', $pb_cap_evidence);
+update_option('pb_user_ids', $pb_role_ids);
+
 WP_CLI::success('Seeded the fixture site.');
