@@ -210,6 +210,26 @@ class UserRolesTest extends TestCase
         $this->assertTrue($user->hasCapability('broken'));
     }
 
+    public function test_role_definition_without_a_name_is_not_a_role(): void
+    {
+        $this->connection->table('options')->where('option_name', 'wp_user_roles')->update(['option_value' => serialize([
+            'noname' => ['capabilities' => ['x' => true]],
+            'nullname' => ['name' => null, 'capabilities' => ['y' => true]],
+        ])]);
+        $this->user(1, ['noname' => true, 'nullname' => true]);
+        $user = User::findOrFail(1);
+
+        $this->assertFalse($user->hasCapability('x'));
+        $this->assertFalse($user->hasCapability('y'));
+        $this->assertNotContains('noname', $user->roles());
+        $this->assertNotContains('nullname', $user->roles());
+        $this->assertFalse($user->hasRole('noname'));
+        $this->assertFalse($user->hasRole('nullname'));
+        $this->assertTrue($user->hasCapability('noname'));
+        $this->assertTrue($user->hasCapability('nullname'));
+        $this->assertSame([], $user->roleDefinitions());
+    }
+
     public function test_role_definitions_are_memoized_per_instance(): void
     {
         $this->user(1, ['editor' => true]);

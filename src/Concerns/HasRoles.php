@@ -54,12 +54,13 @@ trait HasRoles
         $definitions = [];
 
         foreach (is_array($option) ? $option : [] as $role => $definition) {
-            if (! is_array($definition)) {
+            // Only a definition with a name is a role; anything else grants nothing.
+            if (! is_array($definition) || ! array_key_exists('name', $definition) || $definition['name'] === null) {
                 continue;
             }
 
             $definitions[(string) $role] = [
-                'name' => is_string($definition['name'] ?? null) ? $definition['name'] : (string) $role,
+                'name' => is_string($definition['name']) ? $definition['name'] : (string) $role,
                 'capabilities' => self::grants($definition['capabilities'] ?? null),
             ];
         }
