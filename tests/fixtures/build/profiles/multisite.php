@@ -50,6 +50,8 @@ if ($pb_mode === 'seed') {
         if ($pb_flag === 'spam') {
             $pb_fail('spam flag', wp_update_user(['ID' => $pb_id, 'spam' => 1]));
         } else {
+            // update_user_status() is deprecated since WordPress 5.3 and used
+            // on purpose: no public replacement sets the deleted flag.
             update_user_status($pb_id, 'deleted', 1);
         }
 
@@ -110,13 +112,24 @@ if ($pb_mode === 'seed') {
 
     restore_current_blog();
 
-    // 3. Network options holding WordPress's long default prose (the welcome
-    //    e-mail) get a short placeholder: that text is not ours. Prose means
-    //    over 200 characters with sentences; lists such as upload_filetypes stay.
-    foreach ($wpdb->get_results($wpdb->prepare("SELECT meta_key, meta_value FROM {$wpdb->sitemeta} WHERE site_id = %d", $pb_network->id)) as $pb_row) {
-        if (! is_serialized($pb_row->meta_value) && strlen($pb_row->meta_value) > 200 && preg_match_all('/[a-z][.!?](\s|$)/i', $pb_row->meta_value) >= 2) {
-            update_network_option($pb_network->id, $pb_row->meta_key, 'PB placeholder for '.$pb_row->meta_key.'.');
-            WP_CLI::log("Replaced the default text of network option {$pb_row->meta_key}.");
+    // 3. Network options that hold WordPress's default texts for new sites
+    //    and e-mails get our own short neutral text, whatever their length:
+    //    that text is not ours. Only options WordPress stored are changed.
+    //    (Long prose in any other option is deleted by build.php.)
+    $pb_defaults = [
+        'first_post' => 'PB placeholder for first_post.',
+        'first_page' => 'PB placeholder for first_page.',
+        'first_comment' => 'PB placeholder for first_comment.',
+        'first_comment_author' => 'PB Commenter',
+        'first_comment_url' => 'https://example.com/',
+        'welcome_email' => 'PB placeholder for welcome_email.',
+        'welcome_user_email' => 'PB placeholder for welcome_user_email.',
+    ];
+    foreach ($pb_defaults as $pb_key => $pb_value) {
+        $pb_stored = $wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM {$wpdb->sitemeta} WHERE site_id = %d AND meta_key = %s", $pb_network->id, $pb_key));
+        if ((int) $pb_stored > 0) {
+            update_network_option($pb_network->id, $pb_key, $pb_value);
+            WP_CLI::log("Replaced WordPress's default text in network option {$pb_key}.");
         }
     }
 

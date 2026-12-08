@@ -21,14 +21,17 @@ declare(strict_types=1);
  *   manifest <manifest.json> after manifest.php; adds its own top-level key
  *   normalise                after normalise.php
  *
- * Every build fails if a post, comment or term description longer than
- * 200 characters is in the dump without our seed scripts having written it.
+ * Every build deletes options (and network options) holding long prose
+ * written by WordPress or a plugin, and lists them; then it fails if a
+ * post, comment or term description longer than 200 characters is in the
+ * dump without our seed scripts having written it.
  *
  * Docker is always called with argument arrays (no shell).
  */
 
 use Stallyons\PressBridge\Tools\Fixtures\BuildPlan;
 use Stallyons\PressBridge\Tools\Fixtures\FixtureOutput;
+use Stallyons\PressBridge\Tools\Fixtures\OptionProse;
 use Stallyons\PressBridge\Tools\Fixtures\ProfileMap;
 use Stallyons\PressBridge\Tools\Fixtures\ProseCheck;
 use Stallyons\PressBridge\Tools\Fixtures\VersionMap;
@@ -381,6 +384,10 @@ function buildIn(string $root, array $entry, string $prefix, string $label, stri
         return $step($e->getMessage(), false);
     }
 
+    if (! $step('delete prose options', purgeOptionProse($root, $service, $tables, $prefix, $scratch))) {
+        return false;
+    }
+
     if (! $step('long-text check', proseCheck($root, $service, $tables, $prefix, $scratch))) {
         return false;
     }
@@ -476,6 +483,41 @@ function siteUrls(array $manifest): array
     }
 
     return $urls;
+}
+
+/**
+ * Deletes options whose value is long natural-language text (see
+ * OptionProse), in every options table and the network options, and prints
+ * their names.
+ *
+ * @param  list<string>  $tables
+ */
+function purgeOptionProse(string $root, string $service, array $tables, string $prefix, string $scratch): bool
+{
+    try {
+        if (mysql($root, $service, 'USE '.BUILD_DATABASE.'; '.OptionProse::query($tables, $prefix), $scratch.'/long-options.txt') !== 0) {
+            return false;
+        }
+
+        $delete = OptionProse::toDelete((string) file_get_contents($scratch.'/long-options.txt'));
+        $statements = OptionProse::deleteSql($delete, $prefix);
+    } catch (InvalidArgumentException $e) {
+        fwrite(STDERR, $e->getMessage().PHP_EOL);
+
+        return false;
+    }
+
+    if ($statements === []) {
+        echo 'No prose options to delete.'.PHP_EOL;
+
+        return true;
+    }
+
+    foreach ($delete as $table => $names) {
+        echo "Deleted prose options from {$table}: ".implode(', ', $names).PHP_EOL;
+    }
+
+    return mysql($root, $service, 'USE '.BUILD_DATABASE.'; '.implode('; ', $statements)) === 0;
 }
 
 /**
