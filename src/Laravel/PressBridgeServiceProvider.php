@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Stallyons\PressBridge\Laravel;
 
+use Illuminate\Contracts\Foundation\CachesConfiguration;
 use Illuminate\Support\ServiceProvider;
 
 class PressBridgeServiceProvider extends ServiceProvider
@@ -12,18 +13,29 @@ class PressBridgeServiceProvider extends ServiceProvider
 
     public function register(): void
     {
-        $this->usingCorcelConfig = CorcelConfigFallback::apply($this->app->make('config'));
+        if ($this->app instanceof CachesConfiguration && $this->app->configurationIsCached()) {
+            return;
+        }
 
-        $this->mergeConfigFrom($this->configPath(), 'pressbridge');
+        $config = $this->app->make('config');
+        $this->usingCorcelConfig = CorcelConfigFallback::apply($config);
+
+        $user = $config->get('pressbridge', []);
+        $config->set('pressbridge', ConfigDefaults::merge(
+            require $this->configPath(),
+            is_array($user) ? $user : []
+        ));
     }
 
     public function boot(): void
     {
-        if ($this->app->runningInConsole()) {
-            $this->publishes([
-                $this->configPath() => $this->app->configPath('pressbridge.php'),
-            ], 'pressbridge-config');
+        if (! $this->app->runningInConsole()) {
+            return;
         }
+
+        $this->publishes([
+            $this->configPath() => $this->app->configPath('pressbridge.php'),
+        ], 'pressbridge-config');
 
         if ($this->usingCorcelConfig && $this->app->bound('log')) {
             $this->app->make('log')->info(

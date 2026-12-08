@@ -2,6 +2,10 @@
 
 use Thunder\Shortcode\Parser\RegularParser;
 
+/*
+| PressBridge settings. Any key you leave out falls back to its default.
+*/
+
 return [
 
     /*

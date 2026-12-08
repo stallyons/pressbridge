@@ -89,6 +89,38 @@ class CorcelFallbackProviderTest extends TestCase
         $this->assertSame([], self::$infoLines);
     }
 
+    public function test_notice_is_not_logged_on_web_requests(): void
+    {
+        self::$corcel = ['connection' => 'wp2'];
+        $_ENV['APP_RUNNING_IN_CONSOLE'] = $_SERVER['APP_RUNNING_IN_CONSOLE'] = 'false';
+
+        try {
+            $this->refreshApplication();
+        } finally {
+            unset($_ENV['APP_RUNNING_IN_CONSOLE'], $_SERVER['APP_RUNNING_IN_CONSOLE']);
+        }
+
+        $this->assertFalse($this->app->runningInConsole());
+        $this->assertSame('wp2', config('pressbridge.connection'));
+        $this->assertSame([], self::$infoLines);
+    }
+
+    public function test_partial_pressbridge_config_keeps_nested_defaults(): void
+    {
+        self::$pressbridge = [
+            'auth' => ['rehash_on_login' => true, 'application_passwords' => []],
+            'content' => ['pipeline' => ['shortcodes']],
+        ];
+        $this->refreshApplication();
+
+        $this->assertTrue(config('pressbridge.auth.rehash_on_login'));
+        $this->assertSame('auto', config('pressbridge.auth.hash_format'));
+        $this->assertNull(config('pressbridge.auth.wordpress_version'));
+        $this->assertFalse(config('pressbridge.auth.application_passwords.update_last_used'));
+        $this->assertSame(['shortcodes'], config('pressbridge.content.pipeline'));
+        $this->assertSame('wordpress', config('pressbridge.connection'));
+    }
+
     public function test_no_corcel_and_no_pressbridge_gives_defaults(): void
     {
         $this->refreshApplication();
