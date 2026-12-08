@@ -342,6 +342,40 @@ class CommentComposerTest extends TestCase
         Comment::compose()->on(99)->content('x')->save();
     }
 
+    public function test_a_post_deleted_before_save_throws(): void
+    {
+        $post = Post::findOrFail(10);
+        $composer = Comment::compose()->on($post)->content('x')->approved();
+        $this->db()->table('posts')->where('ID', 10)->delete();
+
+        try {
+            $composer->save();
+            $this->fail('A comment on a deleted post was saved.');
+        } catch (InvalidArgumentException $e) {
+            $this->assertStringContainsString('[10] does not exist', $e->getMessage());
+        }
+
+        $this->assertSame(0, $this->db()->table('comments')->count());
+    }
+
+    public function test_save_locks_the_post_row_first(): void
+    {
+        $post = Post::findOrFail(10);
+        $statements = [];
+        $this->db()->listen(static function ($query) use (&$statements): void {
+            $statements[] = $query->sql;
+        });
+
+        Comment::compose()->on($post)->content('x')->save();
+
+        $writes = array_values(array_filter(
+            $statements,
+            static fn (string $sql): bool => preg_match('/^(insert|update)/i', $sql) === 1 || stripos($sql, 'from "wp_posts"') !== false
+        ));
+        $this->assertMatchesRegularExpression('/^select "ID" from "wp_posts" where "ID" = \?/i', $writes[0]);
+        $this->assertMatchesRegularExpression('/^insert into "wp_comments"/i', $writes[1]);
+    }
+
     public function test_an_unsaved_post_throws(): void
     {
         $this->expectException(InvalidArgumentException::class);

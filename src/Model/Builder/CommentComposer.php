@@ -31,10 +31,10 @@ final class CommentComposer
 {
     /**
      * The first db_version at which a plain comment is stored with type
-     * "comment"; before it the type is "". Taken from fixture evidence:
-     * WordPress 5.0 and earlier stored "", 5.6 and later "comment"; 48121 is
-     * the db_version of WordPress 5.5, the release between them. A missing
-     * or non-numeric db_version is read as a current site.
+     * "comment"; below it the type is "". Taken from fixture evidence: the
+     * fixtures show "" up to db_version 43764 (WordPress 5.0) and "comment"
+     * from 49752 (5.6); 48121 lies in that bracket. A missing or non-numeric
+     * db_version is read as a current site.
      */
     public const COMMENT_TYPE_FROM_DB_VERSION = 48121;
 
@@ -338,6 +338,8 @@ final class CommentComposer
 
     private function write(Post $post): void
     {
+        $this->lockPost($post);
+
         $comment = $this->comment;
         $explicit = [];
 
@@ -402,6 +404,27 @@ final class CommentComposer
         }
 
         $post->recountComments();
+    }
+
+    /**
+     * Locks the post row before anything else is written. Composes on one
+     * post then queue: without it, two of them each insert a comment and
+     * then wait on the other's row in the recount's COUNT(*), a deadlock on
+     * InnoDB. The locking read also checks that the post still exists.
+     *
+     * @throws InvalidArgumentException when the post row is gone
+     */
+    private function lockPost(Post $post): void
+    {
+        $found = $post->newQueryWithoutScopes()->getQuery()->newQuery()
+            ->from($post->getTable())
+            ->where($post->getKeyName(), (int) $post->getKey())
+            ->lockForUpdate()
+            ->value($post->getKeyName());
+
+        if ($found === null) {
+            throw new InvalidArgumentException(sprintf('The post [%d] does not exist.', (int) $post->getKey()));
+        }
     }
 
     /**

@@ -134,10 +134,10 @@ class Post extends Model
 
     /**
      * The first db_version from which comments of type "note" are left out
-     * of comment_count. Taken from fixture evidence: WordPress counted
-     * approved notes up to 6.8 (db_version 60421) and stopped counting them
-     * from 6.9 (60717). A missing or non-numeric db_version is read as a
-     * current site.
+     * of comment_count. Taken from fixture evidence: the fixtures show
+     * approved notes counted at db_version 60421 (WordPress 6.8) and left
+     * out at 60717 (6.9), the first value at which they show the change.
+     * A missing or non-numeric db_version is read as a current site.
      */
     public const NOTES_UNCOUNTED_FROM_DB_VERSION = 60717;
 
@@ -507,6 +507,9 @@ class Post extends Model
         $sql = $post->getGrammar()->compileUpdate($post, ['comment_count' => new Expression('('.$count->toSql().')')]);
 
         $stored = $connection->transaction(static function () use ($connection, $sql, $count, $post): int {
+            // The post row first, as Comment::compose() locks it: writers on
+            // one post then queue instead of deadlocking on its comment rows.
+            (clone $post)->lockForUpdate()->value('comment_count');
             $connection->update($sql, array_merge($count->getBindings(), $post->getBindings()));
 
             return (int) (clone $post)->value('comment_count');
