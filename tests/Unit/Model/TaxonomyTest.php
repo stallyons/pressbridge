@@ -254,6 +254,19 @@ class TaxonomyTest extends TestCase
         $this->assertSame([1, 2, 3, 4, 9, 10], $this->ids(Tag::query()->withoutGlobalScopes()));
     }
 
+    public function test_new_taxonomy_has_defaults_for_columns_without_a_database_default(): void
+    {
+        $genre = new Genre;
+        $this->assertSame(['description' => '', 'parent' => 0, 'count' => 0], $genre->getAttributes());
+
+        $genre->term_id = 4;
+        $genre->save();
+        $row = (array) $this->db()->table('term_taxonomy')->where('term_taxonomy_id', $genre->getKey())->first();
+        $this->assertSame('', $row['description']);
+        $this->assertEquals(0, $row['parent']);
+        $this->assertEquals(0, $row['count']);
+    }
+
     public function test_insert_fills_the_taxonomy_column(): void
     {
         $category = new Category;

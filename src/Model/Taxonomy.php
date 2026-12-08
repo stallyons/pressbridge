@@ -59,6 +59,15 @@ class Taxonomy extends Model
 
     public $timestamps = false;
 
+    /**
+     * Defaults for the columns WordPress declares NOT NULL without a database
+     * default (description), so a new row saves on a strict-mode connection.
+     * parent and count have database defaults too; they are listed to match.
+     *
+     * @var array<string, mixed>
+     */
+    protected $attributes = ['description' => '', 'parent' => 0, 'count' => 0];
+
     /** @var list<string> */
     protected $with = ['term'];
 
