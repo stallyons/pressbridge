@@ -7,6 +7,7 @@ namespace Stallyons\PressBridge\Tests\Integration;
 use Illuminate\Database\Capsule\Manager as Capsule;
 use Illuminate\Database\Connection;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
 use Stallyons\PressBridge\Database;
 use Stallyons\PressBridge\Model\Post;
 use Stallyons\PressBridge\Model\Taxonomy;
@@ -19,14 +20,8 @@ use Stallyons\PressBridge\Model\Taxonomy;
  */
 class TaxonomyHierarchyTest extends IntegrationTestCase
 {
-    private bool $connected = false;
-
     protected function tearDown(): void
     {
-        if ($this->connected && $this->db()->transactionLevel() > 0) {
-            $this->db()->rollBack();
-        }
-
         Post::clearRegisteredPostTypes();
         Database::reset();
         parent::tearDown();
@@ -54,6 +49,7 @@ class TaxonomyHierarchyTest extends IntegrationTestCase
      *
      * @dataProvider labels
      */
+    #[Group('TC-046')]
     #[DataProvider('labels')]
     public function test_the_tree_follows_the_parent_values_wordpress_stored(string $label): void
     {
@@ -61,18 +57,17 @@ class TaxonomyHierarchyTest extends IntegrationTestCase
         Post::clearRegisteredPostTypes();
         Database::reset();
         Database::connect($this->connectionParams($fixture));
-        $this->connected = true;
 
         $evidence = $this->db()->table('options')->where('option_name', 'pb_tree_evidence')->value('option_value');
         $this->assertIsString($evidence, "{$label}: the seed recorded the tree");
         $ids = unserialize($evidence, ['allowed_classes' => false]);
         $this->assertIsArray($ids);
 
-        $this->assertTreeEdge($label, 'pb-tree-parent', 'pb-tree-child', (int) $ids['parent'], (int) $ids['child']);
+        $this->assertTreeEdge($label, 'pb-tree-parent', 'pb-tree-child', (int) $ids['parent'], (int) $ids['child'], true);
         $this->assertTreeEdge($label, 'pb-news', 'pb-local-news');
     }
 
-    private function assertTreeEdge(string $label, string $parentSlug, string $childSlug, ?int $parentId = null, ?int $childId = null): void
+    private function assertTreeEdge(string $label, string $parentSlug, string $childSlug, ?int $parentId = null, ?int $childId = null, bool $idsMustDiffer = false): void
     {
         $parentRow = $this->db()->table('terms')
             ->join('term_taxonomy', 'term_taxonomy.term_id', '=', 'terms.term_id')
@@ -81,7 +76,7 @@ class TaxonomyHierarchyTest extends IntegrationTestCase
         $childRow = $this->db()->table('terms')
             ->join('term_taxonomy', 'term_taxonomy.term_id', '=', 'terms.term_id')
             ->where('terms.slug', $childSlug)
-            ->first(['terms.term_id', 'term_taxonomy.parent']);
+            ->first(['terms.term_id', 'term_taxonomy.term_taxonomy_id', 'term_taxonomy.parent']);
         $this->assertNotNull($parentRow, "{$label}: {$parentSlug} exists");
         $this->assertNotNull($childRow, "{$label}: {$childSlug} exists");
 
@@ -91,6 +86,11 @@ class TaxonomyHierarchyTest extends IntegrationTestCase
         }
 
         $this->assertSame((int) $parentRow->term_id, (int) $childRow->parent, "{$label}: stored parent is the parent's term_id");
+
+        if ($idsMustDiffer) {
+            $this->assertNotSame((int) $parentRow->term_id, (int) $parentRow->term_taxonomy_id, "{$label}: the seed left a gap between term_id and term_taxonomy_id (parent)");
+            $this->assertNotSame((int) $childRow->term_id, (int) $childRow->term_taxonomy_id, "{$label}: the seed left a gap between term_id and term_taxonomy_id (child)");
+        }
 
         if ((int) $parentRow->term_id !== (int) $parentRow->term_taxonomy_id) {
             $this->assertNotSame((int) $parentRow->term_taxonomy_id, (int) $childRow->parent, "{$label}: not the term_taxonomy_id");

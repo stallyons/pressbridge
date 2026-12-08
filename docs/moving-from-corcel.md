@@ -90,6 +90,7 @@ If you have no `config/pressbridge.php` yet, PressBridge reads your old `config/
 | Orphan `term_taxonomy` rows (term deleted) | `$taxonomy->name` and `$post->terms` failed | `term`, `name` and `slug` read null; `terms`, `hasTerm()` and `keywords` skip the row | A stray row never breaks a page |
 | `Taxonomy::parent()` | Joined the `parent` column to `term_taxonomy_id` | Joins it to `term_id`, the parent term's ID that WordPress stores there, within the row's taxonomy | Bug fix: wherever the two IDs differ (most sites), Corcel returned the wrong row or none |
 | `$post->main_category` | The first term of whichever taxonomy came first, so often a tag (#557) | The name of the first **category** (lowest `term_order`, then lowest `term_taxonomy_id`); never a tag. `"Uncategorized"` when the post has no category, as before | Bug fix |
+| `main_category` in `toArray()` / JSON | Appended to every serialization | Not appended; read `$post->main_category`, or `$post->append('main_category')` (or list it in `$appends` of your own `Post` subclass), after `with('taxonomies')` for lists | Serializing posts ran taxonomy queries for every post |
 
 ## 5. New things you get
 - `deleteMeta()` (all rows with a key, or only those with a given value), `withMeta()`, and comparison operators and casts in `hasMeta()`.
