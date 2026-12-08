@@ -132,4 +132,29 @@ class MetaQueryTest extends IntegrationTestCase
             $this->ids(Post::hasMetaLike('author', 'J%GROSSI')),
         );
     }
+
+    /**
+     * @group TC-034
+     */
+    #[Group('TC-034')]
+    public function test_order_by_two_meta_keys(): void
+    {
+        $slugs = ['pb-post-featured', 'pb-draft-post', 'pb-parent-page', 'pb-post-sticky'];
+        $priority = ['2', '1', '2', '1'];
+        $title = ['b', 'a', 'a', 'b'];
+
+        foreach ($slugs as $i => $slug) {
+            $this->addMeta($slug, 'priority', $priority[$i]);
+            $this->addMeta($slug, 'title', $title[$i]);
+        }
+
+        $query = Post::query()->whereIn('ID', array_map(fn (string $slug): int => $this->postId($slug), $slugs))
+            ->orderByMeta('priority', 'desc', 'NUMERIC')->orderByMeta('title');
+
+        $expected = array_map(fn (string $slug): int => $this->postId($slug), [$slugs[2], $slugs[0], $slugs[1], $slugs[3]]);
+
+        $this->assertSame($expected, $query->pluck('ID')->map(fn ($id): int => (int) $id)->all());
+        $this->assertStringContainsString('pb_m1', $query->toSql());
+        $this->assertStringContainsString('pb_m3', $query->toSql());
+    }
 }

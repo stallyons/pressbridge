@@ -6,6 +6,7 @@ namespace Stallyons\PressBridge\Concerns;
 
 use Illuminate\Database\Connection;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Collection;
 use InvalidArgumentException;
@@ -266,6 +267,44 @@ trait MetaFields
     }
 
     /**
+     * Orders by the value of a meta key, with models that have no value for
+     * the key last in either direction. When a model has several rows for the
+     * key, the first one (lowest meta_id) is used. Chain it for several keys.
+     * $cast is one of the casts hasMeta() takes, for example NUMERIC.
+     *
+     * @param  Builder<static>  $query
+     */
+    public function scopeOrderByMeta(Builder $query, string $key, string $direction = 'asc', ?string $cast = null): void
+    {
+        $direction = strtolower($direction);
+
+        if ($direction !== 'asc' && $direction !== 'desc') {
+            throw new InvalidArgumentException('The order direction must be "asc" or "desc".');
+        }
+
+        $cast = MetaQuery::cast($cast);
+        $base = $query->getQuery();
+        $alias = 'pb_m'.(count($base->orders ?? []) + 1);
+
+        $related = $this->meta()->getRelated();
+        $sub = $base->newQuery()
+            ->from($related->getTable().' as '.$alias)
+            ->whereColumn($alias.'.'.$this->metaForeignKey(), $this->getQualifiedKeyName())
+            ->where($alias.'.meta_key', $key)
+            ->select(MetaQuery::castExpression(
+                $base->getGrammar(),
+                $this->metaDriverName($related),
+                $alias.'.meta_value',
+                $cast,
+            ))
+            ->orderBy($alias.'.meta_id')
+            ->limit(1);
+
+        $query->orderByRaw('('.$sub->toSql().') is null', $sub->getBindings());
+        $query->orderBy($sub, $direction);
+    }
+
+    /**
      * Checks one operator and value for a meta query and returns the operator
      * to run with the value ready to bind.
      *
@@ -310,9 +349,9 @@ trait MetaFields
     }
 
     /**
-     * @param  Builder<Meta>  $related
+     * @param  Builder<Meta>|Model  $related
      */
-    private function metaDriverName(Builder $related): string
+    private function metaDriverName(Builder|Model $related): string
     {
         $connection = $related->getConnection();
 
