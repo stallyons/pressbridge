@@ -201,6 +201,16 @@
             "term_id": 15,
             "term_taxonomy_id": 15
         },
+        "category/pb-tree-child": {
+            "parent": 18,
+            "term_id": 19,
+            "term_taxonomy_id": 18
+        },
+        "category/pb-tree-parent": {
+            "parent": 0,
+            "term_id": 18,
+            "term_taxonomy_id": 17
+        },
         "category/uncategorized": {
             "parent": 0,
             "term_id": 1,

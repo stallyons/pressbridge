@@ -405,6 +405,19 @@ trait MetaFields
     }
 
     /**
+     * Same as hasMeta(): the models that have the meta key, optionally with a
+     * value, an operator and a cast. Reads like a where clause, so
+     * Term::whereMeta('color', 'blue') matches what hasMeta() would.
+     *
+     * @param  Builder<static>  $query
+     * @param  string|array<array-key, mixed>  $meta
+     */
+    public function scopeWhereMeta(Builder $query, string|array $meta, mixed $value = null, string $operator = '=', ?string $cast = null): void
+    {
+        $query->hasMeta($meta, $value, $operator, $cast);
+    }
+
+    /**
      * hasMeta() with LIKE: the value is compared with the wildcards you give.
      *
      * @param  Builder<static>  $query

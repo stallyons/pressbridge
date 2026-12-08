@@ -88,6 +88,9 @@ If you have no `config/pressbridge.php` yet, PressBridge reads your old `config/
 | GUID of a new custom-type post | Not written | `<home>/?post_type=book&p=<ID>`. WordPress itself writes the type's query var (`?book=slug`), which is only known with WordPress running; both forms resolve | No WordPress runtime |
 | Changing a post's status, type or parent | Term counts were left as they were | `save()` recounts the terms linked to the post and to its attachments | Counts match what WordPress shows |
 | Orphan `term_taxonomy` rows (term deleted) | `$taxonomy->name` and `$post->terms` failed | `term`, `name` and `slug` read null; `terms`, `hasTerm()` and `keywords` skip the row | A stray row never breaks a page |
+| `Taxonomy::parent()` | Joined the `parent` column to `term_taxonomy_id` | Joins it to `term_id`, the parent term's ID that WordPress stores there, within the row's taxonomy | Bug fix: wherever the two IDs differ (most sites), Corcel returned the wrong row or none |
+| `$post->main_category` | The first term of whichever taxonomy came first, so often a tag (#557) | The name of the first **category** (lowest `term_order`, then lowest `term_taxonomy_id`); never a tag. `"Uncategorized"` when the post has no category, as before | Bug fix |
+| `main_category` in `toArray()` / JSON | Appended to every serialization | Not appended; read `$post->main_category`, or `$post->append('main_category')` (or list it in `$appends` of your own `Post` subclass), after `with('taxonomies')` for lists | Serializing posts ran taxonomy queries for every post |
 
 ## 5. New things you get
 - `deleteMeta()` (all rows with a key, or only those with a given value), `withMeta()`, and comparison operators and casts in `hasMeta()`.
@@ -95,6 +98,9 @@ If you have no `config/pressbridge.php` yet, PressBridge reads your old `config/
 - `orderByMeta('price', 'asc', 'NUMERIC')` (chain it for several keys) and `doesntHaveMeta('price')`; both are new.
 - `Post::withThumbnail()`, `Attachment::withMedia()`, `sizes()` and `srcset()` on any attachment, and `Attachment::useUploadBaseUrl()` / `media.base_url` for a CDN.
 - `$post->attachTerms()`, `detachTerms()` and `syncTerms()`: link terms by slug, name, term ID or model, create missing ones with `create: true`, and keep the term counts the way WordPress stores them, in one transaction. Attaching through the `taxonomies()` relation still works, but it leaves the counts alone.
+- Category trees: `children()`, `ancestors()`, `descendants()` and the `childrenOf()` scope on taxonomies; `name()` takes a list of taxonomies. `childrenOf()` given a `term_id` matches children in every taxonomy.
+- `whereMeta()` (another name for `hasMeta()`) and `Term::inTaxonomy()` for one or more taxonomies.
+- Post filters: `inCategories()` and `notInCategories()` (slugs or term IDs, with `includeChildren: true` for every child category), `byAuthors()` and `notByAuthors()`.
 - `Post::compose()`: write a complete post (author, schedule, terms, featured image, meta) in one call and one transaction, or edit a saved one with `Post::compose($post)`.
 - A table prefix per model (`$tablePrefix`), for tables outside the connection's prefix.
 - The `publishedIncludingOverdue()` scope; aliases can be written as well as read (`$post->title = 'New'` saves `post_title`).

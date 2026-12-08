@@ -303,6 +303,16 @@
             "term_id": 29,
             "term_taxonomy_id": 29
         },
+        "category/pb-tree-child": {
+            "parent": 32,
+            "term_id": 33,
+            "term_taxonomy_id": 32
+        },
+        "category/pb-tree-parent": {
+            "parent": 0,
+            "term_id": 32,
+            "term_taxonomy_id": 31
+        },
         "category/uncategorized": {
             "parent": 0,
             "term_id": 1,
@@ -330,13 +340,13 @@
         },
         "pa_color/blue": {
             "parent": 0,
-            "term_id": 35,
-            "term_taxonomy_id": 35
+            "term_id": 38,
+            "term_taxonomy_id": 37
         },
         "pa_color/red": {
             "parent": 0,
-            "term_id": 34,
-            "term_taxonomy_id": 34
+            "term_id": 37,
+            "term_taxonomy_id": 36
         },
         "post_tag/pb-media-tag": {
             "parent": 0,
@@ -360,13 +370,13 @@
         },
         "product_cat/pb-shop-clothing": {
             "parent": 0,
-            "term_id": 31,
-            "term_taxonomy_id": 31
+            "term_id": 34,
+            "term_taxonomy_id": 33
         },
         "product_cat/pb-shop-shirts": {
-            "parent": 31,
-            "term_id": 32,
-            "term_taxonomy_id": 32
+            "parent": 34,
+            "term_id": 35,
+            "term_taxonomy_id": 34
         },
         "product_cat/uncategorized": {
             "parent": 0,
@@ -375,8 +385,8 @@
         },
         "product_tag/pb-shop-sale": {
             "parent": 0,
-            "term_id": 33,
-            "term_taxonomy_id": 33
+            "term_id": 36,
+            "term_taxonomy_id": 35
         },
         "product_type/external": {
             "parent": 0,

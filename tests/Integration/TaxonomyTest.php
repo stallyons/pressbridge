@@ -93,7 +93,7 @@ class TaxonomyTest extends IntegrationTestCase
         $this->assertSame(['pb term meta value'], $news->meta->where('meta_key', 'pb_term_note')->pluck('meta_value')->values()->all());
 
         $local = $this->taxonomyBySlug('pb-local-news');
-        $this->assertSame((int) $news->term_taxonomy_id, (int) $local->parent);
+        $this->assertSame((int) $news->term_id, (int) $local->parent);
         $this->assertSame('pb-news', $local->parent()->first()?->slug);
 
         $tags = Tag::query()->get();

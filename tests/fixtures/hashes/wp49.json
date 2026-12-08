@@ -3,97 +3,97 @@
     "checks": [
         {
             "accepts": true,
-            "hash": "$P$BGpT4an4ZZ2M.nWGfUnRJ4QmTxs8nc0",
+            "hash": "$P$BG8jW6u8WMLnTI/f5DnIFib50.o.tz.",
             "label": "ascii-correct",
             "plain": "pb-vector-ascii"
         },
         {
             "accepts": false,
-            "hash": "$P$BGpT4an4ZZ2M.nWGfUnRJ4QmTxs8nc0",
+            "hash": "$P$BG8jW6u8WMLnTI/f5DnIFib50.o.tz.",
             "label": "ascii-wrong",
             "plain": "xpb-vector-ascii"
         },
         {
             "accepts": false,
-            "hash": "$P$BMDtb2zqoO9vyVjuuCIrHFhsgtbwF90",
+            "hash": "$P$BF8tAPmWJkReLjM7Zt1V5U4TG3S36S.",
             "label": "spaces-correct",
             "plain": "  pb vector spaces  "
         },
         {
             "accepts": false,
-            "hash": "$P$BMDtb2zqoO9vyVjuuCIrHFhsgtbwF90",
+            "hash": "$P$BF8tAPmWJkReLjM7Zt1V5U4TG3S36S.",
             "label": "spaces-wrong",
             "plain": "x  pb vector spaces  "
         },
         {
             "accepts": true,
-            "hash": "$P$BMDtb2zqoO9vyVjuuCIrHFhsgtbwF90",
+            "hash": "$P$BF8tAPmWJkReLjM7Zt1V5U4TG3S36S.",
             "label": "spaces-trimmed",
             "plain": "pb vector spaces"
         },
         {
             "accepts": true,
-            "hash": "$P$BN8aAjmenjNEzfD.bMtIT6ifx8yUK9/",
+            "hash": "$P$B4X5QzFUlwGPjBnqnf30wS4yyBZJ1T.",
             "label": "quotes-backslash-correct",
             "plain": "pb-'\"\\-vector"
         },
         {
             "accepts": false,
-            "hash": "$P$BN8aAjmenjNEzfD.bMtIT6ifx8yUK9/",
+            "hash": "$P$B4X5QzFUlwGPjBnqnf30wS4yyBZJ1T.",
             "label": "quotes-backslash-wrong",
             "plain": "xpb-'\"\\-vector"
         },
         {
             "accepts": true,
-            "hash": "$P$BzcuW2KXRobrJHO2hXLQu52Q3xCshs/",
+            "hash": "$P$BKdQksIxFBKDaQkftBcANUeQwEsuoy0",
             "label": "unicode-correct",
             "plain": "pb-vectör-ünïcødé-😀"
         },
         {
             "accepts": false,
-            "hash": "$P$BzcuW2KXRobrJHO2hXLQu52Q3xCshs/",
+            "hash": "$P$BKdQksIxFBKDaQkftBcANUeQwEsuoy0",
             "label": "unicode-wrong",
             "plain": "xpb-vectör-ünïcødé-😀"
         },
         {
             "accepts": true,
-            "hash": "$P$BHSmzkiGp0TQr.uOk69uExNk22QM770",
+            "hash": "$P$BP8F7xtsFFLxFYAaFMNHfH279I8VwH1",
             "label": "long-72-correct",
             "plain": "pb-long-72-pb-long-72-pb-long-72-pb-long-72-pb-long-72-pb-long-72-pb-lon"
         },
         {
             "accepts": false,
-            "hash": "$P$BHSmzkiGp0TQr.uOk69uExNk22QM770",
+            "hash": "$P$BP8F7xtsFFLxFYAaFMNHfH279I8VwH1",
             "label": "long-72-wrong",
             "plain": "xpb-long-72-pb-long-72-pb-long-72-pb-long-72-pb-long-72-pb-long-72-pb-lon"
         },
         {
             "accepts": true,
-            "hash": "$P$BBRdi6rl5uxEEllUi6LYp5ZFIh5qPW.",
+            "hash": "$P$Bjnhj/TCh.QeAnHRX7jCfyEJAHsgSU.",
             "label": "long-100-correct",
             "plain": "pb-long-100-pb-long-100-pb-long-100-pb-long-100-pb-long-100-pb-long-100-pb-long-100-pb-long-100-pb-l"
         },
         {
             "accepts": false,
-            "hash": "$P$BBRdi6rl5uxEEllUi6LYp5ZFIh5qPW.",
+            "hash": "$P$Bjnhj/TCh.QeAnHRX7jCfyEJAHsgSU.",
             "label": "long-100-wrong",
             "plain": "xpb-long-100-pb-long-100-pb-long-100-pb-long-100-pb-long-100-pb-long-100-pb-long-100-pb-long-100-pb-l"
         },
         {
             "accepts": false,
-            "hash": "$P$BBRdi6rl5uxEEllUi6LYp5ZFIh5qPW.",
+            "hash": "$P$Bjnhj/TCh.QeAnHRX7jCfyEJAHsgSU.",
             "label": "long-100-tail",
             "plain": "pb-long-100-pb-long-100-pb-long-100-pb-long-100-pb-long-100-pb-long-100-pb-long-100-pb-long-100-pb-z"
         },
         {
             "accepts": true,
-            "hash": "$P$BMH/o/Us9SCF0//t6ACjTdmkWb6avo.",
+            "hash": "$P$B2BjGugpcvyKEq7u/RCVKa2n310BiO0",
             "label": "empty-correct",
             "plain": ""
         },
         {
             "accepts": false,
-            "hash": "$P$BMH/o/Us9SCF0//t6ACjTdmkWb6avo.",
+            "hash": "$P$B2BjGugpcvyKEq7u/RCVKa2n310BiO0",
             "label": "empty-wrong",
             "plain": "x"
         },
@@ -123,86 +123,86 @@
         },
         {
             "accepts": true,
-            "hash": "$2y$10$HoX8e3hoBPjNe.jECdkUh.0XSaKuM.JEERyJKl3BAiceX7CGrJln2",
+            "hash": "$2y$10$/nLWspion7GrEvmPugYXSuiBZq8ZqCtccxI8uUHtTw53o3aC9lRfq",
             "label": "bcrypt-correct",
             "plain": "pb-vector-ascii"
         },
         {
             "accepts": false,
-            "hash": "$2y$10$HoX8e3hoBPjNe.jECdkUh.0XSaKuM.JEERyJKl3BAiceX7CGrJln2",
+            "hash": "$2y$10$/nLWspion7GrEvmPugYXSuiBZq8ZqCtccxI8uUHtTw53o3aC9lRfq",
             "label": "bcrypt-wrong",
             "plain": "xpb-vector-ascii"
         },
         {
             "accepts": true,
-            "hash": "$2y$10$D9dgXBzobfi0gbdUu/HBouCvYbNtYBRwVYNP.j/MHlvFOzBNnUHyy",
+            "hash": "$2y$10$p32qCeYZrOt8qnNkeuRcZ.2azOjFxNvKw/faCwo.abQpW.1Sft.ei",
             "label": "bcrypt-long-100",
             "plain": "pb-long-100-pb-long-100-pb-long-100-pb-long-100-pb-long-100-pb-long-100-pb-long-100-pb-long-100-pb-l"
         },
         {
             "accepts": true,
-            "hash": "$2y$10$D9dgXBzobfi0gbdUu/HBouCvYbNtYBRwVYNP.j/MHlvFOzBNnUHyy",
+            "hash": "$2y$10$p32qCeYZrOt8qnNkeuRcZ.2azOjFxNvKw/faCwo.abQpW.1Sft.ei",
             "label": "bcrypt-long-100-tail",
             "plain": "pb-long-100-pb-long-100-pb-long-100-pb-long-100-pb-long-100-pb-long-100-pb-long-100-pb-long-100-pb-z"
         },
         {
             "accepts": true,
-            "hash": "$P$BGpT4an4ZZ2M.nWGfUnRJ4QmTxs8nc0",
+            "hash": "$P$BG8jW6u8WMLnTI/f5DnIFib50.o.tz.",
             "label": "phpass-correct",
             "plain": "pb-vector-ascii"
         },
         {
             "accepts": false,
-            "hash": "$P$BGpT4an4ZZ2M.nWGfUnRJ4QmTxs8nc0",
+            "hash": "$P$BG8jW6u8WMLnTI/f5DnIFib50.o.tz.",
             "label": "phpass-wrong",
             "plain": "xpb-vector-ascii"
         },
         {
             "accepts": false,
-            "hash": "$wp$2y$10$ctFSKcxqinYTq2ehgkyube8Njbm8MNTJMQNZctpfeYsrJLdRehgeK",
+            "hash": "$wp$2y$10$YaABlHya2CEm902CNRvp4eSvgYfoCA0.gWKW67Mjwno7NRH5Ek4ue",
             "label": "wp-bcrypt-correct",
             "plain": "pb-vector-ascii"
         },
         {
             "accepts": false,
-            "hash": "$wp$2y$10$ctFSKcxqinYTq2ehgkyube8Njbm8MNTJMQNZctpfeYsrJLdRehgeK",
+            "hash": "$wp$2y$10$YaABlHya2CEm902CNRvp4eSvgYfoCA0.gWKW67Mjwno7NRH5Ek4ue",
             "label": "wp-bcrypt-wrong",
             "plain": "xpb-vector-ascii"
         }
     ],
     "generated": [
         {
-            "hash": "$P$BGpT4an4ZZ2M.nWGfUnRJ4QmTxs8nc0",
+            "hash": "$P$BG8jW6u8WMLnTI/f5DnIFib50.o.tz.",
             "label": "ascii",
             "plain": "pb-vector-ascii"
         },
         {
-            "hash": "$P$BMDtb2zqoO9vyVjuuCIrHFhsgtbwF90",
+            "hash": "$P$BF8tAPmWJkReLjM7Zt1V5U4TG3S36S.",
             "label": "spaces",
             "plain": "  pb vector spaces  "
         },
         {
-            "hash": "$P$BN8aAjmenjNEzfD.bMtIT6ifx8yUK9/",
+            "hash": "$P$B4X5QzFUlwGPjBnqnf30wS4yyBZJ1T.",
             "label": "quotes-backslash",
             "plain": "pb-'\"\\-vector"
         },
         {
-            "hash": "$P$BzcuW2KXRobrJHO2hXLQu52Q3xCshs/",
+            "hash": "$P$BKdQksIxFBKDaQkftBcANUeQwEsuoy0",
             "label": "unicode",
             "plain": "pb-vectör-ünïcødé-😀"
         },
         {
-            "hash": "$P$BHSmzkiGp0TQr.uOk69uExNk22QM770",
+            "hash": "$P$BP8F7xtsFFLxFYAaFMNHfH279I8VwH1",
             "label": "long-72",
             "plain": "pb-long-72-pb-long-72-pb-long-72-pb-long-72-pb-long-72-pb-long-72-pb-lon"
         },
         {
-            "hash": "$P$BBRdi6rl5uxEEllUi6LYp5ZFIh5qPW.",
+            "hash": "$P$Bjnhj/TCh.QeAnHRX7jCfyEJAHsgSU.",
             "label": "long-100",
             "plain": "pb-long-100-pb-long-100-pb-long-100-pb-long-100-pb-long-100-pb-long-100-pb-long-100-pb-long-100-pb-l"
         },
         {
-            "hash": "$P$BMH/o/Us9SCF0//t6ACjTdmkWb6avo.",
+            "hash": "$P$B2BjGugpcvyKEq7u/RCVKa2n310BiO0",
             "label": "empty",
             "plain": ""
         },

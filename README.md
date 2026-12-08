@@ -291,12 +291,48 @@ $genre->save();                                 // the taxonomy column is filled
 
 - The constraint is a global scope named `taxonomy` (`Taxonomy::SCOPE`), so it also applies through relations and eager loading.
 - `Taxonomy::slug('news')` and `Taxonomy::query()->term('news')` filter by term slug. Call `term()` on a query, not statically: `Taxonomy::term(...)` would call the `term()` relation, as it does in Corcel.
-- `$taxonomy->parent` is the `parent` column (the parent's `term_taxonomy_id`, `0` at the top). The parent model is `$taxonomy->parent()->first()`, or `$taxonomy->getRelation('parent')` after `with('parent')`. Eager-loading `parent` puts the model under the `parent` key of `toArray()`, as in Laravel.
+- `$taxonomy->parent` is the `parent` column (the parent term's `term_id`, `0` at the top). The parent model is `$taxonomy->parent()->first()`, or `$taxonomy->getRelation('parent')` after `with('parent')`. Eager-loading `parent` puts the model under the `parent` key of `toArray()`, as in Laravel.
 - A `term_taxonomy` row whose term was deleted never breaks a read: its `term`, `name` and `slug` are null, `slug()` never matches it, and `terms`, `hasTerm()` and `keywords` skip it.
 - `terms`, `keywords` and `keywords_str` are not part of `toArray()` / JSON, so serializing posts never loads taxonomies. Add them with `$post->append('terms', 'keywords')` (or `$posts->each->append('terms')`) when you need them.
 - When looping over many posts, use `Post::with('taxonomies')`: the whole result's taxonomies and terms load in 2 extra queries, and `terms`, `hasTerm()` and `keywords` cost no further queries.
 - Rows read through `Taxonomy` come back as `Taxonomy`, not as `Category` or `Tag`.
 - Relations keep a model's table prefix, the `term_relationships` pivot included, so `(new Post)->setTablePrefix('wp_2_')` reads site 2's terms.
+
+#### Category trees, term queries and post filters
+
+```php
+$news = Category::slug('news')->first();
+
+$news->parent()->first();                       // the parent category, or null at the top
+$news->children;                                // the direct child categories
+$news->ancestors();                             // parent, grandparent... up to the top
+$news->descendants();                           // every category below, level by level
+
+Taxonomy::childrenOf($news)->get();             // the children of a row, in its taxonomy only
+Category::childrenOf(12)->get();                // the children of term_id 12
+Taxonomy::name(['category', 'genre'])->get();   // rows of several taxonomies
+
+Term::whereMeta('color', 'blue')->get();        // terms by meta (same arguments as hasMeta())
+Term::inTaxonomy(['category', 'genre'])->whereMeta('color', 'blue')->get();
+
+$post->main_category;                           // "News": the name of the post's first category
+
+Post::inCategories(['news', 7])->get();         // in at least one of them (a slug or a term_id)
+Post::inCategories('news', includeChildren: true)->get();
+Post::notInCategories('sport')->get();          // in none of them
+Post::published()->byAuthors([1, 2])->notByAuthors(3)->get();
+```
+
+- The tree follows the `parent` column, which holds the parent term's `term_id`. `parent()` and `children()` stay in the row's taxonomy and return the row's class, so a `Category` has `Category` children. They can be eager-loaded (`Category::with('children')`).
+- `ancestors()` and `descendants()` run one query per level and return a collection of the row's class. They stop at a cycle, a missing parent, or after 100 levels.
+- `childrenOf()` given a model matches only that model's taxonomy. Given an `int` (a `term_id`), it matches children in **every** taxonomy, because a term can sit in several; chain `category()` or start from a taxonomy class to narrow it.
+- `whereMeta()` is another name for `hasMeta()`, on posts and terms. `Term::inTaxonomy()` takes one taxonomy or a list; a term in several of them appears once.
+- `main_category` is the name of the post's first category: the lowest `term_order`, then the lowest `term_taxonomy_id`. Tags and other taxonomies are never used. A post with no category gives `"Uncategorized"`. It uses the loaded `taxonomies` relation, so `Post::with('taxonomies')` makes it free for a list of posts. It is not part of `toArray()` / JSON by default; add it with `$post->append('main_category')`, or put it in `$appends` of your own `Post` subclass, to get Corcel's old behaviour.
+- `inCategories()` and `notInCategories()` take one category or a list. An `int` is a `term_id` and a `string` is a slug, so `"2024"` is a slug. Only `category` rows match; a tag with the same slug does not.
+- An unknown category matches nothing: `inCategories(['nope'])` returns no posts, and `notInCategories(['nope'])` excludes none. Neither throws.
+- Without `includeChildren`, the categories are matched inside the query, so applying the scope runs no query. With `includeChildren: true`, the categories and every category below them are read when the scope is applied: one query for the categories, then one per level below them, all branches at once. A query built now and run later uses the tree as it was when the scope was applied.
+- `byAuthors()` and `notByAuthors()` take one user ID or a list.
+- All of these combine with the other scopes, and they read the post's connection and table prefix.
 
 #### Writing terms
 

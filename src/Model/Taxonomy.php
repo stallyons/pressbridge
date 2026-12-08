@@ -14,6 +14,8 @@ use Stallyons\PressBridge\Concerns\TaxonomyScope;
 use Stallyons\PressBridge\Model;
 use Stallyons\PressBridge\Model\Builder\TaxonomyBuilder;
 use Stallyons\PressBridge\Model\Meta\TermMeta;
+use Stallyons\PressBridge\Model\Relations\TaxonomyChildren;
+use Stallyons\PressBridge\Model\Relations\TaxonomyParent;
 
 /**
  * A row of the WordPress term_taxonomy table: a term in one taxonomy
@@ -31,13 +33,15 @@ use Stallyons\PressBridge\Model\Meta\TermMeta;
  * @property-read string|null $slug
  * @property-read int|null $term_group
  * @property-read Term|null $term
+ * @property-read Collection<int, static> $children
  * @property-read Collection<int, Post> $posts
  * @property-read Collection<int, TermMeta> $meta
  *
  * @method static TaxonomyBuilder<static> query()
  * @method static TaxonomyBuilder<static> category()
  * @method static TaxonomyBuilder<static> menu()
- * @method static TaxonomyBuilder<static> name(string $taxonomy)
+ * @method static TaxonomyBuilder<static> name(string|list<string> $taxonomy)
+ * @method static TaxonomyBuilder<static> childrenOf(Taxonomy|int $termId)
  * @method static TaxonomyBuilder<static> slug(?string $slug = null)
  */
 class Taxonomy extends Model
@@ -46,6 +50,15 @@ class Taxonomy extends Model
 
     /** The name of the global scope that constrains subclasses to their taxonomy. */
     public const SCOPE = 'taxonomy';
+
+    /**
+     * The column the parent column points at. WordPress stores the parent
+     * term's term_id in term_taxonomy.parent (not its term_taxonomy_id).
+     */
+    public const PARENT_KEY = 'term_id';
+
+    /** How many levels ancestors() and descendants() walk at most. */
+    private const MAX_DEPTH = 100;
 
     /** The columns of the WordPress term_taxonomy table (the same from WordPress 4.4 to 7.1). */
     private const COLUMNS = ['term_taxonomy_id', 'term_id', 'taxonomy', 'description', 'parent', 'count'];
@@ -104,14 +117,124 @@ class Taxonomy extends Model
     }
 
     /**
-     * The parent taxonomy row. $taxonomy->parent is the parent column (its
-     * term_taxonomy_id); this relation gives the model.
+     * The parent taxonomy row: the row of the same taxonomy whose term_id is
+     * this row's parent column. $taxonomy->parent is still the column (the
+     * parent term's term_id); this relation gives the model. Subclasses
+     * (Category, Tag...) get parents of their own class.
      *
-     * @return BelongsTo<Taxonomy, $this>
+     * @return BelongsTo<static, $this>
      */
     public function parent(): BelongsTo
     {
-        return $this->belongsTo(Taxonomy::class, 'parent', 'term_taxonomy_id');
+        $instance = $this->newRelatedInstance(static::class);
+
+        return new TaxonomyParent($instance->newQuery(), $this, 'parent', self::PARENT_KEY, 'parent');
+    }
+
+    /**
+     * The direct children: rows of the same taxonomy whose parent column is
+     * this row's term_id.
+     *
+     * @return HasMany<static, $this>
+     */
+    public function children(): HasMany
+    {
+        $instance = $this->newRelatedInstance(static::class);
+
+        return new TaxonomyChildren($instance->newQuery(), $this, $instance->qualifyColumn('parent'), self::PARENT_KEY);
+    }
+
+    /**
+     * The ancestors, from the parent up to the root, read one query per
+     * level. The walk stops at a top-level row (parent 0), a parent that
+     * does not exist, a term already seen (a cycle), or after 100 levels.
+     *
+     * @return Collection<int, static>
+     */
+    public function ancestors(): Collection
+    {
+        $ancestors = [];
+        $seen = [(int) $this->getAttribute('term_id') => true];
+        $current = $this;
+
+        while (count($ancestors) < self::MAX_DEPTH) {
+            $parentId = (int) ($current->getAttributes()['parent'] ?? 0);
+
+            if ($parentId === 0 || isset($seen[$parentId])) {
+                break;
+            }
+
+            $parent = $current->parent()->first();
+
+            if (! $parent instanceof static) {
+                break;
+            }
+
+            $ancestors[] = $parent;
+            $seen[$parentId] = true;
+            $current = $parent;
+        }
+
+        return $this->newCollection($ancestors);
+    }
+
+    /**
+     * Every row below this one in the same taxonomy, breadth-first: level by
+     * level, and inside a level in the order of their parents. One query per
+     * level. A term already seen (a cycle) is skipped, and the walk stops
+     * after 100 levels.
+     *
+     * @return Collection<int, static>
+     */
+    public function descendants(): Collection
+    {
+        $descendants = [];
+        $termId = (int) $this->getAttribute('term_id');
+
+        if ($termId <= 0) {
+            return $this->newCollection([]);
+        }
+
+        $seen = [$termId => true];
+        $level = [$termId];
+        $taxonomy = $this->getAttribute('taxonomy');
+        $related = $this->newRelatedInstance(static::class);
+
+        for ($depth = 0; $depth < self::MAX_DEPTH && $level !== []; $depth++) {
+            $query = $related->newQuery()
+                ->whereIn($related->qualifyColumn('parent'), $level)
+                ->orderBy($related->getQualifiedKeyName());
+
+            if (is_string($taxonomy) && $taxonomy !== '') {
+                $query->where($related->qualifyColumn('taxonomy'), $taxonomy);
+            }
+
+            $byParent = [];
+
+            foreach ($query->get() as $row) {
+                $byParent[(int) ($row->getAttributes()['parent'] ?? 0)][] = $row;
+            }
+
+            $next = [];
+
+            foreach ($level as $parentId) {
+                foreach ($byParent[$parentId] ?? [] as $row) {
+                    $childId = (int) $row->getAttribute('term_id');
+
+                    if (isset($seen[$childId])) {
+                        continue;
+                    }
+
+                    $seen[$childId] = true;
+                    $descendants[] = $row;
+                    $next[] = $childId;
+                }
+            }
+
+            $level = $next;
+        }
+
+        return $this->newCollection($descendants);
     }
 
     /**
