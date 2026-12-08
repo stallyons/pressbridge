@@ -62,6 +62,8 @@ If you have no `config/pressbridge.php` yet, PressBridge reads your old `config/
 | `$post->meta` higher-order proxies | `$post->meta->map->value` did not work | Still does not work: `$post->meta` is a `MetaCollection` whose `__get` reads meta keys. Use `->map(fn ($m) => $m->value)` | Same as Corcel |
 | Unknown attributes | `$post->subtitle` read meta | Same; it loads the post's meta once (lazy). Use `with('meta')` when looping over many posts. With `Model::preventLazyLoading()` on, Laravel throws for posts loaded in a multi-row result; a single `find()` still loads lazily | Avoids N+1 queries |
 | `withMeta()` | Not available | New: `Post::withMeta()` or `withMeta(['price', 'color'])` eager-loads meta for the whole result set in one query. Reading a key that was not loaded loads the post's other meta once (under `Model::preventLazyLoading()` Laravel throws instead, only for posts from a multi-row result; a `find()` loads lazily). `$post->fields` resolves to the same loaded collection as `$post->meta`, so after reading `$post->fields`, `toArray()`/JSON shows it under `meta` and `relationLoaded('fields')` is false | Avoids N+1 queries |
+| `$casts` / `$aliases` on meta keys | A `$casts` entry on a meta key made `$post->key` return null, and an alias to a meta key read nothing (#569) | A `$casts` entry on a key that is not a `wp_posts` column, attribute, accessor or method casts the meta value; an `$aliases` entry whose target is such a key reads that meta. `encrypted` and `hashed` entries are left as before (null) | Works as Corcel users expected |
+| Unselected columns | `Post::select('ID')->first()->post_title` read a meta row named `post_title` | A `wp_posts` column is never read from meta: it is null (or Laravel's missing-attribute exception in strict mode) | A column and a meta key with the same name are different data |
 | Meta writes on an unsaved model | Failed with a database error | Throw a `LogicException` | Clear errors |
 | `status()` / `type()` | Untyped | Take a string (an array never worked in Corcel either); use `typeIn()` for several types | Clear errors |
 | `registerPostType()` / `post_types` | Any class name accepted; a wrong one failed later | The class must extend `Post`, checked when registered (or when a row is loaded, for config) | Clear errors |
@@ -76,6 +78,7 @@ If you have no `config/pressbridge.php` yet, PressBridge reads your old `config/
 
 ## 5. New things you get
 - `deleteMeta()` (all rows with a key, or only those with a given value), `withMeta()`, and comparison operators and casts in `hasMeta()`.
+- `$metaCasts` (Laravel cast types for meta keys, applied by `$post->key` and `getMeta()`), `$metaAliases` (other names for meta keys, also accepted by `withMeta()`, `hasMeta()`, `doesntHaveMeta()` and `orderByMeta()`) and `getRawMeta()` (the uncast value).
 - `orderByMeta('price', 'asc', 'NUMERIC')` (chain it for several keys) and `doesntHaveMeta('price')`; both are new.
 - `attachTerms()`, `detachTerms()` and `syncTerms()`, with term counts kept correct.
 - A table prefix per model (`$tablePrefix`), for tables outside the connection's prefix.

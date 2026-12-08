@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Stallyons\PressBridge\Model;
 
+use Illuminate\Database\Eloquent\Model as Eloquent;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Query\Builder;
@@ -90,6 +91,18 @@ class Post extends Model
         'post_modified_gmt' => WordPressDate::class,
     ];
 
+    /** The columns of the WordPress posts table (the same from WordPress 4.4 to 7.1). */
+    private const COLUMNS = [
+        'ID', 'post_author', 'post_date', 'post_date_gmt', 'post_content', 'post_title',
+        'post_excerpt', 'post_status', 'comment_status', 'ping_status', 'post_password',
+        'post_name', 'to_ping', 'pinged', 'post_modified', 'post_modified_gmt',
+        'post_content_filtered', 'post_parent', 'guid', 'menu_order', 'post_type',
+        'post_mime_type', 'comment_count',
+    ];
+
+    /** Laravel's strict-mode check for a missing attribute (illuminate 9.35 and later). */
+    private const MISSING_ATTRIBUTE_CHECK = 'throwMissingAttributeExceptionIfApplicable';
+
     protected $table = 'posts';
 
     protected $primaryKey = 'ID';
@@ -152,7 +165,9 @@ class Post extends Model
 
     /**
      * Unknown attributes fall back to meta ($post->subtitle), when the key
-     * is not a column, alias, method, relation or property of the post.
+     * is not a column, alias, method, relation or property of the post. A
+     * meta alias, or an alias whose target is a meta key, reads that key;
+     * meta casts apply.
      *
      * @param  string  $key
      * @return mixed
@@ -161,6 +176,20 @@ class Post extends Model
     {
         if (! $this->readsMetaFor($key)) {
             return parent::__get($key);
+        }
+
+        $key = (string) $key;
+
+        if ($this->skipsAttributeRead($key)) {
+            $meta = $this->getMeta($key);
+
+            // Strict mode (preventAccessingMissingAttributes, illuminate 9.35+)
+            // treats a missing value as it does for any other meta key.
+            if ($meta === null && self::eloquentHas(self::MISSING_ATTRIBUTE_CHECK)) {
+                return $this->{self::MISSING_ATTRIBUTE_CHECK}($key);
+            }
+
+            return $meta;
         }
 
         $missing = null;
@@ -187,6 +216,14 @@ class Post extends Model
     }
 
     /**
+     * Whether the installed Eloquent has the method (some arrived in later 9.x releases).
+     */
+    private static function eloquentHas(string $method): bool
+    {
+        return method_exists(Eloquent::class, $method);
+    }
+
+    /**
      * isset() and empty() agree with __get(), meta fallback included.
      *
      * @param  string  $key
@@ -194,15 +231,56 @@ class Post extends Model
      */
     public function __isset($key)
     {
-        return parent::__isset($key) || ($this->readsMetaFor($key) && $this->getMeta($key) !== null);
+        if (! $this->readsMetaFor($key)) {
+            return parent::__isset($key);
+        }
+
+        $key = (string) $key;
+
+        if ($this->skipsAttributeRead($key)) {
+            return $this->getMeta($key) !== null;
+        }
+
+        return parent::__isset($key) || $this->getMeta($key) !== null;
     }
 
     /**
-     * The meta fallback guards, plus: the key is not an alias.
+     * The meta fallback guards, plus: an alias reads meta only when its
+     * target is a meta key. The meta aliases are checked first, so a bad
+     * one throws on the first read.
      */
     private function readsMetaFor(mixed $key): bool
     {
-        return $this->usesMetaFallback($key) && ! array_key_exists((string) $key, static::getAliases());
+        $this->metaAliases();
+
+        if (! $this->usesMetaFallback($key)) {
+            return false;
+        }
+
+        return ! array_key_exists((string) $key, static::getAliases())
+            || $this->aliasedMetaKey((string) $key) !== null;
+    }
+
+    /**
+     * Aliases and $casts keys that read meta skip Laravel's attribute read,
+     * which would cast a missing attribute (and run a class cast) first.
+     */
+    private function skipsAttributeRead(string $key): bool
+    {
+        return array_key_exists($key, static::getAliases()) || array_key_exists($key, $this->getCasts());
+    }
+
+    protected function isTableColumn(string $key): bool
+    {
+        return in_array($key, self::COLUMNS, true);
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    protected function attributeAliases(): array
+    {
+        return static::getAliases();
     }
 
     /**
