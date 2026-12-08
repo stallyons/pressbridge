@@ -8,6 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 Work towards **2.0.0** (Laravel 9–13, PHP 8.0–8.5).
 
 ### Added
+- `WordPressHasher` (verifies WordPress 6.8+ `$wp$2y$` bcrypt, bcrypt, Argon2, phpass and MD5; writes phpass or `$wp$2y$`; `needsRehash()`) and the Corcel-compatible `PasswordService`. The `hautelook/phpass` dependency is gone.
 - Package scaffold: Composer manifest, README, Moving from Corcel guide, ADRs 0001–0004, CI workflows.
 - Branching and versioning: `develop` for ongoing work, `main` for tagged releases (Semantic Versioning).
 - ADR-0005: testing (PHPUnit 9.6–12, Testbench 7–11), PHPStan level 8 with Larastan, Pint (Laravel preset).

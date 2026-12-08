@@ -1,0 +1,132 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Stallyons\PressBridge\Tests\Unit\Hashing;
+
+use InvalidArgumentException;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
+use Stallyons\PressBridge\Hashing\WordPressHasher;
+use Stallyons\PressBridge\Tests\Support\HashVectors;
+use Stallyons\PressBridge\Tests\TestCase;
+
+class WordPressHasherMakeTest extends TestCase
+{
+    /**
+     * @return array<string, array{string, string}>
+     */
+    public static function formats(): array
+    {
+        return [
+            'phpass' => [WordPressHasher::FORMAT_PHPASS, '/^\$P\$B.{30}$/'],
+            'wp-bcrypt' => [WordPressHasher::FORMAT_WP_BCRYPT, '/^\$wp\$2y\$\d\d\$/'],
+        ];
+    }
+
+    #[DataProvider('formats')]
+    #[Group('TC-070')]
+    public function test_make_round_trips_and_has_the_right_shape(string $format, string $shape): void
+    {
+        $hasher = new WordPressHasher($format);
+
+        foreach (['pb', '', "p\u{e4}ss w\u{f6}rd \u{1F512}", str_repeat('a', 4096)] as $plain) {
+            $hash = $hasher->make($plain);
+
+            $this->assertMatchesRegularExpression($shape, $hash);
+            $this->assertTrue($hasher->check($plain, $hash));
+            $this->assertFalse($hasher->check($plain.'x', $hash));
+        }
+    }
+
+    #[DataProvider('formats')]
+    public function test_make_trims_surrounding_whitespace(string $format): void
+    {
+        $hasher = new WordPressHasher($format);
+        $hash = $hasher->make('  pw  ');
+
+        $this->assertTrue($hasher->check('pw', $hash));
+        $this->assertFalse($hasher->check('  pw  ', $hash));
+    }
+
+    #[DataProvider('formats')]
+    public function test_make_limits_the_trimmed_value_to_4096_bytes(string $format): void
+    {
+        $hasher = new WordPressHasher($format);
+
+        $this->assertTrue($hasher->check(str_repeat('a', 4096), $hasher->make(' '.str_repeat('a', 4096).' ')));
+
+        $input = 'secret-'.str_repeat('z', 4096);
+
+        try {
+            $hasher->make($input);
+            $this->fail('Expected an exception.');
+        } catch (InvalidArgumentException $e) {
+            $this->assertStringNotContainsString('secret', $e->getMessage());
+            $this->assertStringNotContainsString('zzzz', $e->getMessage());
+        }
+    }
+
+    #[DataProvider('formats')]
+    public function test_make_rejects_non_strings(string $format): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+
+        (new WordPressHasher($format))->make(null);
+    }
+
+    public function test_needs_rehash_matches_wordpress_for_wp_bcrypt_target(): void
+    {
+        if (PHP_VERSION_ID < 80400) {
+            $this->markTestSkipped('The recorded needs_rehash values assume the PHP 8.4 bcrypt default cost.');
+        }
+
+        $hasher = new WordPressHasher(WordPressHasher::FORMAT_WP_BCRYPT);
+        $count = 0;
+
+        foreach (HashVectors::checks() as $key => $row) {
+            if (strpos($key, 'wp71/') !== 0 || $row['needsRehash'] === null) {
+                continue;
+            }
+
+            $count++;
+            $this->assertSame($row['needsRehash'], $hasher->needsRehash($row['hash']), $key);
+        }
+
+        $this->assertGreaterThan(0, $count);
+    }
+
+    public function test_needs_rehash_for_wp_bcrypt_target_on_any_php(): void
+    {
+        $hasher = new WordPressHasher(WordPressHasher::FORMAT_WP_BCRYPT);
+
+        $this->assertFalse($hasher->needsRehash($hasher->make('pb')));
+        $this->assertTrue($hasher->needsRehash(password_hash('pb', PASSWORD_BCRYPT)));
+        $this->assertTrue($hasher->needsRehash('$P$B'.str_repeat('a', 30)));
+        $this->assertTrue($hasher->needsRehash(md5('pb')));
+        $this->assertTrue($hasher->needsRehash('*'));
+        $this->assertTrue($hasher->needsRehash(''));
+        $this->assertTrue($hasher->needsRehash(null));
+        $this->assertTrue($hasher->needsRehash('$wp$2y$04$'.str_repeat('a', 53)));
+    }
+
+    public function test_needs_rehash_for_phpass_target(): void
+    {
+        $hasher = new WordPressHasher;
+
+        foreach (['$P$B'.str_repeat('a', 30), '$H$B'.str_repeat('a', 30), $hasher->make('pb'), password_hash('pb', PASSWORD_BCRYPT)] as $hash) {
+            $this->assertFalse($hasher->needsRehash($hash), $hash);
+        }
+
+        $this->assertFalse($hasher->needsRehash('$wp$2y$10$'.str_repeat('a', 53)));
+        $this->assertFalse($hasher->needsRehash('$2a$10$'.str_repeat('a', 53)));
+        $this->assertFalse($hasher->needsRehash('$2b$10$'.str_repeat('a', 53)));
+        $this->assertFalse($hasher->needsRehash('$argon2i$v=19$m=65536,t=4,p=1$abc$def'));
+        $this->assertFalse($hasher->needsRehash('$argon2id$v=19$m=65536,t=4,p=1$abc$def'));
+
+        $this->assertTrue($hasher->needsRehash(md5('pb')));
+        $this->assertTrue($hasher->needsRehash('*'));
+        $this->assertTrue($hasher->needsRehash(''));
+        $this->assertTrue($hasher->needsRehash(123));
+    }
+}

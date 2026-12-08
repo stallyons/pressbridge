@@ -6,7 +6,6 @@ namespace Stallyons\PressBridge\Hashing;
 
 use Illuminate\Contracts\Hashing\Hasher;
 use InvalidArgumentException;
-use LogicException;
 use Throwable;
 
 /**
@@ -124,12 +123,31 @@ final class WordPressHasher implements Hasher
     }
 
     /**
+     * Hashes a password in the configured format. The $options argument is ignored: the cost is PHP's default, as WordPress does.
+     * Surrounding whitespace is trimmed, as WordPress does, and the trimmed value may be at most 4,096 bytes.
+     *
      * @param  mixed  $value
      * @param  array<string, mixed>  $options
      */
     public function make(#[\SensitiveParameter] $value, array $options = []): string
     {
-        throw new LogicException('Not implemented yet.');
+        if (! is_string($value)) {
+            throw new InvalidArgumentException('The password must be a string.');
+        }
+
+        $trimmed = trim($value);
+
+        if (strlen($trimmed) > Phpass::MAX_LENGTH) {
+            throw new InvalidArgumentException('The password is longer than 4096 bytes.');
+        }
+
+        if ($this->format === self::FORMAT_WP_BCRYPT) {
+            $prehash = base64_encode(hash_hmac('sha384', $trimmed, 'wp-sha384', true));
+
+            return '$wp'.password_hash($prehash, PASSWORD_BCRYPT);
+        }
+
+        return Phpass::hash($trimmed);
     }
 
     /**
@@ -138,7 +156,22 @@ final class WordPressHasher implements Hasher
      */
     public function needsRehash($hashedValue, array $options = []): bool
     {
-        throw new LogicException('Not implemented yet.');
+        if (! is_string($hashedValue)) {
+            return true;
+        }
+
+        if ($this->format === self::FORMAT_WP_BCRYPT) {
+            return strpos($hashedValue, self::WP_PREFIX) !== 0
+                || password_needs_rehash(substr($hashedValue, 3), PASSWORD_BCRYPT);
+        }
+
+        foreach (['$P$', '$H$', self::WP_PREFIX, '$2y$', '$2a$', '$2b$', '$argon2i$', '$argon2id$'] as $prefix) {
+            if (strpos($hashedValue, $prefix) === 0) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private function isMd5(string $hash): bool
