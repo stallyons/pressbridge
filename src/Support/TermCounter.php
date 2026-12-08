@@ -5,18 +5,20 @@ declare(strict_types=1);
 namespace Stallyons\PressBridge\Support;
 
 use Illuminate\Database\Query\Builder;
-use Illuminate\Database\Query\JoinClause;
 use Stallyons\PressBridge\Model;
 
 /**
  * Recomputes the count column of term_taxonomy rows the way WordPress
  * stores it, on a model's connection and table prefix.
  *
- * - Post rule (every taxonomy not listed below): related posts rows, of
- *   any post type, that are published, plus attachments (status inherit)
- *   whose parent post is published.
+ * - Post rule (every taxonomy not listed below, nav_menu included):
+ *   related posts rows, of any post type, that are published. A draft menu
+ *   item is not counted, and neither is an attachment (status inherit),
+ *   even under a published parent: so WordPress stored them in every
+ *   fixture, 4.4 to 7.1.
  * - Generic rule (GENERIC_TAXONOMIES): every relationship row counts,
- *   whatever the related object's status.
+ *   whatever the related object is (link_category links are rows of the
+ *   links table, not posts).
  *
  * Every read is a locking read (shared lock), so inside a transaction it
  * sees the rows other transactions committed, not an older snapshot, and
@@ -33,7 +35,7 @@ final class TermCounter
      *
      * @var list<string>
      */
-    public const GENERIC_TAXONOMIES = ['nav_menu', 'link_category'];
+    public const GENERIC_TAXONOMIES = ['link_category'];
 
     /**
      * Writes the recomputed count of each given term_taxonomy row. Rows
@@ -135,21 +137,8 @@ final class TermCounter
             $query = self::query($context)
                 ->from('term_relationships as tr')
                 ->join('posts as p', 'p.ID', '=', 'tr.object_id')
-                ->leftJoin('posts as parent', function (JoinClause $join): void {
-                    $join->on('parent.ID', '=', 'p.post_parent');
-                })
                 ->whereIn('tr.term_taxonomy_id', $posts)
-                // An attachment counts through its parent: an inherit
-                // attachment with post_parent = 0 has no parent row, so
-                // parent.post_status is NULL and it never counts.
-                ->where(function (Builder $query): void {
-                    $query->where('p.post_status', 'publish')
-                        ->orWhere(function (Builder $query): void {
-                            $query->where('p.post_status', 'inherit')
-                                ->where('p.post_type', 'attachment')
-                                ->where('parent.post_status', 'publish');
-                        });
-                });
+                ->where('p.post_status', 'publish');
             $counts += self::grouped($query, 'tr.term_taxonomy_id');
         }
 

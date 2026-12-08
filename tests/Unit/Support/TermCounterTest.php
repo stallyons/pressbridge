@@ -98,22 +98,32 @@ class TermCounterTest extends TestCase
         $this->assertSame(1, $this->storedCount(1));
     }
 
-    public function test_counts_attachments_with_published_parent(): void
+    public function test_attachments_do_not_count(): void
     {
-        // Attachment 6 hangs under published post 1; attachment 7 under draft post 2.
-        $this->assertSame(1, TermCounter::count(new Post, 2));
+        // Attachment 6 hangs under published post 1; attachment 7 under draft
+        // post 2. WordPress counted neither for post_tag in any fixture.
+        $this->assertSame(0, TermCounter::count(new Post, 2));
+    }
+
+    public function test_nav_menu_counts_published_items_only(): void
+    {
+        // Item 8 is published, item 9 a draft: WordPress counted 1.
+        $this->assertNotContains('nav_menu', TermCounter::GENERIC_TAXONOMIES);
+
+        $this->assertSame(1, TermCounter::count(new Post, 3));
+
+        TermCounter::recount(new Post, [3]);
+
+        $this->assertSame(1, $this->storedCount(3));
     }
 
     public function test_generic_taxonomy_counts_every_link(): void
     {
-        $this->assertContains('nav_menu', TermCounter::GENERIC_TAXONOMIES);
-        $this->assertContains('link_category', TermCounter::GENERIC_TAXONOMIES);
+        $this->assertSame(['link_category'], TermCounter::GENERIC_TAXONOMIES);
+
+        $this->db()->table('term_taxonomy')->where('term_taxonomy_id', 3)->update(['taxonomy' => 'link_category']);
 
         $this->assertSame(2, TermCounter::count(new Post, 3));
-
-        TermCounter::recount(new Post, [3]);
-
-        $this->assertSame(2, $this->storedCount(3));
     }
 
     public function test_recount_updates_only_given_rows(): void
@@ -121,8 +131,8 @@ class TermCounterTest extends TestCase
         TermCounter::recount(new Post, [1, 2, 3]);
 
         $this->assertSame(1, $this->storedCount(1));
-        $this->assertSame(1, $this->storedCount(2));
-        $this->assertSame(2, $this->storedCount(3));
+        $this->assertSame(0, $this->storedCount(2));
+        $this->assertSame(1, $this->storedCount(3));
         $this->assertSame(42, $this->storedCount(4), 'an unlisted row keeps its stale count');
     }
 
