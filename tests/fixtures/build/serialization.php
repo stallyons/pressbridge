@@ -37,6 +37,9 @@ $pb_strings = [
     'a:2:x;', 'O:1:y;', 's:1:"x"}', 'E:6:"Suit:H"}', 'i:5; tail', 'b:2;', 'd:abc;',
     's:3:"abcd";', 's:1:"x";;', 'a:1:{', 'N; ', 'n;', 'x:1;', 'a:', 'i:;', 'b:;',
     's:5:"héé";', 's:3:"héé";', 's:5:"h"é";',
+    // Length and position boundaries of the end check.
+    'a:;', 'x:;}', 'ab;', 'a:b;', 'a:}x', 'b:1;x', 'x:y;z', 'i:1;;', 'a:1}',
+    'i:;x;', 'xi:5;', 'N;x', 'a:b}', 's:"x', 's:1:"x";x', 'O:}', 'O:1}',
 ];
 
 $pb_rows = [];
