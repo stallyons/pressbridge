@@ -155,8 +155,11 @@ class Post extends Model
 
     /**
      * The post type every instance of this class has (null: any type).
+     * Untyped, so subclasses can declare it as Corcel subclasses do.
+     *
+     * @var string|null
      */
-    protected ?string $postType = null;
+    protected $postType = null;
 
     /** @var array<string, class-string<Post>> */
     protected static array $postTypes = [];

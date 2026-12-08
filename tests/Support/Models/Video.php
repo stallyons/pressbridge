@@ -8,5 +8,6 @@ use Stallyons\PressBridge\Model\Post;
 
 class Video extends Post
 {
-    protected ?string $postType = 'video';
+    /** @var string|null */
+    protected $postType = 'video';
 }

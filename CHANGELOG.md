@@ -26,3 +26,6 @@ Work towards **2.0.0** (Laravel 9–13, PHP 8.0–8.5).
 - Eager meta loading: `withMeta()` loads meta for a whole result set in one query, optionally limited to some keys.
 - Meta casts and aliases: `$metaCasts` and `$metaAliases`, and `$casts` / `$aliases` entries on meta keys now apply when reading meta.
 - Media: `ImageSize`, attachment URLs from the site's upload settings, `size()`, `sizes()` and `srcset()` on any attachment, `$post->thumbnail`, `$post->image`, `withThumbnail()`, `withMedia()` and `setThumbnail()`.
+
+### Fixed
+- Post type classes can declare `protected $postType = 'video';` without a type, as Corcel subclasses do; a typed declaration in `Post`, `Page` and `Attachment` made such classes a fatal error.
