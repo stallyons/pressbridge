@@ -103,7 +103,7 @@ class MetaOrderTest extends TestCase
 
         $this->assertCount(6, array_unique($this->order($query())));
         $this->assertSame(6, $query()->count());
-        $this->assertSame(6, $query()->getCountForPagination());
+        $this->assertSame(6, $query()->toBase()->getCountForPagination());
     }
 
     public function test_order_after_existing_orders(): void
@@ -120,7 +120,8 @@ class MetaOrderTest extends TestCase
         try {
             $query->orderByMeta('price', 'sideways');
             $this->fail('Expected InvalidArgumentException');
-        } catch (InvalidArgumentException) {
+        } catch (InvalidArgumentException $e) {
+            $this->assertStringContainsString('sideways', $e->getMessage());
             $this->assertSame([], $query->getQuery()->orders ?? []);
         }
     }

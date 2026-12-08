@@ -279,7 +279,7 @@ trait MetaFields
         $direction = strtolower($direction);
 
         if ($direction !== 'asc' && $direction !== 'desc') {
-            throw new InvalidArgumentException('The order direction must be "asc" or "desc".');
+            throw new InvalidArgumentException(sprintf('The order direction "%s" is not valid: use "asc" or "desc".', $direction));
         }
 
         $cast = MetaQuery::cast($cast);
