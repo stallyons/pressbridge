@@ -132,12 +132,13 @@ abstract class Model extends Eloquent
      * Related PressBridge models read from the same database as this one
      * (connection and table prefix), unless their class names its own.
      *
-     * @param  string  $class
-     * @return mixed
+     * @template TRelated of Eloquent
+     *
+     * @param  class-string<TRelated>  $class
+     * @return TRelated
      */
     protected function newRelatedInstance($class)
     {
-        /** @var Eloquent $instance */
         $instance = new $class;
 
         if ($instance instanceof self && ! $instance->hasOwnConnection()) {

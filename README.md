@@ -291,7 +291,7 @@ $genre->save();                                 // the taxonomy column is filled
 
 - The constraint is a global scope named `taxonomy` (`Taxonomy::SCOPE`), so it also applies through relations and eager loading.
 - `Taxonomy::slug('news')` and `Taxonomy::query()->term('news')` filter by term slug. Call `term()` on a query, not statically: `Taxonomy::term(...)` would call the `term()` relation, as it does in Corcel.
-- `$taxonomy->parent` is the `parent` column (the parent's `term_taxonomy_id`, `0` at the top). The parent model is `$taxonomy->parent()->first()`, or `$taxonomy->getRelation('parent')` after `with('parent')`. Eager-loading `parent` puts the model under the `parent` key of `toArray()`, as in Laravel.
+- `$taxonomy->parent` is the `parent` column (the parent term's `term_id`, `0` at the top). The parent model is `$taxonomy->parent()->first()`, or `$taxonomy->getRelation('parent')` after `with('parent')`. Eager-loading `parent` puts the model under the `parent` key of `toArray()`, as in Laravel.
 - A `term_taxonomy` row whose term was deleted never breaks a read: its `term`, `name` and `slug` are null, `slug()` never matches it, and `terms`, `hasTerm()` and `keywords` skip it.
 - `terms`, `keywords` and `keywords_str` are not part of `toArray()` / JSON, so serializing posts never loads taxonomies. Add them with `$post->append('terms', 'keywords')` (or `$posts->each->append('terms')`) when you need them.
 - When looping over many posts, use `Post::with('taxonomies')`: the whole result's taxonomies and terms load in 2 extra queries, and `terms`, `hasTerm()` and `keywords` cost no further queries.
