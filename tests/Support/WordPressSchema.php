@@ -41,5 +41,9 @@ final class WordPressSchema
         $pdo->exec("CREATE TABLE {$prefix}terms (term_id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL DEFAULT '', slug TEXT NOT NULL DEFAULT '', term_group INTEGER NOT NULL DEFAULT 0)");
         $pdo->exec("CREATE TABLE {$prefix}term_taxonomy (term_taxonomy_id INTEGER PRIMARY KEY AUTOINCREMENT, term_id INTEGER NOT NULL DEFAULT 0, taxonomy TEXT NOT NULL DEFAULT '', description TEXT NOT NULL DEFAULT '', parent INTEGER NOT NULL DEFAULT 0, count INTEGER NOT NULL DEFAULT 0)");
         $pdo->exec("CREATE TABLE {$prefix}term_relationships (object_id INTEGER NOT NULL DEFAULT 0, term_taxonomy_id INTEGER NOT NULL DEFAULT 0, term_order INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (object_id, term_taxonomy_id))");
+        $pdo->exec("CREATE TABLE {$prefix}postmeta (meta_id INTEGER PRIMARY KEY AUTOINCREMENT, post_id INTEGER NOT NULL DEFAULT 0, meta_key TEXT NULL, meta_value TEXT NULL)");
+        $pdo->exec("CREATE TABLE {$prefix}termmeta (meta_id INTEGER PRIMARY KEY AUTOINCREMENT, term_id INTEGER NOT NULL DEFAULT 0, meta_key TEXT NULL, meta_value TEXT NULL)");
+        $pdo->exec("CREATE TABLE {$prefix}usermeta (umeta_id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL DEFAULT 0, meta_key TEXT NULL, meta_value TEXT NULL)");
+        $pdo->exec("CREATE TABLE {$prefix}commentmeta (meta_id INTEGER PRIMARY KEY AUTOINCREMENT, comment_id INTEGER NOT NULL DEFAULT 0, meta_key TEXT NULL, meta_value TEXT NULL)");
     }
 }
