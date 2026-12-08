@@ -131,13 +131,17 @@ trait MetaFields
      * that was not loaded loads the model's whole meta once (or throws
      * LazyLoadingViolationException when lazy loading is prevented).
      * Several calls on one query add up; with('meta') loads everything.
+     * A meta alias loads its target key.
      *
      * @param  Builder<static>  $query
      * @param  string|array<array-key, mixed>|null  $keys
      */
     public function scopeWithMeta(Builder $query, string|array|null $keys = null): void
     {
-        $keys = $keys === null ? null : $this->eagerMetaKeys($keys);
+        $keys = $keys === null ? null : array_values(array_unique(array_map(
+            fn (string $key): string => $this->queryMetaKey($key),
+            $this->eagerMetaKeys($keys)
+        )));
         $loads = self::$metaKeyLoads ??= new WeakMap;
         $eagerLoads = $query->getEagerLoads();
         $current = $eagerLoads['meta'] ?? null;
@@ -297,7 +301,9 @@ trait MetaFields
      * does not match. $cast (NUMERIC, DECIMAL, DECIMAL(p,s), SIGNED, UNSIGNED,
      * DATE, DATETIME, TIME, CHAR) is applied to the stored value; numeric
      * casts need numeric values. Anything invalid throws
-     * InvalidArgumentException before the query changes.
+     * InvalidArgumentException before the query changes. A meta alias
+     * stands for its target key, except with LIKE and NOT LIKE (the key
+     * may be a pattern there).
      *
      * @param  Builder<static>  $query
      * @param  string|array<array-key, mixed>  $meta
@@ -339,6 +345,7 @@ trait MetaFields
         }
 
         foreach ($conditions as [$key, $op, $operand, $like]) {
+            $key = $like ? $key : $this->queryMetaKey($key);
             $test = function (Builder $related) use ($key, $op, $operand, $cast, $like): void {
                 $likeKey = $like && str_contains($key, '%');
                 $related->where($related->qualifyColumn('meta_key'), $likeKey ? 'like' : '=', $key);
@@ -409,6 +416,7 @@ trait MetaFields
      * Orders by the value of a meta key, with models that have no value for
      * the key last in either direction. When a model has several rows for the
      * key, the first one (lowest meta_id) is used. Chain it for several keys.
+     * A meta alias orders by its target key.
      * $cast is one of the casts hasMeta() takes, for example NUMERIC.
      *
      * @param  Builder<static>  $query
@@ -422,6 +430,7 @@ trait MetaFields
         }
 
         $cast = MetaQuery::cast($cast);
+        $key = $this->queryMetaKey($key);
         $base = $query->getQuery();
         $alias = 'pb_m'.(count($base->orders ?? []) + 1);
 
@@ -618,6 +627,15 @@ trait MetaFields
     private function metaSetting(string $name): mixed
     {
         return get_object_vars($this)[$name] ?? null;
+    }
+
+    /**
+     * The meta key a query scope uses for a key: a meta alias's target, or
+     * the key itself.
+     */
+    private function queryMetaKey(string $key): string
+    {
+        return $this->metaAliases()[$key] ?? $key;
     }
 
     /**

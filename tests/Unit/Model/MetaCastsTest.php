@@ -680,4 +680,48 @@ class MetaCastsTest extends TestCase
         $this->assertFalse(isset($channel->launch));
         $this->assertSame(0, $channel->count);
     }
+
+    /**
+     * @param  mixed  $query
+     * @return list<int>
+     */
+    private function ids($query): array
+    {
+        return array_values(array_map('intval', $query->orderBy('ID')->pluck('ID')->all()));
+    }
+
+    public function test_meta_aliases_work_in_meta_query_scopes(): void
+    {
+        $this->assertSame([1], $this->ids(Channel::hasMeta('cost', '9.5')));
+        $this->assertSame([1], $this->ids(Channel::hasMeta(['cost' => '9.5'])));
+        $this->assertSame([1, 2, 4], $this->ids(Channel::hasMeta(['cost'])));
+        $this->assertSame([1], $this->ids(Channel::hasMeta('cost', 5, '>', 'NUMERIC')));
+        $this->assertSame([3], $this->ids(Channel::doesntHaveMeta('cost')));
+        $this->assertSame([3], $this->ids(Channel::doesntHaveMeta(['cost'])));
+
+        $order = Channel::query()->orderByMeta('cost', 'desc', 'NUMERIC');
+        $this->assertContains('price', $order->getBindings());
+        $this->assertNotContains('cost', $order->getBindings());
+        $this->assertSame(1, (int) $order->firstOrFail()->ID);
+
+        // LIKE keys may be patterns: they are left alone.
+        $this->assertSame([], $this->ids(Channel::hasMetaLike('cost', '9%')));
+        $this->assertSame([1], $this->ids(Channel::hasMetaLike('pri%', '9%')));
+    }
+
+    public function test_with_meta_resolves_meta_aliases(): void
+    {
+        $this->startCounting();
+        $channel = Channel::withMeta(['cost'])->findOrFail(1);
+        $this->assertInstanceOf(Channel::class, $channel);
+        $this->assertSame(2, $this->queries());
+        $this->assertSame(['price'], $channel->meta->loadedKeys());
+
+        $this->assertSame(9.5, $channel->cost);
+        $this->assertSame(9.5, $channel->price);
+        $this->assertSame(2, $this->queries());
+
+        $both = Channel::withMeta(['cost', 'price', 'count'])->findOrFail(1);
+        $this->assertSame(['price', 'count'], $both->meta->loadedKeys());
+    }
 }
