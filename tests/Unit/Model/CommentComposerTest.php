@@ -518,11 +518,15 @@ class CommentComposerTest extends TestCase
         CommentMeta::creating(static fn (): bool => false);
         $composer = Comment::compose()->on(10)->content('x')->approved()->meta(['rating' => '5']);
 
+        $thrown = null;
+
         try {
             $composer->save();
-            $this->fail('save() did not report the cancelled meta write.');
         } catch (RuntimeException $e) {
+            $thrown = $e;
         }
+
+        $this->assertNotNull($thrown, 'save() did not report the cancelled meta write.');
 
         $this->assertSame(0, $this->db()->table('comments')->count());
         $this->assertSame(0, $this->db()->table('commentmeta')->count());
@@ -540,11 +544,15 @@ class CommentComposerTest extends TestCase
     {
         Comment::creating(static fn (): bool => false);
 
+        $thrown = null;
+
         try {
             Comment::compose()->on(10)->content('x')->approved()->save();
-            $this->fail('save() did not report the cancelled save.');
         } catch (RuntimeException $e) {
+            $thrown = $e;
         }
+
+        $this->assertNotNull($thrown, 'save() did not report the cancelled save.');
 
         $this->assertSame(0, $this->db()->table('comments')->count());
         $this->assertSame(0, $this->storedCount(10));

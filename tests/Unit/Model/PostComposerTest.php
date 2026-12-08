@@ -6,11 +6,14 @@ namespace Stallyons\PressBridge\Tests\Unit\Model;
 
 use Illuminate\Database\Capsule\Manager as Capsule;
 use Illuminate\Database\Connection;
+use Illuminate\Events\Dispatcher;
 use Illuminate\Support\Carbon;
 use InvalidArgumentException;
+use RuntimeException;
 use Stallyons\PressBridge\Database;
 use Stallyons\PressBridge\Exceptions\TermNotFound;
 use Stallyons\PressBridge\Model\Attachment;
+use Stallyons\PressBridge\Model\Meta\PostMeta;
 use Stallyons\PressBridge\Model\Page;
 use Stallyons\PressBridge\Model\Post;
 use Stallyons\PressBridge\Tests\Support\WordPressSchema;
@@ -58,6 +61,8 @@ class PostComposerTest extends TestCase
     protected function tearDown(): void
     {
         Post::flushEventListeners();
+        PostMeta::flushEventListeners();
+        PostMeta::unsetEventDispatcher();
         Carbon::setTestNow();
         if ($this->timezone !== null) {
             date_default_timezone_set($this->timezone);
@@ -516,6 +521,46 @@ class PostComposerTest extends TestCase
 
         $this->assertSame([11], $this->links((int) $post->ID));
         $this->assertSame(0, $this->termCount(12));
+    }
+
+    public function test_a_cancelled_meta_insert_rolls_the_post_back(): void
+    {
+        PostMeta::setEventDispatcher(new Dispatcher);
+        PostMeta::creating(static fn (): bool => false);
+        $posts = $this->db()->table('posts')->count();
+
+        $composer = Post::compose()->title('With meta')->meta(['subtitle' => 'Hi']);
+        $thrown = null;
+
+        try {
+            $composer->save();
+        } catch (RuntimeException $e) {
+            $thrown = $e;
+        }
+
+        $this->assertNotNull($thrown, 'expected the save to throw');
+        $this->assertSame($posts, $this->db()->table('posts')->count());
+        $this->assertSame(0, $this->db()->table('postmeta')->count());
+        $this->assertFalse($composer->model()->exists);
+        $this->assertNull($composer->model()->getKey());
+    }
+
+    public function test_a_cancelled_featured_image_rolls_the_post_back(): void
+    {
+        PostMeta::setEventDispatcher(new Dispatcher);
+        PostMeta::creating(static fn (): bool => false);
+        $posts = $this->db()->table('posts')->count();
+        $thrown = null;
+
+        try {
+            Post::compose()->title('With image')->featuredImage(1)->save();
+        } catch (RuntimeException $e) {
+            $thrown = $e;
+        }
+
+        $this->assertNotNull($thrown, 'expected the save to throw');
+        $this->assertSame($posts, $this->db()->table('posts')->count());
+        $this->assertSame(0, $this->db()->table('postmeta')->count());
     }
 
     public function test_failure_rolls_back_and_restores_the_model(): void

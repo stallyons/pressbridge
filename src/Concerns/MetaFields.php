@@ -16,6 +16,7 @@ use Illuminate\Support\Collection;
 use InvalidArgumentException;
 use LogicException;
 use ReflectionClass;
+use RuntimeException;
 use Stallyons\PressBridge\Model\Meta\Meta;
 use Stallyons\PressBridge\Model\Meta\MetaCollection;
 use Stallyons\PressBridge\Model\Meta\MetaRelation;
@@ -197,7 +198,8 @@ trait MetaFields
      * Sets a meta value the way WordPress's update_*_meta does: every row with
      * the key gets the value, or one row is inserted when there is none. Pass
      * an array of key => value pairs to save several. Always true on success,
-     * even when the value did not change.
+     * even when the value did not change; false when a model event cancelled
+     * an update or an insert (pairs before it stay written).
      *
      * Every key and value is checked before the first query: an empty key,
      * a list instead of key => value pairs, or a value that cannot be stored
@@ -217,7 +219,9 @@ trait MetaFields
                 $rows = $this->meta()->where('meta_key', $name)->get();
 
                 if ($rows->isEmpty()) {
-                    $this->meta()->create(['meta_key' => $name, 'meta_value' => $stored]);
+                    if (! $this->meta()->create(['meta_key' => $name, 'meta_value' => $stored])->exists) {
+                        return false;
+                    }
 
                     continue;
                 }
@@ -240,7 +244,9 @@ trait MetaFields
     /**
      * Adds a meta row even when the key exists (WordPress's add_*_meta with
      * unique = false). An array of key => value pairs adds one row each.
-     * Keys and values are checked first, as in saveMeta().
+     * Keys and values are checked first, as in saveMeta(). Throws
+     * RuntimeException when a model event cancels an insert (rows added
+     * before it stay written).
      *
      * @param  string|array<string, mixed>  $key
      * @return Meta|Collection<int, Meta>
@@ -256,16 +262,32 @@ trait MetaFields
                 $created = new Collection;
 
                 foreach ($pairs as [$name, $stored]) {
-                    $created->push($this->meta()->create(['meta_key' => $name, 'meta_value' => $stored]));
+                    $created->push($this->createMetaRow($name, $stored));
                 }
 
                 return $created;
             }
 
-            return $this->meta()->create(['meta_key' => $pairs[0][0], 'meta_value' => $pairs[0][1]]);
+            return $this->createMetaRow($pairs[0][0], $pairs[0][1]);
         } finally {
             $this->forgetLoadedMeta();
         }
+    }
+
+    /**
+     * Inserts one meta row; throws when the insert did not happen (a
+     * creating or saving listener returned false), so callers never get an
+     * unsaved row back.
+     */
+    private function createMetaRow(string $name, mixed $stored): Meta
+    {
+        $row = $this->meta()->create(['meta_key' => $name, 'meta_value' => $stored]);
+
+        if (! $row->exists) {
+            throw new RuntimeException(sprintf('The meta row "%s" was not saved: a model event cancelled it.', $name));
+        }
+
+        return $row;
     }
 
     /**

@@ -242,12 +242,16 @@ class UserRoleWritesTest extends TestCase
         $user = $this->user(1, $capabilities === '' ? null : $capabilities, '9');
         UserMeta::saving(static fn (UserMeta $meta): ?bool => $meta->meta_key === $cancelledKey ? false : null);
 
+        $thrown = null;
+
         try {
             $user->assignRole('author');
-            $this->fail('A cancelled save was not reported.');
         } catch (RuntimeException $e) {
-            $this->assertStringNotContainsString('author', $e->getMessage());
+            $thrown = $e;
         }
+
+        $this->assertNotNull($thrown, 'A cancelled save was not reported.');
+        $this->assertStringNotContainsString('author', $thrown->getMessage());
 
         $this->assertSame($capabilities === '' ? [] : [$capabilities], $this->stored(1, 'wp_capabilities'));
         $this->assertSame(['9'], $this->stored(1, 'wp_user_level'));

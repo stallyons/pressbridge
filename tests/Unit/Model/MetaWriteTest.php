@@ -11,6 +11,7 @@ use Illuminate\Support\Collection;
 use InvalidArgumentException;
 use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
+use RuntimeException;
 use Stallyons\PressBridge\Database;
 use Stallyons\PressBridge\Model\Meta\PostMeta;
 use Stallyons\PressBridge\Model\Post;
@@ -231,5 +232,34 @@ class MetaWriteTest extends TestCase
         $this->post()->saveMeta('pb_multi', 'x');
 
         $this->assertSame(2, $count);
+    }
+
+    public function test_save_meta_returns_false_when_an_insert_is_cancelled(): void
+    {
+        PostMeta::setEventDispatcher(new Dispatcher);
+        PostMeta::creating(static fn (): bool => false);
+
+        $this->assertFalse($this->post()->saveMeta('pb_new', 'x'));
+        $this->assertSame(0, $this->db()->table('postmeta')->where('meta_key', 'pb_new')->count());
+    }
+
+    public function test_create_meta_throws_when_an_insert_is_cancelled(): void
+    {
+        PostMeta::setEventDispatcher(new Dispatcher);
+        PostMeta::creating(static fn (): bool => false);
+
+        $this->expectException(RuntimeException::class);
+
+        $this->post()->createMeta('pb_new', 'x');
+    }
+
+    public function test_create_meta_with_pairs_throws_when_an_insert_is_cancelled(): void
+    {
+        PostMeta::setEventDispatcher(new Dispatcher);
+        PostMeta::creating(static fn (PostMeta $meta): bool => $meta->meta_key !== 'pb_second');
+
+        $this->expectException(RuntimeException::class);
+
+        $this->post()->createMeta(['pb_first' => 'a', 'pb_second' => 'b']);
     }
 }

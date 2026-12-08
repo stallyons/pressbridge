@@ -380,8 +380,8 @@ final class PostComposer
             $post->syncOriginalAttributes(array_keys($after));
         }
 
-        if ($this->meta !== []) {
-            $post->saveMeta($this->meta);
+        if ($this->meta !== [] && ! $post->saveMeta($this->meta)) {
+            throw new RuntimeException('The post meta was not saved: a model event cancelled it.');
         }
 
         if ($this->setsImage) {
