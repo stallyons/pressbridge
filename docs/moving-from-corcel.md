@@ -56,7 +56,8 @@ If you have no `config/pressbridge.php` yet, PressBridge reads your old `config/
 |---|---|---|---|
 | `published()` | Also matched `future` posts whose date has passed | `post_status = 'publish'` only; use `publishedIncludingOverdue()` for the old behaviour | The old clause caused full-table scans (#509) |
 | Passwords | Only phpass `$P$` hashes | All formats, including WordPress 6.8+ `$wp$2y$` bcrypt, plain bcrypt, Argon2 and legacy MD5 | WordPress 6.8 changed hashing (#655) |
-| New password hashes | phpass | `auto`: WP bcrypt when the site is known to be 6.8+, otherwise phpass | Never lock users out of older WordPress |
+| `PasswordService` | Accepted any MD5 "hash" of 32 characters or fewer, and relied on `hautelook/phpass` | Comparisons are constant time, MD5 hashes must be exactly 32 hex characters, every format is verified, and the `hautelook/phpass` dependency is gone | Security, and WordPress 6.8 support |
+| New password hashes | phpass | phpass by default, which every WordPress version can read; `$wp$2y$` with `new WordPressHasher(WordPressHasher::FORMAT_WP_BCRYPT)` for sites on 6.8+ | Never lock users out of older WordPress |
 | `MenuItem::parent()` | Could return the parent post instead of the parent menu item | Returns the parent **menu item** | Bug fix (#520, #436, #365) |
 | `ThumbnailMeta::size()` | Returned an array, or a string fallback | Always returns an `ImageSize` object (`url`, `width`, `height`, `mime_type`, `file`; array access, including `mime-type`, still works). `Attachment::size()` too. Null only when the featured image's attachment was deleted | Consistent return type (#545) |
 | Attachment `url` | Returned `guid` | Built from `_wp_attached_file` and the site's upload settings (`siteurl`, `upload_path`, `upload_url_path`, or `media.base_url`); `guid` only when no file is recorded | `guid` is not a reliable URL: it keeps the old domain after a migration |

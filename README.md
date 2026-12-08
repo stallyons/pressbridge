@@ -501,6 +501,30 @@ $user->removeRole('editor')->assignRole('contributor');
 - A stored entry that is a non-empty string or a non-zero number (such as `"1"`) counts as a grant; arrays, objects and `null` deny. On any doubt, such as a missing or malformed option or row, the answer is "no".
 - With a missing or malformed `user_roles` option no roles are defined: role capabilities are denied, only the user's own entries count, and `assignRole()` throws.
 
+### Passwords
+
+`WordPressHasher::check()` verifies every format a WordPress database can hold: WordPress 6.8+ `$wp$2y$` bcrypt, plain bcrypt, Argon2, phpass (`$P$`, `$H$`) and MD5.
+
+```php
+use Stallyons\PressBridge\Hashing\WordPressHasher;
+use Stallyons\PressBridge\Services\PasswordService;
+
+$hasher = new WordPressHasher();                                    // writes phpass: every WordPress version accepts it
+$hasher = new WordPressHasher(WordPressHasher::FORMAT_WP_BCRYPT);   // writes `$wp$2y$`, for sites on WordPress 6.8+
+
+$hash = $hasher->make('secret');
+$hasher->check('secret', $hash);   // true
+$hasher->needsRehash($hash);       // true when the hash is not in the format this hasher writes
+
+$service = new PasswordService();  // the Corcel-style helper
+$hash = $service->makeHash('secret');
+$service->check('secret', $hash);
+```
+
+- `make()` trims surrounding whitespace, as WordPress does. `check()` does not, so pass what the user typed after trimming it yourself if you want the same behaviour.
+- Passwords are limited to 4,096 bytes: `make()` throws an `InvalidArgumentException`, and `check()` returns `false` for a longer value in every format.
+- The `$options` argument of `make()` is ignored. The bcrypt cost is PHP's default, as in WordPress.
+
 ### Log in WordPress users to Laravel
 
 ```php
