@@ -32,6 +32,20 @@ composer matrix down                    # stop and remove the database container
 - The databases run as the Compose project `pressbridge` (`tests/docker/compose.yml`), user `root`, password `root`, database `pressbridge`. Host ports: MySQL 8.4 on 13306, MySQL 5.7 on 13307, MariaDB 11 on 13308, MariaDB 10.11 on 13309.
 - A table of PASS/FAIL results is printed at the end; the command exits non-zero if any cell fails.
 
+## WordPress fixtures
+Integration tests run against real WordPress databases, not hand-written SQL. Each fixture in `tests/fixtures/wp/<label>/` is produced by installing that WordPress version in Docker, seeding a fixed dataset with WP-CLI, and dumping the database.
+
+```bash
+composer fixtures:build -- 7.1               # rebuild one version (writes dump.sql + manifest.json)
+composer fixtures:build -- 7.1 --prefix=xyz_ # same, with a custom table prefix (label 7.1-xyz)
+composer fixtures:build-all                  # rebuild every version
+```
+
+- The versions, and the PHP / WP-CLI / database used to build each, are listed in `tests/fixtures/build/versions.json`.
+- The seed, manifest and clean-up scripts in `tests/fixtures/build/` are our own code; WordPress itself is downloaded inside a throwaway container and never copied into the repository. Its default sample content is removed before seeding.
+- `manifest.json` records the facts tests assert against (IDs, counts, terms, menus, seeded passwords). It is measured from the built site; never edit it, or `dump.sql`, by hand. Rebuild instead.
+- In tests, extend `Tests\Integration\IntegrationTestCase` and call `$this->fixture('7.1')` to get a loaded fixture database and its manifest. A fixture is loaded once per run and reloaded only when its dump changes.
+
 ## Branches and versions
 - `develop`: ongoing 2.x work (installable as `2.x-dev`). CI runs on every push here.
 - `main`: stable code. Each release is merged from `develop` and tagged (`v2.0.0`, `v2.1.0`, ...).
