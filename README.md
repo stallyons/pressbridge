@@ -99,6 +99,28 @@ $post->deleteMeta('gallery_id');                       // every row with the key
 $post->deleteMeta('gallery_id', 42);                   // only rows holding that value (null, '' or false: every row, as in WordPress)
 ```
 
+Querying by meta:
+
+```php
+Post::hasMeta('featured');                                  // has the key
+Post::hasMeta('price', 50, '>=', 'NUMERIC');                // operator and cast
+Post::hasMeta('price', [6, 60], 'BETWEEN', 'NUMERIC');
+Post::hasMeta(['color' => 'red', 'size' => ['S', 'M']]);    // array form: every pair must hold (an array value means IN)
+Post::doesntHaveMeta('price');                              // no row with the key
+Post::hasMetaLike('author', 'J%GROSSI');                    // value LIKE; the key is matched with LIKE only when it contains %
+Post::orderByMeta('price', 'asc', 'NUMERIC');
+Post::orderByMeta('priority', 'desc', 'NUMERIC')->orderByMeta('title'); // several keys: chain it
+```
+
+- Operators: `=`, `!=`, `<>`, `>`, `>=`, `<`, `<=`, `LIKE`, `NOT LIKE`, `IN`, `NOT IN`, `BETWEEN`, `NOT BETWEEN`, `EXISTS`, `NOT EXISTS`. Casts: `NUMERIC`, `DECIMAL`, `DECIMAL(p,s)`, `SIGNED`, `UNSIGNED`, `DATE`, `DATETIME`, `TIME`, `CHAR`. Anything else throws an `InvalidArgumentException` before the query changes.
+- The key is always matched exactly (except `LIKE` / `NOT LIKE` with a `%` in the key). Meta values are text, so without a cast `'7' >= '50'` is true; pass a cast to compare numbers or dates.
+- Negative operators (`!=`, `NOT IN`, `NOT LIKE`, `NOT BETWEEN`) mean "some row for the key does not match". A post with `price` rows 5 and 50 matches `hasMeta('price', 50, '!=')` through the row 5. For "no row equals 50", use `doesntHaveMeta` or `whereDoesntHave('meta', ...)`.
+- Numeric casts (`NUMERIC`, `DECIMAL`, `SIGNED`, `UNSIGNED`) accept numbers and numeric strings and reject anything else with an `InvalidArgumentException`. `NUMERIC` and `DECIMAL` are `DECIMAL(20,6)` (six decimal places, values up to about 10^14); use `DECIMAL(p,s)` for another precision, and `SIGNED` for whole numbers.
+- `orderByMeta` puts posts with no row for the key, or whose value is NULL after the cast, last in both directions. An empty value under a numeric cast is 0, so it sorts first in ascending order. When a post has several rows for the key, the first one (lowest `meta_id`) is the one ordered on.
+
+- Posts with equal meta values have no fixed order. Add `->orderBy('ID')` as a tie-breaker when you paginate or chunk.
+- Casts are meant for reads. A bulk `update()` or `delete()` through `hasMeta(..., $cast)` puts the cast in the write's WHERE clause, and with MySQL strict mode a value that cannot be cast (an empty `''` price, say) raises an error instead of a warning. `Database::connect()` turns strict mode off, and the connection above keeps `'strict' => false`. For bulk writes, `pluck('ID')` first, then `whereIn('ID', ...)->update(...)`.
+
 Notes:
 - Objects are never created from stored meta. Store arrays instead of objects.
 - `$post->meta` is a collection whose property access reads meta keys, so `$post->meta->map->value` does not work. Use `$post->meta->map(fn ($m) => $m->value)`.

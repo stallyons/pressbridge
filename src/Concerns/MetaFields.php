@@ -4,12 +4,16 @@ declare(strict_types=1);
 
 namespace Stallyons\PressBridge\Concerns;
 
+use Illuminate\Database\Connection;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Collection;
 use InvalidArgumentException;
 use LogicException;
 use Stallyons\PressBridge\Model\Meta\Meta;
 use Stallyons\PressBridge\Model\Meta\MetaCollection;
+use Stallyons\PressBridge\Support\MetaQuery;
 use Stallyons\PressBridge\Support\Serialization;
 
 /**
@@ -145,6 +149,231 @@ trait MetaFields
             return (int) $query->delete();
         } finally {
             $this->forgetLoadedMeta();
+        }
+    }
+
+    /**
+     * Models that have a meta row for the key, optionally with a value test.
+     * $meta is a key, or an array of keys and key => value pairs that must all
+     * hold. A null value only tests that the key exists.
+     *
+     * Operators: = != <> > >= < <= LIKE, NOT LIKE, IN, NOT IN, BETWEEN,
+     * NOT BETWEEN, EXISTS, NOT EXISTS. The key is matched exactly, except with
+     * LIKE and NOT LIKE, where a key containing % is matched with LIKE. An
+     * array value with = means IN, with != means NOT IN. The negative
+     * operators match a model with at least one row for the key whose value
+     * does not match. $cast (NUMERIC, DECIMAL, DECIMAL(p,s), SIGNED, UNSIGNED,
+     * DATE, DATETIME, TIME, CHAR) is applied to the stored value; numeric
+     * casts need numeric values. Anything invalid throws
+     * InvalidArgumentException before the query changes.
+     *
+     * @param  Builder<static>  $query
+     * @param  string|array<array-key, mixed>  $meta
+     */
+    public function scopeHasMeta(Builder $query, string|array $meta, mixed $value = null, string $operator = '=', ?string $cast = null): void
+    {
+        $operator = MetaQuery::operator($operator);
+        $cast = MetaQuery::cast($cast);
+        $like = $operator === 'LIKE' || $operator === 'NOT LIKE';
+        $conditions = [];
+
+        if (is_array($meta)) {
+            if ($value !== null) {
+                throw new InvalidArgumentException('Pass the values inside the array, or a single key with a value, not both.');
+            }
+
+            $listed = 0;
+
+            foreach ($meta as $key => $item) {
+                if (is_int($key)) {
+                    // PHP turns numeric string keys into integers: only the next automatic index is a list entry.
+                    if ($key !== $listed++) {
+                        throw new InvalidArgumentException(sprintf('Meta key "%s" cannot be used in an array form: pass numeric keys one at a time.', $key));
+                    }
+
+                    if (! is_string($item)) {
+                        throw new InvalidArgumentException('A meta key in a list must be a string.');
+                    }
+
+                    $conditions[] = [$item, $operator === 'NOT EXISTS' ? 'NOT EXISTS' : 'EXISTS', null, $like];
+
+                    continue;
+                }
+
+                $conditions[] = array_merge([$key], $this->metaCondition($operator, $item, $cast), [$like]);
+            }
+        } else {
+            $conditions[] = array_merge([$meta], $this->metaCondition($operator, $value, $cast), [$like]);
+        }
+
+        foreach ($conditions as [$key, $op, $operand, $like]) {
+            $test = function (Builder $related) use ($key, $op, $operand, $cast, $like): void {
+                $likeKey = $like && str_contains($key, '%');
+                $related->where($related->qualifyColumn('meta_key'), $likeKey ? 'like' : '=', $key);
+
+                if ($op === 'EXISTS' || $op === 'NOT EXISTS') {
+                    return;
+                }
+
+                $column = MetaQuery::castExpression(
+                    $related->getQuery()->getGrammar(),
+                    $this->metaDriverName($related),
+                    $related->qualifyColumn('meta_value'),
+                    $cast,
+                );
+
+                match ($op) {
+                    'IN' => $related->whereIn($column, $operand),
+                    'NOT IN' => $related->whereNotIn($column, $operand),
+                    'BETWEEN' => $related->whereBetween($column, $operand),
+                    'NOT BETWEEN' => $related->whereNotBetween($column, $operand),
+                    'LIKE' => $related->where($column, 'like', $operand),
+                    'NOT LIKE' => $related->where($column, 'not like', $operand),
+                    default => $related->where($column, $op, $operand),
+                };
+            };
+
+            if ($op === 'NOT EXISTS') {
+                $query->whereDoesntHave('meta', $test);
+            } else {
+                $query->whereHas('meta', $test);
+            }
+        }
+    }
+
+    /**
+     * Models with no meta row for the key (or for any of the keys).
+     *
+     * @param  Builder<static>  $query
+     * @param  string|array<int, mixed>  $meta
+     */
+    public function scopeDoesntHaveMeta(Builder $query, string|array $meta): void
+    {
+        $keys = is_array($meta) ? array_values($meta) : [$meta];
+
+        foreach ($keys as $key) {
+            if (! is_string($key)) {
+                throw new InvalidArgumentException('A meta key must be a string.');
+            }
+        }
+
+        foreach ($keys as $key) {
+            $query->hasMeta($key, null, 'NOT EXISTS');
+        }
+    }
+
+    /**
+     * hasMeta() with LIKE: the value is compared with the wildcards you give.
+     *
+     * @param  Builder<static>  $query
+     * @param  string|array<array-key, mixed>  $meta
+     */
+    public function scopeHasMetaLike(Builder $query, string|array $meta, mixed $value = null): void
+    {
+        $query->hasMeta($meta, $value, 'LIKE');
+    }
+
+    /**
+     * Orders by the value of a meta key, with models that have no value for
+     * the key last in either direction. When a model has several rows for the
+     * key, the first one (lowest meta_id) is used. Chain it for several keys.
+     * $cast is one of the casts hasMeta() takes, for example NUMERIC.
+     *
+     * @param  Builder<static>  $query
+     */
+    public function scopeOrderByMeta(Builder $query, string $key, string $direction = 'asc', ?string $cast = null): void
+    {
+        $direction = strtolower($direction);
+
+        if ($direction !== 'asc' && $direction !== 'desc') {
+            throw new InvalidArgumentException(sprintf('The order direction "%s" is not valid: use "asc" or "desc".', $direction));
+        }
+
+        $cast = MetaQuery::cast($cast);
+        $base = $query->getQuery();
+        $alias = 'pb_m'.(count($base->orders ?? []) + 1);
+
+        $related = $this->meta()->getRelated();
+        $sub = $base->newQuery()
+            ->from($related->getTable().' as '.$alias)
+            ->whereColumn($alias.'.'.$this->metaForeignKey(), $this->getQualifiedKeyName())
+            ->where($alias.'.meta_key', $key)
+            ->select(MetaQuery::castExpression(
+                $base->getGrammar(),
+                $this->metaDriverName($related),
+                $alias.'.meta_value',
+                $cast,
+            ))
+            ->orderBy($alias.'.meta_id')
+            ->limit(1);
+
+        $query->orderByRaw('('.$sub->toSql().') is null', $sub->getBindings());
+        $query->orderBy($sub, $direction);
+    }
+
+    /**
+     * Checks one operator and value for a meta query and returns the operator
+     * to run with the value ready to bind.
+     *
+     * @return array{string, mixed}
+     */
+    private function metaCondition(string $operator, mixed $value, ?string $cast): array
+    {
+        if ($operator === 'EXISTS' || $operator === 'NOT EXISTS' || $value === null) {
+            return [$operator === 'NOT EXISTS' ? 'NOT EXISTS' : 'EXISTS', null];
+        }
+
+        if (is_array($value) && ($operator === '=' || $operator === '!=')) {
+            $operator = $operator === '=' ? 'IN' : 'NOT IN';
+        }
+
+        switch ($operator) {
+            case 'IN':
+            case 'NOT IN':
+                $list = is_array($value) ? array_values($value) : [$value];
+                $this->checkMetaScalars($list, $operator);
+
+                return [$operator, MetaQuery::coerce($list, $cast)];
+            case 'BETWEEN':
+            case 'NOT BETWEEN':
+                if (! is_array($value) || count($value) !== 2) {
+                    throw new InvalidArgumentException(sprintf('%s needs exactly two values.', $operator));
+                }
+
+                $pair = array_values($value);
+                $this->checkMetaScalars($pair, $operator);
+
+                return [$operator, MetaQuery::coerce($pair, $cast)];
+            default:
+                if (is_array($value)) {
+                    throw new InvalidArgumentException(sprintf('The "%s" operator takes a single value, not an array.', $operator));
+                }
+
+                $this->checkMetaScalars([$value], $operator);
+
+                return [$operator, MetaQuery::coerce($value, $cast)];
+        }
+    }
+
+    /**
+     * @param  Builder<Meta>|Model  $related
+     */
+    private function metaDriverName(Builder|Model $related): string
+    {
+        $connection = $related->getConnection();
+
+        return $connection instanceof Connection ? $connection->getDriverName() : '';
+    }
+
+    /**
+     * @param  array<int, mixed>  $values
+     */
+    private function checkMetaScalars(array $values, string $operator): void
+    {
+        foreach ($values as $item) {
+            if (! is_scalar($item)) {
+                throw new InvalidArgumentException(sprintf('The "%s" operator needs scalar values.', $operator));
+            }
         }
     }
 
