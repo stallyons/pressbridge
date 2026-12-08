@@ -241,6 +241,40 @@ class ThumbnailTest extends TestCase
         $this->assertSame($totalFive, $totalTwenty);
     }
 
+    private function countWithThumbnailRelation(int $posts): int
+    {
+        for ($i = 0; $i < $posts; $i++) {
+            $attachment = 1000 + $i;
+            $this->attachment($attachment, "2024/05/p$attachment.jpg");
+            $this->post(100 + $i, $attachment);
+        }
+
+        $this->db()->flushQueryLog();
+        $this->db()->enableQueryLog();
+
+        /** @var array<int, Post> $loaded */
+        $loaded = Post::query()->with('thumbnail')->type('post')->where('ID', '>=', 100)->get()->all();
+        $this->assertCount($posts, $loaded);
+
+        foreach ($loaded as $post) {
+            $this->assertInstanceOf(Attachment::class, $post->thumbnail?->attachment);
+        }
+
+        $count = count($this->db()->getQueryLog());
+        $this->db()->disableQueryLog();
+        $this->db()->table('postmeta')->where('post_id', '>=', 100)->delete();
+        $this->db()->table('posts')->where('ID', '>=', 100)->delete();
+
+        return $count;
+    }
+
+    public function test_with_thumbnail_relation_loads_the_attachments_too(): void
+    {
+        // Posts, thumbnail meta, attachments: the attachment comes with the thumbnail.
+        $this->assertSame(3, $this->countWithThumbnailRelation(5));
+        $this->assertSame(3, $this->countWithThumbnailRelation(20));
+    }
+
     public function test_with_thumbnail_works_on_a_nested_constraint(): void
     {
         $post = Post::query()

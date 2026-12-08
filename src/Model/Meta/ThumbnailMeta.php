@@ -30,6 +30,14 @@ class ThumbnailMeta extends PostMeta
     public const SIZE_FULL = 'full';
 
     /**
+     * The attachment is loaded with the row, so with('thumbnail') needs no
+     * query per post for it.
+     *
+     * @var list<string>
+     */
+    protected $with = ['attachment'];
+
+    /**
      * The attachment whose ID is the meta value.
      *
      * @return BelongsTo<Attachment, $this>

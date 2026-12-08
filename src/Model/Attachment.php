@@ -29,27 +29,11 @@ class Attachment extends Post
     protected ?string $postType = 'attachment';
 
     /**
-     * Post's appends plus the attachment fields.
+     * The attachment fields toArray() adds (Corcel's list; it replaces Post's).
      *
      * @var list<string>
      */
-    protected $appends = [
-        'title',
-        'slug',
-        'content',
-        'type',
-        'mime_type',
-        'url',
-        'author_id',
-        'parent_id',
-        'created_at',
-        'updated_at',
-        'excerpt',
-        'status',
-        'alt',
-        'caption',
-        'description',
-    ];
+    protected $appends = ['title', 'url', 'type', 'description', 'caption', 'alt'];
 
     /** @var array<string, string> */
     protected static $aliases = [

@@ -308,9 +308,11 @@ class AttachmentMediaTest extends TestCase
 
         $array = $attachment->toArray();
 
-        foreach (['title', 'url', 'type', 'description', 'caption', 'alt', 'slug', 'status'] as $key) {
-            $this->assertArrayHasKey($key, $array);
-        }
+        // Corcel's attachment fields, in Corcel's order: they replace Post's appends.
+        $this->assertSame(
+            ['title', 'url', 'type', 'description', 'caption', 'alt'],
+            array_values(array_diff(array_keys($array), array_keys($attachment->getAttributes()), ['meta']))
+        );
 
         $this->assertSame('Alt text', $array['alt']);
         $this->assertSame('A caption', $array['caption']);
