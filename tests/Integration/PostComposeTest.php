@@ -161,6 +161,32 @@ class PostComposeTest extends IntegrationTestCase
     }
 
     /**
+     * @group TC-021
+     */
+    #[Group('TC-021')]
+    public function test_plain_save_publishing_a_composed_post_recounts(): void
+    {
+        $news = $this->termTaxonomyId('category', 'pb-news');
+        $newsCount = $this->storedCount($news);
+
+        $post = Post::compose()
+            ->title('PB Plain Publish')
+            ->publishAt(Carbon::now()->addDay())
+            ->terms('category', ['PB News'])
+            ->save();
+        $this->assertSame('future', $this->row($post->ID)['post_status']);
+        $this->assertSame($newsCount, $this->storedCount($news));
+
+        $post->post_status = 'publish';
+        $post->post_date = Carbon::now()->subMinute();
+        $this->assertTrue($post->save());
+
+        $this->assertSame('publish', $this->row($post->ID)['post_status']);
+        $this->assertSame($newsCount + 1, $this->storedCount($news));
+        $this->assertSame(TermCounter::count($post, $news), $this->storedCount($news));
+    }
+
+    /**
      * @group TC-022
      */
     #[Group('TC-022')]
