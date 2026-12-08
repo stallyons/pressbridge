@@ -22,8 +22,11 @@ use Stallyons\PressBridge\Model\Term;
  * transaction on the post's connection and table prefix.
  *
  * Items: an int is a term_id; a string is a slug, else a name (compared
- * case-insensitively, also with its HTML-escaped form, lowest term_id
+ * case-insensitively, as typed or in its stored form, lowest term_id
  * first); a Term or Taxonomy model is used as it is.
+ *
+ * A new term's name is stored the way WordPress stores it (observed in
+ * every fixture, 4.4 to 7.1): HTML tags removed and "&" written "&amp;".
  *
  * @internal
  */
@@ -176,9 +179,11 @@ final class TermWriter
     }
 
     /**
-     * A string longer than the terms.name column can match no slug or name,
-     * so with create it would be a new term that does not fit: refused
-     * before the transaction opens.
+     * A string that is longer than the terms.name column both as typed and
+     * in its stored form can match no slug or name, so with create it would
+     * be a new term that does not fit: refused before the transaction
+     * opens. A shorter string whose stored form does not fit is refused when
+     * it is created (see newName()).
      *
      * @param  list<int|string|Term|Taxonomy>  $items
      */
@@ -186,14 +191,72 @@ final class TermWriter
     {
         foreach ($items as $item) {
             if (is_string($item) && mb_strlen($item) > self::NAME_LENGTH) {
-                throw new InvalidArgumentException(sprintf(
-                    'A new term name can have at most %d characters; "%s..." has %d.',
-                    self::NAME_LENGTH,
-                    mb_substr($item, 0, 20),
-                    mb_strlen($item)
-                ));
+                self::newName($item);
             }
         }
+    }
+
+    /**
+     * The name a new term is stored with: HTML tags removed (see
+     * stripTags()), then "&" written "&amp;" (an "&amp;" already there is
+     * kept, so the form is stable). A "<" or ">" that starts no tag is kept
+     * as typed. Throws when
+     * nothing is left or the result does not fit the terms.name column.
+     */
+    private static function newName(string $name): string
+    {
+        $stored = self::storedName($name);
+
+        if ($stored === '') {
+            throw new InvalidArgumentException(sprintf(
+                'A new term name cannot be empty once its HTML tags are removed; "%s" given.',
+                $name
+            ));
+        }
+
+        if (mb_strlen($stored) > self::NAME_LENGTH) {
+            throw new InvalidArgumentException(sprintf(
+                'A new term name can have at most %d characters as stored ("&" is stored as "&amp;"); "%s..." has %d.',
+                self::NAME_LENGTH,
+                mb_substr($stored, 0, 20),
+                mb_strlen($stored)
+            ));
+        }
+
+        return $stored;
+    }
+
+    /**
+     * The stored form of a name; see newName().
+     */
+    private static function storedName(string $name): string
+    {
+        return self::escapeAmpersands(trim(self::stripTags($name)));
+    }
+
+    /**
+     * The name without tag-shaped runs: "<", an optional "/", a letter, then
+     * anything up to the next ">" with no "<" or ">" in between ("<b>",
+     * "</b>", "<a href=x>"). Any other "<" or ">" is kept ("Size<10",
+     * "1 < 2"). Repeated until nothing changes, so removing a tag never
+     * leaves a new one behind ("<<b>i>") and the result is stable.
+     */
+    private static function stripTags(string $name): string
+    {
+        do {
+            $before = $name;
+            $name = (string) preg_replace('/<\/?[A-Za-z][^<>]*>/', '', $name);
+        } while ($name !== $before);
+
+        return $name;
+    }
+
+    /**
+     * "&" written "&amp;", except where it already starts "&amp;".
+     */
+    private static function escapeAmpersands(string $name): string
+    {
+        return (string) preg_replace('/&(?!amp;)/', '&amp;', $name);
     }
 
     /**
@@ -346,11 +409,10 @@ final class TermWriter
 
     /**
      * term_taxonomy_id by string, for the strings that match a slug exactly,
-     * else a name case-insensitively, as it is or HTML-escaped (lowest
-     * term_id first). The database
-     * only narrows the candidates to a superset of the matches; the
-     * comparison runs in PHP, so the result does not depend on the column's
-     * collation.
+     * else a name case-insensitively, in any of its nameForms() (lowest
+     * term_id first). The database only narrows the candidates to a
+     * superset of the matches; the comparison runs in PHP, so the result
+     * does not depend on the column's collation.
      *
      * @param  list<string>  $strings
      * @return array<string, int>
@@ -391,16 +453,22 @@ final class TermWriter
     }
 
     /**
-     * The stored forms a name may have: as it is and, when it has &, < or >,
-     * HTML-escaped (WordPress stores "A & B" as "A &amp; B").
+     * The stored forms a name may have: as it is; as WordPress stores it
+     * ("A & <b>B</b>" as "A &amp; B"); and with &, < and > all HTML-escaped
+     * ("<Code>" as "&lt;Code&gt;"), a form kept for names written by other
+     * tools. An empty form (a name that is only tags) is left out, so it
+     * never matches a term with an empty name.
      *
-     * @return non-empty-list<string>
+     * @return list<string>
      */
     private static function nameForms(string $name): array
     {
-        $escaped = strtr($name, ['&' => '&amp;', '<' => '&lt;', '>' => '&gt;']);
+        $escaped = strtr(self::escapeAmpersands($name), ['<' => '&lt;', '>' => '&gt;']);
 
-        return $escaped === $name ? [$name] : [$name, $escaped];
+        return array_values(array_unique(array_filter(
+            [$name, self::storedName($name), $escaped],
+            static fn (string $form): bool => $form !== ''
+        )));
     }
 
     /**
@@ -515,10 +583,12 @@ final class TermWriter
             return $match[$name];
         }
 
-        $slug = self::uniqueSlug($post, $taxonomy, self::slug($name));
+        $stored = self::newName($name);
+        // The slug is made from the name without tags, with "&" as typed.
+        $slug = self::uniqueSlug($post, $taxonomy, self::slug(str_replace('&amp;', '&', $stored)));
 
         $termId = (int) self::query($post)->from('terms')->insertGetId([
-            'name' => $name,
+            'name' => $stored,
             'slug' => $slug,
             'term_group' => 0,
         ], 'term_id');
@@ -531,7 +601,7 @@ final class TermWriter
             'count' => 0,
         ], 'term_taxonomy_id');
 
-        $created[] = ['name' => $name, 'slug' => $slug, 'id' => $id];
+        $created[] = ['name' => $stored, 'slug' => $slug, 'id' => $id];
 
         return $id;
     }

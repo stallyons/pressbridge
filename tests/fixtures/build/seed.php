@@ -309,4 +309,44 @@ if (class_exists('WP_Application_Passwords') && method_exists('WP_Application_Pa
     }
 }
 
+// 10. Term evidence, appended so the rows above keep their ids.
+//     Categories created with no slug, so WordPress picks the slug and the
+//     stored form of the name. The term_id of each, by the name as typed,
+//     goes to the option pb_term_evidence.
+$pb_evidence = [];
+foreach (['PB Arts & Crafts <b>bold</b>', 'PB Email @ Work', 'PB خبر', 'PB Café Crème', 'PB "Quoted" Name'] as $pb_name) {
+    $pb_result = $pb_fail("category {$pb_name}", wp_insert_term($pb_name, 'category'));
+    $pb_evidence[$pb_name] = (int) $pb_result['term_id'];
+}
+update_option('pb_term_evidence', $pb_evidence);
+
+// A tag on two attachments: one under a published post, one under the
+// draft post. Both reuse the pixel file.
+$pb_media_tag = $pb_term('PB Media Tag', 'pb-media-tag', 'post_tag');
+$pb_draft_id = (int) $wpdb->get_var("SELECT ID FROM {$wpdb->posts} WHERE post_name = 'pb-draft-post' AND post_type = 'post'");
+if ($pb_draft_id === 0) {
+    WP_CLI::error('Seeding the media tag failed: pb-draft-post not found.');
+}
+foreach ([['pb-media-published', 'PB Media Published', $pb_sticky], ['pb-media-draft', 'PB Media Draft', $pb_draft_id]] as $pb_row) {
+    $pb_media = (int) $pb_fail('attachment '.$pb_row[0], wp_insert_attachment([
+        'post_mime_type' => 'image/png',
+        'post_title' => $pb_row[1],
+        'post_name' => $pb_row[0],
+        'post_content' => '',
+        'post_excerpt' => '',
+        'post_status' => 'inherit',
+        'post_author' => $pb_users['editor1'],
+        'post_date' => $pb_date,
+        'post_date_gmt' => $pb_date,
+    ], $pb_file, $pb_row[2]));
+    wp_update_attachment_metadata($pb_media, wp_generate_attachment_metadata($pb_media, $pb_file));
+    $pb_fail('media tag on '.$pb_row[0], wp_set_object_terms($pb_media, [$pb_media_tag], 'post_tag'));
+}
+
+// A draft custom link in the menu "Main".
+$pb_item([
+    'menu-item-type' => 'custom', 'menu-item-title' => 'PB Draft Item', 'menu-item-url' => 'https://example.com/pressbridge-draft',
+    'menu-item-position' => 5, 'menu-item-status' => 'draft',
+]);
+
 WP_CLI::success('Seeded the fixture site.');

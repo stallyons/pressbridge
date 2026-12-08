@@ -1,17 +1,20 @@
 {
     "application_passwords": {},
     "attachments": {
+        "pb-media-draft": 26,
+        "pb-media-published": 25,
         "pb-pixel": 5
     },
     "counts": {
         "posts_by_type_status": {
             "attachment": {
-                "inherit": 1
+                "inherit": 3
             },
             "book": {
                 "publish": 3
             },
             "nav_menu_item": {
+                "draft": 1,
                 "publish": 4
             },
             "page": {
@@ -163,6 +166,26 @@
     },
     "prefix": "wp_",
     "terms": {
+        "category/pb-%d8%ae%d8%a8%d8%b1": {
+            "parent": 0,
+            "term_id": 13,
+            "term_taxonomy_id": 13
+        },
+        "category/pb-arts-crafts-bold": {
+            "parent": 0,
+            "term_id": 11,
+            "term_taxonomy_id": 11
+        },
+        "category/pb-cafe-creme": {
+            "parent": 0,
+            "term_id": 14,
+            "term_taxonomy_id": 14
+        },
+        "category/pb-email-work": {
+            "parent": 0,
+            "term_id": 12,
+            "term_taxonomy_id": 12
+        },
         "category/pb-local-news": {
             "parent": 2,
             "term_id": 3,
@@ -172,6 +195,11 @@
             "parent": 0,
             "term_id": 2,
             "term_taxonomy_id": 2
+        },
+        "category/pb-quoted-name": {
+            "parent": 0,
+            "term_id": 15,
+            "term_taxonomy_id": 15
         },
         "category/uncategorized": {
             "parent": 0,
@@ -197,6 +225,11 @@
             "parent": 0,
             "term_id": 10,
             "term_taxonomy_id": 10
+        },
+        "post_tag/pb-media-tag": {
+            "parent": 0,
+            "term_id": 16,
+            "term_taxonomy_id": 16
         },
         "post_tag/pb-tag-one": {
             "parent": 0,
