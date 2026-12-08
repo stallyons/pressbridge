@@ -139,4 +139,25 @@ final class BuildPlan
 
         return $services[$db];
     }
+
+    /**
+     * What a fixtures:build argument names: a WordPress branch from
+     * versions.json, or a profile from profiles.json.
+     *
+     * @return array{'branch'|'profile', string}
+     */
+    public static function target(string $name, VersionMap $versions, ProfileMap $profiles): array
+    {
+        if (in_array($name, $versions->branches(), true)) {
+            return ['branch', $name];
+        }
+
+        if ($profiles->has($name)) {
+            return ['profile', $name];
+        }
+
+        throw new InvalidArgumentException(
+            "Unknown fixture \"{$name}\". WordPress branches: ".implode(', ', $versions->branches()).'. Profiles: '.implode(', ', $profiles->labels()).'.'
+        );
+    }
 }

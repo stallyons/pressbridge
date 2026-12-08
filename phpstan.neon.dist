@@ -12,6 +12,7 @@ parameters:
         - tests/Integration/FixtureLoaderTest.php
         - tests/Integration/FixtureLoadingTest.php
         - tests/Integration/AllFixturesTest.php
+        - tests/Integration/ProfileFixturesTest.php
         - tests/Integration/IntegrationTestCase.php
     excludePaths:
         # These run inside WordPress at fixture build time (WordPress functions).
@@ -20,3 +21,4 @@ parameters:
         - tests/fixtures/build/normalise.php
         - tests/fixtures/build/hashes.php
         - tests/fixtures/build/mu-plugins
+        - tests/fixtures/build/profiles

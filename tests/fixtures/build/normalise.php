@@ -50,6 +50,13 @@ $pb_query($wpdb->prepare(
     $wpdb->esc_like('_transient_').'%',
     $wpdb->esc_like('_site_transient_').'%'
 ));
+if (is_multisite()) {
+    // On a network, site transients live in the network options table.
+    $pb_query($wpdb->prepare(
+        "DELETE FROM {$wpdb->sitemeta} WHERE meta_key LIKE %s",
+        $wpdb->esc_like('_site_transient_').'%'
+    ));
+}
 $pb_query($wpdb->prepare(
     "UPDATE {$wpdb->options} SET option_value = %s WHERE option_name = 'cron'",
     serialize(['version' => 2])

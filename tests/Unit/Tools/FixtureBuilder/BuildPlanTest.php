@@ -8,6 +8,8 @@ use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Stallyons\PressBridge\Tests\TestCase;
 use Stallyons\PressBridge\Tools\Fixtures\BuildPlan;
+use Stallyons\PressBridge\Tools\Fixtures\ProfileMap;
+use Stallyons\PressBridge\Tools\Fixtures\VersionMap;
 
 /**
  * Harness test: naming of fixture builds (label, database, output folder).
@@ -218,5 +220,40 @@ class BuildPlanTest extends TestCase
             'LOGGED_IN_SALT' => 'pressbridge-fixture-logged-in-salt',
             'NONCE_SALT' => 'pressbridge-fixture-nonce-salt',
         ], BuildPlan::salts());
+    }
+
+    /**
+     * @return array{VersionMap, ProfileMap}
+     */
+    private static function targets(): array
+    {
+        return [
+            VersionMap::fromJson('{"versions": [{"branch": "7.1", "wordpress": "7.1.5", "php": "8.4", "wp_cli": "3.0.1", "db": "mysql:5.7"}]}'),
+            ProfileMap::fromJson('{"profiles": [{"label": "multisite", "branch": "7.1"}]}', VersionMap::fromJson('{"versions": [{"branch": "7.1", "wordpress": "7.1.5", "php": "8.4", "wp_cli": "3.0.1", "db": "mysql:5.7"}]}')),
+        ];
+    }
+
+    public function test_target_is_a_branch(): void
+    {
+        [$versions, $profiles] = self::targets();
+
+        $this->assertSame(['branch', '7.1'], BuildPlan::target('7.1', $versions, $profiles));
+    }
+
+    public function test_target_is_a_profile(): void
+    {
+        [$versions, $profiles] = self::targets();
+
+        $this->assertSame(['profile', 'multisite'], BuildPlan::target('multisite', $versions, $profiles));
+    }
+
+    public function test_unknown_target_lists_branches_and_profiles(): void
+    {
+        [$versions, $profiles] = self::targets();
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Unknown fixture "9.9-nope". WordPress branches: 7.1. Profiles: multisite.');
+
+        BuildPlan::target('9.9-nope', $versions, $profiles);
     }
 }

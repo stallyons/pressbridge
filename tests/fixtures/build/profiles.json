@@ -1,0 +1,5 @@
+{
+    "profiles": [
+        {"label": "multisite", "branch": "7.1", "db": "mysql:5.7", "plugins": [], "multisite": true, "seed": ["profiles/multisite.php"], "options": {}}
+    ]
+}

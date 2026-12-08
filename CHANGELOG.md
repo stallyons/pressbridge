@@ -14,3 +14,4 @@ Work towards **2.0.0** (Laravel 9–13, PHP 8.0–8.5).
 - Test harness (PHPUnit 9.6–12, Unit/Integration/Laravel suites), coverage gate, PHPStan level 8, Pint, local Docker matrix runner (`composer matrix`), smoke CI matrix on push and full matrix on demand.
 - WordPress fixture builder (real WordPress per version via Docker and WP-CLI), seeded 7.1 fixture, and fixture loader for integration tests.
 - WordPress fixtures for 4.4 to 7.1 and password hash vectors recorded from each version.
+- Fixture profiles (named builds with plugins, a multisite mode and extra seed scripts) and a multisite network fixture; every fixture build now rejects long text that the seed did not write.
