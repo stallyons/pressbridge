@@ -128,9 +128,21 @@ class PostTest extends TestCase
     public function test_published_including_overdue_adds_past_scheduled_posts(): void
     {
         Carbon::setTestNow('2026-06-01 00:00:00');
+        $this->capsule->getConnection('wordpress')->table('posts')->where('ID', 5)->update(['post_date_gmt' => '2020-01-01 05:00:00']);
+        $this->capsule->getConnection('wordpress')->table('posts')->where('ID', 6)->update(['post_date_gmt' => '2999-01-01 05:00:00']);
 
         $this->assertSame([1, 3, 4, 5], Post::query()->publishedIncludingOverdue()->orderBy('ID')->pluck('ID')->all());
         $this->assertSame([1, 5], Post::query()->publishedIncludingOverdue()->type('post')->orderBy('ID')->pluck('ID')->all());
+    }
+
+    public function test_overdue_is_judged_by_the_gmt_date(): void
+    {
+        // Local post_date is in the past for a UTC app, but in GMT the post is still 1 hour away.
+        Carbon::setTestNow(Carbon::parse('2026-06-01 10:00:00', 'UTC'));
+        $this->capsule->getConnection('wordpress')->table('posts')->where('ID', 6)
+            ->update(['post_date' => '2026-06-01 09:00:00', 'post_date_gmt' => '2026-06-01 11:00:00']);
+
+        $this->assertNotContains(6, Post::query()->publishedIncludingOverdue()->pluck('ID')->all());
     }
 
     public function test_newest_and_oldest_order_by_post_date(): void
@@ -152,6 +164,53 @@ class PostTest extends TestCase
         $this->assertSame([1], Post::query()->search('Short')->pluck('ID')->all());
     }
 
+    public function test_search_without_words_changes_nothing(): void
+    {
+        $all = Post::query()->count();
+
+        $this->assertSame($all, Post::query()->search()->count());
+        $this->assertSame($all, Post::query()->search(false)->count());
+        $this->assertSame($all, Post::query()->search('  %% ')->count());
+    }
+
+    public function test_parent_accepts_numeric_strings(): void
+    {
+        $this->assertSame([4], Post::query()->parent('3')->pluck('ID')->all());
+    }
+
+    public function test_an_alias_never_hides_a_real_column(): void
+    {
+        $post = Post::query()->findOrFail(1);
+        $post->setRawAttributes(['ID' => 1, 'post_title' => 'Hello', 'title' => null]);
+
+        $this->assertNull($post->title);
+    }
+
+    public function test_a_set_mutator_wins_over_the_alias(): void
+    {
+        $post = new MutatedPost;
+        $post->title = 'Shout';
+
+        $this->assertSame('SHOUT', $post->getAttributes()['title_upper']);
+        $this->assertArrayNotHasKey('post_title', $post->getAttributes());
+    }
+
+    public function test_added_alias_on_a_subclass_without_its_own_list_is_visible_to_it(): void
+    {
+        SharedAliasPost::addAlias('heading', 'post_title');
+
+        $this->assertSame('Hello', SharedAliasPost::query()->findOrFail(1)->heading);
+    }
+
+    public function test_alias_lookups_are_cached(): void
+    {
+        $first = Post::getAliases();
+        AliasedPost::addAlias('kicker', 'post_excerpt');
+
+        $this->assertSame($first, Post::getAliases());
+        $this->assertSame('post_excerpt', AliasedPost::getAliases()['kicker']);
+    }
+
     public function test_pagination(): void
     {
         $page = Post::query()->published()->newest()->paginate(2);
@@ -160,6 +219,16 @@ class PostTest extends TestCase
         $this->assertSame([4, 1], $page->getCollection()->pluck('ID')->all());
     }
 }
+
+class MutatedPost extends Post
+{
+    public function setTitleAttribute(string $value): void
+    {
+        $this->attributes['title_upper'] = strtoupper($value);
+    }
+}
+
+class SharedAliasPost extends Post {}
 
 class AliasedPost extends Post
 {

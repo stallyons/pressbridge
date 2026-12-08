@@ -40,7 +40,8 @@ class PostBuilder extends Builder
 
     /**
      * Published posts plus scheduled ("future") posts whose date has passed,
-     * which WordPress publishes on its next cron run.
+     * which WordPress publishes on its next cron run. The date is compared
+     * in GMT (post_date_gmt), so the app and site time zones may differ.
      *
      * @return $this
      */
@@ -50,7 +51,7 @@ class PostBuilder extends Builder
             $query->where('post_status', 'publish')
                 ->orWhere(function (Builder $query): void {
                     $query->where('post_status', 'future')
-                        ->where('post_date', '<=', Carbon::now()->format('Y-m-d H:i:s'));
+                        ->where('post_date_gmt', '<=', Carbon::now('UTC')->format('Y-m-d H:i:s'));
                 });
         });
     }
@@ -83,7 +84,7 @@ class PostBuilder extends Builder
     /**
      * @return $this
      */
-    public function parent(int $id): static
+    public function parent(int|string $id): static
     {
         return $this->where('post_parent', $id);
     }
@@ -112,12 +113,16 @@ class PostBuilder extends Builder
     /**
      * Posts whose title, excerpt or content contains any of the words.
      *
-     * @param  string|array<int, string>|null  $terms
+     * @param  string|array<int, string>|bool|null  $terms
      * @return $this
      */
-    public function search(string|array|null $terms): static
+    public function search(string|array|bool|null $terms = null): static
     {
-        $words = is_string($terms) ? explode(' ', $terms) : (array) $terms;
+        if (! is_string($terms) && ! is_array($terms)) {
+            return $this;
+        }
+
+        $words = is_string($terms) ? explode(' ', $terms) : $terms;
         $words = array_values(array_filter(array_map(
             fn ($word): string => trim(str_replace('%', '', (string) $word)),
             $words

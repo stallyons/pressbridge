@@ -15,14 +15,24 @@ use ReflectionClass;
  */
 trait Aliases
 {
+    /** @var array<class-string, array<string, string>> */
+    private static array $resolvedAliases = [];
+
     /**
+     * The aliases of this class and its parents (child entries win).
+     *
      * @return array<string, string>
      */
     public static function getAliases(): array
     {
-        $aliases = [];
+        if (isset(self::$resolvedAliases[static::class])) {
+            return self::$resolvedAliases[static::class];
+        }
 
-        foreach (array_reverse(array_merge([static::class], array_values(class_parents(static::class) ?: []))) as $class) {
+        $aliases = [];
+        $classes = array_reverse(array_merge([static::class], array_values(class_parents(static::class) ?: [])));
+
+        foreach ($classes as $class) {
             $reflection = new ReflectionClass($class);
 
             if (! $reflection->hasProperty('aliases')) {
@@ -35,7 +45,10 @@ trait Aliases
                 continue;
             }
 
-            $property->setAccessible(true);
+            if (PHP_VERSION_ID < 80100) {
+                $property->setAccessible(true);
+            }
+
             $value = $property->getValue();
 
             if (is_array($value)) {
@@ -43,12 +56,13 @@ trait Aliases
             }
         }
 
-        return $aliases;
+        return self::$resolvedAliases[static::class] = $aliases;
     }
 
     public static function addAlias(string $alias, string $column): void
     {
         static::$aliases[$alias] = $column;
+        self::$resolvedAliases = [];
     }
 
     /**

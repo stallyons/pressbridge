@@ -41,6 +41,14 @@ use Stallyons\PressBridge\Model\Builder\PostBuilder;
  * @method static PostBuilder<static> newest()
  * @method static PostBuilder<static> oldest()
  * @method static PostBuilder<static> published()
+ * @method static PostBuilder<static> publishedIncludingOverdue()
+ * @method static PostBuilder<static> status(string $status)
+ * @method static PostBuilder<static> type(string $type)
+ * @method static PostBuilder<static> typeIn(array<int, string> $types)
+ * @method static PostBuilder<static> slug(string $slug)
+ * @method static PostBuilder<static> parent(int|string $id)
+ * @method static PostBuilder<static> taxonomy(string $taxonomy, string|array<int, string> $terms)
+ * @method static PostBuilder<static> search(string|array<int, string>|bool|null $terms = null)
  */
 class Post extends Model
 {
