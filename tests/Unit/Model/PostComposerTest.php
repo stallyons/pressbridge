@@ -292,6 +292,19 @@ class PostComposerTest extends TestCase
         $this->assertSame('future', $this->row((int) $scheduled->ID)['post_status'], 'the setter status goes through the rules');
     }
 
+    public function test_scheduling_a_dated_draft_keeps_its_date(): void
+    {
+        $draft = Post::compose()->title('Planned')->status('draft')->publishAt('2026-03-08 09:00:00')->save();
+        $this->assertSame(Post::ZERO_DATE, $this->row((int) $draft->ID)['post_date_gmt']);
+
+        Post::compose($this->load((int) $draft->ID))->status('future')->save();
+
+        $row = $this->row((int) $draft->ID);
+        $this->assertSame('future', $row['post_status']);
+        $this->assertSame('2026-03-08 09:00:00', $row['post_date']);
+        $this->assertSame('2026-03-08 04:00:00', $row['post_date_gmt']);
+    }
+
     public function test_publishing_a_draft_keeps_a_post_date_given_in_with(): void
     {
         $draft = Post::compose()->title('Old draft')->save();

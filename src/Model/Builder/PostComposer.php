@@ -419,6 +419,7 @@ final class PostComposer
             if (! isset($explicit['post_date'])
                 && in_array($storedStatus, self::DRAFT_STATUSES, true)
                 && ! in_array($status, self::DRAFT_STATUSES, true)
+                && $status !== 'future'
                 && ($storedGmt === '' || $storedGmt === WordPressDate::ZERO_DATE)) {
                 // A draft never had a fixed date: publishing it takes the current time.
                 $post->setAttribute('post_date', Carbon::now());
