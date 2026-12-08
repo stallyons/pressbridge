@@ -43,9 +43,9 @@ final class BuildPlan
     public const PREFIXED_BUILD = ['7.1', 'xyz_'];
 
     /**
-     * The fixed wp-config.php keys and salts of every fixture site. They are
-     * also recorded in each hash vector file, so hashes keyed by them can be
-     * checked outside the build.
+     * The fixed wp-config.php keys and salts of every fixture site, also
+     * recorded in each hash vector file. No password hash depends on these;
+     * they are recorded for later cookie and nonce tests.
      *
      * @return array<string, string>
      */

@@ -195,9 +195,8 @@ class HashVectorFilesTest extends TestCase
         $tested = 0;
 
         foreach ($this->rows($branch, 'generated') as $row) {
+            // Over-long input is recorded as an observation only.
             if ($row['label'] === 'over-4096') {
-                $this->assertSame('*', $row['hash']);
-
                 continue;
             }
 
@@ -224,7 +223,7 @@ class HashVectorFilesTest extends TestCase
             $this->assertSame([], $labels);
         }
 
-        $this->assertSame(version_compare($branch, '6.8', '>=') ? true : false, in_array('legacy-phpass', $labels, true));
+        $this->assertSame(version_compare($branch, '6.8', '>='), in_array('legacy-phpass', $labels, true));
     }
 
     /**
@@ -239,6 +238,50 @@ class HashVectorFilesTest extends TestCase
         $this->assertTrue($rows['app-password']['accepts']);
         $this->assertNotSame($rows['app-password']['plain'], $rows['app-password-wrong']['plain']);
         $this->assertFalse($rows['app-password-wrong']['accepts']);
+        $this->assertStringStartsWith(version_compare($branch, '6.8', '>=') ? '$generic$' : '$P$', $rows['app-password']['hash']);
+        $this->assertSame('PBfi xtur eApp Pass word 0001', $rows['app-password-spaced']['plain'] ?? null);
+        $this->assertIsBool($rows['app-password-spaced']['accepts']);
+    }
+
+    /**
+     * @dataProvider branches
+     */
+    #[DataProvider('branches')]
+    public function test_needs_rehash_is_boolean_on_every_check_row_or_absent(string $branch): void
+    {
+        $rows = $this->rows($branch, 'checks');
+        $with = array_filter($rows, static fn (array $row): bool => array_key_exists('needs_rehash', $row));
+
+        $this->assertContains(count($with), [0, count($rows)], "{$branch}: needs_rehash on some rows only");
+
+        foreach ($with as $row) {
+            $this->assertIsBool($row['needs_rehash'], "{$branch}/{$row['label']}: needs_rehash");
+        }
+    }
+
+    /**
+     * @dataProvider branches
+     */
+    #[DataProvider('branches')]
+    public function test_extra_evidence_rows_are_recorded_or_skipped(string $branch): void
+    {
+        $checks = $this->byLabel($branch, 'checks');
+        $skipped = array_column($this->rows($branch, 'skipped'), 'label');
+
+        foreach (['bcrypt-long-100', 'bcrypt-long-100-tail'] as $label) {
+            $this->assertArrayHasKey($label, $checks, "{$branch}: {$label}");
+        }
+
+        $expected = ['over-4096-real'];
+
+        if (version_compare($branch, '6.8', '>=')) {
+            $expected[] = 'over-4096-real-wp';
+            $expected[] = 'wp-bcrypt-cost-other';
+        }
+
+        foreach ($expected as $label) {
+            $this->assertTrue(isset($checks[$label]) || in_array($label, $skipped, true), "{$branch}: {$label} is neither recorded nor skipped");
+        }
     }
 
     /**

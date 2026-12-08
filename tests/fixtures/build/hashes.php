@@ -93,6 +93,24 @@ if (is_string($pb_argon) && $pb_argon !== '') {
     $pb_skipped[] = ['label' => 'argon2id-wrong', 'reason' => $pb_reason];
 }
 
+// Plain bcrypt of the 100-byte plaintext: exact text, and the same first 72
+// bytes with a different last byte.
+$pb_bcrypt_long = password_hash($pb_long100, PASSWORD_BCRYPT);
+$pb_long_tail = substr($pb_long100, 0, 99).(substr($pb_long100, 99) === 'z' ? 'y' : 'z');
+$pb_checks[] = ['label' => 'bcrypt-long-100', 'plain' => $pb_long100, 'hash' => $pb_bcrypt_long, 'accepts' => $pb_check($pb_long100, $pb_bcrypt_long)];
+$pb_checks[] = ['label' => 'bcrypt-long-100-tail', 'plain' => $pb_long_tail, 'hash' => $pb_bcrypt_long, 'accepts' => $pb_check($pb_long_tail, $pb_bcrypt_long)];
+
+// The 4097-byte plaintext against real hashes of itself, where WordPress
+// produces them: the bundled PasswordHash class, and (when this version writes
+// $wp$ hashes) wp_hash_password().
+$pb_over = $pb_plains['over-4096'];
+$pb_over_phpass = $pb_phpass->HashPassword($pb_over);
+if (is_string($pb_over_phpass) && strpos($pb_over_phpass, '$P$') === 0) {
+    $pb_checks[] = ['label' => 'over-4096-real', 'plain' => $pb_over, 'hash' => $pb_over_phpass, 'accepts' => $pb_check($pb_over, $pb_over_phpass)];
+} else {
+    $pb_skipped[] = ['label' => 'over-4096-real', 'reason' => 'PasswordHash refused to hash a 4097-byte password (returned "'.$pb_over_phpass.'")'];
+}
+
 // phpass: this version's own hash when it writes phpass, else WordPress's
 // bundled PasswordHash class.
 $pb_pair('phpass', $pb_ascii, strpos($pb_own_ascii, '$P$') === 0 ? $pb_own_ascii : $pb_phpass->HashPassword($pb_ascii));
@@ -100,6 +118,31 @@ $pb_pair('phpass', $pb_ascii, strpos($pb_own_ascii, '$P$') === 0 ? $pb_own_ascii
 // $wp$: this version's own hash when it writes $wp$, else the 6.8 vector.
 if (strpos($pb_own_ascii, '$wp$') === 0) {
     $pb_pair('wp-bcrypt', $pb_ascii, $pb_own_ascii);
+
+    $pb_over_wp = wp_hash_password($pb_over);
+    if (is_string($pb_over_wp) && strpos($pb_over_wp, '$wp$') === 0) {
+        $pb_checks[] = ['label' => 'over-4096-real-wp', 'plain' => $pb_over, 'hash' => $pb_over_wp, 'accepts' => $pb_check($pb_over, $pb_over_wp)];
+    } else {
+        $pb_skipped[] = ['label' => 'over-4096-real-wp', 'reason' => 'wp_hash_password refused to hash a 4097-byte password (returned "'.$pb_over_wp.'")'];
+    }
+
+    // A $wp$ hash at a bcrypt cost other than this PHP's default, made by
+    // wp_hash_password() itself under its bcrypt options filter.
+    $pb_cost = (int) substr($pb_own_ascii, 7, 2) === 12 ? 10 : 12;
+    $pb_cost_filter = function ($options) use ($pb_cost) {
+        $options = (array) $options;
+        $options['cost'] = $pb_cost;
+
+        return $options;
+    };
+    add_filter('wp_hash_password_options', $pb_cost_filter);
+    $pb_cost_hash = wp_hash_password($pb_ascii);
+    remove_filter('wp_hash_password_options', $pb_cost_filter);
+    if (strpos($pb_cost_hash, sprintf('$wp$2y$%02d$', $pb_cost)) === 0) {
+        $pb_checks[] = ['label' => 'wp-bcrypt-cost-other', 'plain' => $pb_ascii, 'hash' => $pb_cost_hash, 'accepts' => $pb_check($pb_ascii, $pb_cost_hash)];
+    } else {
+        $pb_skipped[] = ['label' => 'wp-bcrypt-cost-other', 'reason' => 'The wp_hash_password_options filter did not change the bcrypt cost'];
+    }
 } else {
     if (! isset($args[1]) || ! is_readable($args[1])) {
         WP_CLI::error('This version does not write $wp$ hashes: pass the 6.8 source file as the second argument.');
@@ -136,10 +179,22 @@ if (class_exists('WP_Application_Passwords')) {
     $pb_app_rows[] = ['label' => 'app-password', 'plain' => $pb_app_plain, 'hash' => $pb_app_hash, 'accepts' => $pb_app_check($pb_app_plain, $pb_app_hash)];
     $pb_app_rows[] = ['label' => 'app-password-wrong', 'plain' => $pb_wrong($pb_app_plain), 'hash' => $pb_app_hash, 'accepts' => $pb_app_check($pb_wrong($pb_app_plain), $pb_app_hash)];
 
+    // The same password in the spaced groups-of-four form WordPress displays,
+    // given to the checker as typed.
+    $pb_spaced = implode(' ', str_split($pb_app_plain, 4));
+    $pb_app_rows[] = ['label' => 'app-password-spaced', 'plain' => $pb_spaced, 'hash' => $pb_app_hash, 'accepts' => $pb_app_check($pb_spaced, $pb_app_hash)];
+
     if (method_exists('WP_Application_Passwords', 'check_password')) {
         // A pre-6.8 style (phpass) application password, checked by the new checker.
         $pb_legacy = $pb_phpass->HashPassword($pb_app_plain);
         $pb_app_rows[] = ['label' => 'legacy-phpass', 'plain' => $pb_app_plain, 'hash' => $pb_legacy, 'accepts' => $pb_app_check($pb_app_plain, $pb_legacy)];
+    }
+}
+
+// Whether this version would rehash each stored value (no user id: no writes).
+if (function_exists('wp_password_needs_rehash')) {
+    foreach ($pb_checks as $pb_index => $pb_row) {
+        $pb_checks[$pb_index]['needs_rehash'] = (bool) wp_password_needs_rehash($pb_row['hash']);
     }
 }
 

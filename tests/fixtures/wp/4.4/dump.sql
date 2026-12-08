@@ -258,7 +258,7 @@ CREATE TABLE `wp_users` (
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 /*!40000 ALTER TABLE `wp_users` DISABLE KEYS */;
-INSERT INTO `wp_users` VALUES (1,'admin','$P$BNwKTxlAOV5STPaffbeuy/itIDrFzj1','admin','admin@pressbridge.test','','2025-12-31 10:01:00','',0,'admin'),(2,'editor1','$P$B/9pkR1/awlrk4LO2p4xUSQrfeX93b/','editor1','editor1@pressbridge.test','','2025-12-31 10:02:00','',0,'Editor One'),(3,'author1','$P$BxMEIX6..qXi3XvC0WIl64P./GnJ.4.','author1','author1@pressbridge.test','','2025-12-31 10:03:00','',0,'Author One'),(4,'subscriber1','$P$Bw6D8jS6VkINZUQH94dMi1v9XXJ0C00','subscriber1','subscriber1@pressbridge.test','','2025-12-31 10:04:00','',0,'Subscriber One'),(5,'multi','$P$BjM7qT18hVrMdL0CeJ9zoPsUO9c8Qu.','multi','multi@pressbridge.test','','2025-12-31 10:05:00','',0,'Multi Role');
+INSERT INTO `wp_users` VALUES (1,'admin','$P$BMD6Pp1NQ1kvT3qL.7BHnqVu0RDCG60','admin','admin@pressbridge.test','','2025-12-31 10:01:00','',0,'admin'),(2,'editor1','$P$BWJlpH2h/4fBDC5.evr0NFHnyEWr3a1','editor1','editor1@pressbridge.test','','2025-12-31 10:02:00','',0,'Editor One'),(3,'author1','$P$BlcvHASEQ8WRPYPufadgYyW.fcwY9//','author1','author1@pressbridge.test','','2025-12-31 10:03:00','',0,'Author One'),(4,'subscriber1','$P$BK0jn1xo/64YKaq7/7bmD366X8CO3g1','subscriber1','subscriber1@pressbridge.test','','2025-12-31 10:04:00','',0,'Subscriber One'),(5,'multi','$P$BN/kuhirvHEOvpVy7NmE3Y4ITG4vSs.','multi','multi@pressbridge.test','','2025-12-31 10:05:00','',0,'Multi Role');
 /*!40000 ALTER TABLE `wp_users` ENABLE KEYS */;
 /*!40103 SET TIME_ZONE=@OLD_TIME_ZONE */;
 

@@ -339,7 +339,8 @@ function buildIn(string $root, array $entry, string $prefix, string $label, stri
             return $step('create '.dirname($file), false);
         }
 
-        // The site's fixed keys and salts, for hashes keyed by them.
+        // The site's fixed keys and salts. No password hash depends on these;
+        // they are recorded for later cookie and nonce tests.
         file_put_contents($file, FixtureOutput::manifestJson(['salts' => BuildPlan::salts()] + $hashes));
         echo "Wrote {$file}.".PHP_EOL;
     }

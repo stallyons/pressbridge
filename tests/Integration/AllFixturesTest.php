@@ -122,6 +122,6 @@ class AllFixturesTest extends IntegrationTestCase
 
         $uuids = array_column($items, 'uuid');
         $this->assertSame(array_column($expected, 'uuid'), $uuids);
-        $this->assertSame('PressBridge fixture', $items[0]['name']);
+        $this->assertSame(array_column($expected, 'name'), array_column($items, 'name'));
     }
 }
