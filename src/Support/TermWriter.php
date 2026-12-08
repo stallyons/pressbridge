@@ -1,0 +1,478 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Stallyons\PressBridge\Support;
+
+use Illuminate\Database\Query\Builder;
+use Illuminate\Support\Str;
+use InvalidArgumentException;
+use LogicException;
+use Stallyons\PressBridge\Exceptions\TermNotFound;
+use Stallyons\PressBridge\Model;
+use Stallyons\PressBridge\Model\Post;
+use Stallyons\PressBridge\Model\Taxonomy;
+use Stallyons\PressBridge\Model\Term;
+
+/**
+ * Links a post to the terms of one taxonomy (attach, detach, sync) and keeps
+ * the term counts the way WordPress stores them. Resolving the terms,
+ * creating missing ones, writing the links and recounting run in one
+ * transaction on the post's connection and table prefix.
+ *
+ * Items: an int is a term_id; a string is a slug, else a name (compared
+ * case-insensitively, lowest term_id first); a Term or Taxonomy model is
+ * used as it is.
+ *
+ * @internal
+ */
+final class TermWriter
+{
+    private const ATTACH = 'attach';
+
+    private const DETACH = 'detach';
+
+    private const SYNC = 'sync';
+
+    /**
+     * @param  mixed  $terms  one item or a list of them
+     */
+    public static function attach(Post $post, string $taxonomy, mixed $terms, bool $create = false): void
+    {
+        self::write(self::ATTACH, $post, $taxonomy, $terms, $create);
+    }
+
+    /**
+     * @param  mixed  $terms  one item or a list of them; null detaches every term of the taxonomy
+     */
+    public static function detach(Post $post, string $taxonomy, mixed $terms = null): void
+    {
+        self::write(self::DETACH, $post, $taxonomy, $terms, false);
+    }
+
+    /**
+     * @param  mixed  $terms  one item or a list of them; an empty list detaches every term of the taxonomy
+     */
+    public static function sync(Post $post, string $taxonomy, mixed $terms, bool $create = false): void
+    {
+        self::write(self::SYNC, $post, $taxonomy, $terms, $create);
+    }
+
+    private static function write(string $mode, Post $post, string $taxonomy, mixed $terms, bool $create): void
+    {
+        if (! $post->exists || ! is_numeric($post->getKey())) {
+            throw new LogicException('Terms can only be written for a saved post (one with an ID).');
+        }
+
+        $taxonomy = $taxonomy === 'tag' ? 'post_tag' : $taxonomy;
+        $items = $mode === self::DETACH && $terms === null ? null : self::items($post, $taxonomy, $terms);
+        $objectId = (int) $post->getKey();
+
+        $post->getConnection()->transaction(static function () use ($mode, $post, $taxonomy, $items, $create, $objectId): void {
+            $target = $items === null ? null : self::resolve($post, $taxonomy, $items, $create);
+            $existing = self::existingLinks($post, $objectId, $taxonomy);
+
+            $insert = $mode === self::DETACH ? [] : array_diff($target ?? [], $existing);
+            $delete = match ($mode) {
+                self::ATTACH => [],
+                self::DETACH => $target === null ? $existing : array_intersect($existing, $target),
+                default => array_diff($existing, $target ?? []),
+            };
+
+            if ($insert !== []) {
+                $rows = [];
+
+                foreach ($insert as $id) {
+                    $rows[] = ['object_id' => $objectId, 'term_taxonomy_id' => $id, 'term_order' => 0];
+                }
+
+                self::query($post)->from('term_relationships')->insert($rows);
+            }
+
+            if ($delete !== []) {
+                self::query($post)->from('term_relationships')
+                    ->where('object_id', $objectId)
+                    ->whereIn('term_taxonomy_id', array_values($delete))
+                    ->delete();
+            }
+
+            $changed = array_values(array_unique(array_merge($insert, $delete)));
+            sort($changed);
+            TermCounter::recount($post, $changed);
+        });
+    }
+
+    /**
+     * Checks the items and returns them as a list, without duplicates.
+     * Strings are trimmed.
+     *
+     * @return list<int|string|Term|Taxonomy>
+     */
+    private static function items(Post $post, string $taxonomy, mixed $terms): array
+    {
+        if ($terms === null) {
+            return [];
+        }
+
+        $items = [];
+
+        foreach (is_iterable($terms) ? $terms : [$terms] as $item) {
+            if (is_string($item)) {
+                $item = trim($item);
+
+                if ($item === '') {
+                    throw new InvalidArgumentException('A term slug or name cannot be empty.');
+                }
+            } elseif ($item instanceof Term || $item instanceof Taxonomy) {
+                self::checkModel($post, $taxonomy, $item);
+            } elseif (! is_int($item)) {
+                throw new InvalidArgumentException(sprintf(
+                    'A term must be a term ID (int), a slug or name (string), or a Term or Taxonomy model; %s given.',
+                    get_debug_type($item)
+                ));
+            }
+
+            $items[self::itemKey($item)] = $item;
+        }
+
+        return array_values($items);
+    }
+
+    /**
+     * A key that tells items apart by type and value (int 5 and "5" differ).
+     */
+    private static function itemKey(int|string|Term|Taxonomy $item): string
+    {
+        if ($item instanceof Term) {
+            return 'term:'.(int) $item->getKey();
+        }
+
+        if ($item instanceof Taxonomy) {
+            return 'taxonomy:'.(int) $item->getKey();
+        }
+
+        return get_debug_type($item).':'.$item;
+    }
+
+    private static function checkModel(Post $post, string $taxonomy, Term|Taxonomy $model): void
+    {
+        $kind = $model instanceof Term ? 'Term' : 'Taxonomy';
+
+        if (! $model->exists || ! is_numeric($model->getKey())) {
+            throw new InvalidArgumentException("A {$kind} model must be saved before it is linked to a post.");
+        }
+
+        if ($model->getConnectionName() !== $post->getConnectionName()
+            || $model->getTablePrefix() !== $post->getTablePrefix()) {
+            throw new InvalidArgumentException(sprintf(
+                'The %s model is from connection [%s] (prefix [%s]), the post from connection [%s] (prefix [%s]).',
+                $kind,
+                (string) $model->getConnectionName(),
+                $model->getTablePrefix(),
+                (string) $post->getConnectionName(),
+                $post->getTablePrefix()
+            ));
+        }
+
+        if ($model instanceof Taxonomy && (string) $model->getAttribute('taxonomy') !== $taxonomy) {
+            throw new InvalidArgumentException(sprintf(
+                'The Taxonomy model %d is in taxonomy [%s], not [%s].',
+                (int) $model->getKey(),
+                (string) $model->getAttribute('taxonomy'),
+                $taxonomy
+            ));
+        }
+    }
+
+    /**
+     * The term_taxonomy_ids of the items, creating missing strings when asked.
+     * Throws before any write when an item cannot be found or created.
+     *
+     * @param  list<int|string|Term|Taxonomy>  $items
+     * @return list<int>
+     */
+    private static function resolve(Post $post, string $taxonomy, array $items, bool $create): array
+    {
+        $termIds = [];
+        $strings = [];
+
+        foreach ($items as $item) {
+            if ($item instanceof Term) {
+                $termIds[] = (int) $item->getKey();
+            } elseif (is_int($item)) {
+                $termIds[] = $item;
+            } elseif (is_string($item)) {
+                $strings[] = $item;
+            }
+        }
+
+        $byTermId = self::byTermId($post, $taxonomy, $termIds);
+        $byString = self::byString($post, $taxonomy, $strings);
+
+        $resolved = [];
+        $missing = [];
+        $toCreate = [];
+
+        foreach ($items as $item) {
+            if ($item instanceof Taxonomy) {
+                $resolved[] = (int) $item->getKey();
+
+                continue;
+            }
+
+            if (is_string($item)) {
+                if (isset($byString[$item])) {
+                    $resolved[] = $byString[$item];
+                } elseif ($create) {
+                    $toCreate[] = $item;
+                } else {
+                    $missing[] = $item;
+                }
+
+                continue;
+            }
+
+            $termId = $item instanceof Term ? (int) $item->getKey() : $item;
+
+            if (isset($byTermId[$termId])) {
+                $resolved[] = $byTermId[$termId];
+            } else {
+                $missing[] = $termId;
+            }
+        }
+
+        if ($missing !== []) {
+            throw TermNotFound::items($taxonomy, $missing);
+        }
+
+        /** @var list<array{name: string, slug: string, id: int}> $created */
+        $created = [];
+
+        foreach ($toCreate as $name) {
+            $resolved[] = self::createOnce($post, $taxonomy, $name, $created);
+        }
+
+        return array_values(array_unique($resolved));
+    }
+
+    /**
+     * term_taxonomy_id by term_id, for the terms that have a row in the taxonomy.
+     *
+     * @param  list<int>  $termIds
+     * @return array<int, int>
+     */
+    private static function byTermId(Post $post, string $taxonomy, array $termIds): array
+    {
+        if ($termIds === []) {
+            return [];
+        }
+
+        $found = [];
+        $rows = self::query($post)->from('term_taxonomy')
+            ->where('taxonomy', $taxonomy)
+            ->whereIn('term_id', array_values(array_unique($termIds)))
+            ->orderBy('term_taxonomy_id')
+            ->get(['term_id', 'term_taxonomy_id']);
+
+        foreach ($rows as $row) {
+            $row = (array) $row;
+            $found[(int) $row['term_id']] ??= (int) $row['term_taxonomy_id'];
+        }
+
+        return $found;
+    }
+
+    /**
+     * term_taxonomy_id by string, for the strings that match a slug exactly,
+     * else a name case-insensitively (lowest term_id first). The database
+     * only narrows the candidates; the comparison runs in PHP, so it does not
+     * depend on the column's collation.
+     *
+     * @param  list<string>  $strings
+     * @return array<string, int>
+     */
+    private static function byString(Post $post, string $taxonomy, array $strings): array
+    {
+        if ($strings === []) {
+            return [];
+        }
+
+        $rows = self::termRows(self::termsIn($post, $taxonomy)->where(static function (Builder $query) use ($strings): void {
+            $query->whereIn('t.slug', $strings)->orWhereIn('t.name', $strings);
+        }));
+        $found = self::match($strings, $rows);
+        $left = array_values(array_diff($strings, array_keys($found)));
+
+        if ($left !== []) {
+            // Names that differ in case only: compare against every term of the taxonomy.
+            $found += self::match($left, self::termRows(self::termsIn($post, $taxonomy)));
+        }
+
+        return $found;
+    }
+
+    /**
+     * @param  list<string>  $strings
+     * @param  list<array{slug: string, name: string, id: int}>  $rows  in term_id order
+     * @return array<string, int>
+     */
+    private static function match(array $strings, array $rows): array
+    {
+        $found = [];
+
+        foreach ($strings as $string) {
+            foreach ($rows as $row) {
+                if ($row['slug'] === $string) {
+                    $found[$string] = $row['id'];
+
+                    continue 2;
+                }
+            }
+
+            $lower = mb_strtolower($string);
+
+            foreach ($rows as $row) {
+                if (mb_strtolower($row['name']) === $lower) {
+                    $found[$string] = $row['id'];
+
+                    continue 2;
+                }
+            }
+        }
+
+        return $found;
+    }
+
+    /**
+     * The terms of the taxonomy, joined to their term_taxonomy rows.
+     */
+    private static function termsIn(Post $post, string $taxonomy): Builder
+    {
+        return self::query($post)->from('terms as t')
+            ->join('term_taxonomy as tt', 'tt.term_id', '=', 't.term_id')
+            ->where('tt.taxonomy', $taxonomy);
+    }
+
+    /**
+     * @return list<array{slug: string, name: string, id: int}>
+     */
+    private static function termRows(Builder $query): array
+    {
+        $rows = [];
+
+        foreach ($query->orderBy('t.term_id')->get(['t.slug', 't.name', 'tt.term_taxonomy_id']) as $row) {
+            $row = (array) $row;
+            $rows[] = [
+                'slug' => (string) $row['slug'],
+                'name' => (string) $row['name'],
+                'id' => (int) $row['term_taxonomy_id'],
+            ];
+        }
+
+        return $rows;
+    }
+
+    /**
+     * Creates the term, unless a term created earlier in this call matches
+     * the string (by slug, or by name case-insensitively).
+     *
+     * @param  list<array{name: string, slug: string, id: int}>  $created
+     */
+    private static function createOnce(Post $post, string $taxonomy, string $name, array &$created): int
+    {
+        $match = self::match([$name], $created);
+
+        if (isset($match[$name])) {
+            return $match[$name];
+        }
+
+        $slug = self::uniqueSlug($post, $taxonomy, self::slug($name));
+
+        $termId = (int) self::query($post)->from('terms')->insertGetId([
+            'name' => $name,
+            'slug' => $slug,
+            'term_group' => 0,
+        ], 'term_id');
+
+        $id = (int) self::query($post)->from('term_taxonomy')->insertGetId([
+            'term_id' => $termId,
+            'taxonomy' => $taxonomy,
+            'description' => '',
+            'parent' => 0,
+            'count' => 0,
+        ], 'term_taxonomy_id');
+
+        $created[] = ['name' => $name, 'slug' => $slug, 'id' => $id];
+
+        return $id;
+    }
+
+    /**
+     * The slug for a new term's name. A name in Latin script uses Laravel's
+     * Str::slug ("Café News" -> "cafe-news"). A name with letters of other
+     * scripts keeps them, URL-encoded and lowercase, which is how WordPress
+     * stores such slugs ("خبر" -> "%d8%ae%d8%a8%d8%b1"). A name that leaves
+     * nothing either way (only symbols) is URL-encoded as it is, with
+     * whitespace turned into "-".
+     */
+    private static function slug(string $name): string
+    {
+        $name = trim($name);
+
+        if (preg_match('/[^\p{Latin}\P{L}]/u', $name) !== 1) {
+            $slug = Str::slug($name);
+
+            if ($slug !== '') {
+                return $slug;
+            }
+        }
+
+        $slug = (string) preg_replace('/[^\p{L}\p{M}\p{N}\s-]+/u', '', mb_strtolower($name));
+        $slug = trim((string) preg_replace('/[\s-]+/u', '-', $slug), '-');
+
+        if ($slug === '') {
+            $slug = (string) preg_replace('/\s+/u', '-', $name);
+        }
+
+        return strtolower(rawurlencode($slug));
+    }
+
+    /**
+     * The slug, or the slug with -2, -3... when a term of the taxonomy has it.
+     */
+    private static function uniqueSlug(Post $post, string $taxonomy, string $slug): string
+    {
+        $candidate = $slug;
+
+        for ($n = 2; self::termsIn($post, $taxonomy)->where('t.slug', $candidate)->exists(); $n++) {
+            $candidate = $slug.'-'.$n;
+        }
+
+        return $candidate;
+    }
+
+    /**
+     * The post's links in the taxonomy, as term_taxonomy_ids.
+     *
+     * @return list<int>
+     */
+    private static function existingLinks(Post $post, int $objectId, string $taxonomy): array
+    {
+        $ids = self::query($post)->from('term_relationships as tr')
+            ->join('term_taxonomy as tt', 'tt.term_taxonomy_id', '=', 'tr.term_taxonomy_id')
+            ->where('tr.object_id', $objectId)
+            ->where('tt.taxonomy', $taxonomy)
+            ->pluck('tr.term_taxonomy_id')
+            ->all();
+
+        return array_values(array_map('intval', $ids));
+    }
+
+    /**
+     * A fresh query on the post's connection that writes its table prefix.
+     */
+    private static function query(Model $context): Builder
+    {
+        return $context->newQueryWithoutScopes()->getQuery()->newQuery();
+    }
+}

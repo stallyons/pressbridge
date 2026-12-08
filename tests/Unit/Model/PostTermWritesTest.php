@@ -1,0 +1,456 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Stallyons\PressBridge\Tests\Unit\Model;
+
+use Illuminate\Database\Capsule\Manager as Capsule;
+use Illuminate\Database\Connection;
+use Illuminate\Database\QueryException;
+use InvalidArgumentException;
+use LogicException;
+use Stallyons\PressBridge\Database;
+use Stallyons\PressBridge\Exceptions\TermNotFound;
+use Stallyons\PressBridge\Model\Post;
+use Stallyons\PressBridge\Model\Taxonomy;
+use Stallyons\PressBridge\Model\Term;
+use Stallyons\PressBridge\Tests\Support\WordPressSchema;
+use Stallyons\PressBridge\Tests\TestCase;
+
+class PostTermWritesTest extends TestCase
+{
+    private Capsule $capsule;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        Post::clearRegisteredPostTypes();
+        Database::reset();
+        $this->capsule = Database::connect(['driver' => 'sqlite', 'database' => ':memory:']);
+        WordPressSchema::create($this->db()->getPdo());
+        self::seed($this->db());
+    }
+
+    protected function tearDown(): void
+    {
+        Post::clearRegisteredPostTypes();
+        Database::reset();
+        parent::tearDown();
+    }
+
+    /**
+     * term_taxonomy_id = term_id + 10, so an int matched on the wrong column fails.
+     */
+    private static function seed(Connection $db): void
+    {
+        $db->table('posts')->insert([
+            ['ID' => 1, 'post_type' => 'post', 'post_status' => 'publish'],
+            ['ID' => 2, 'post_type' => 'post', 'post_status' => 'draft'],
+            ['ID' => 3, 'post_type' => 'post', 'post_status' => 'publish'],
+        ]);
+        $db->table('terms')->insert([
+            ['term_id' => 1, 'name' => 'News', 'slug' => 'news', 'term_group' => 0],
+            ['term_id' => 2, 'name' => 'PHP', 'slug' => 'php', 'term_group' => 0],
+            ['term_id' => 3, 'name' => 'Laravel', 'slug' => 'laravel', 'term_group' => 0],
+            ['term_id' => 4, 'name' => 'Fiction', 'slug' => 'fiction', 'term_group' => 0],
+            ['term_id' => 5, 'name' => 'Sport', 'slug' => 'sport', 'term_group' => 0],
+            ['term_id' => 6, 'name' => 'Local News', 'slug' => 'local', 'term_group' => 0],
+            ['term_id' => 7, 'name' => 'Local News', 'slug' => 'local-two', 'term_group' => 0],
+            ['term_id' => 8, 'name' => 'Laravel News', 'slug' => 'laravel-news', 'term_group' => 0],
+        ]);
+        $db->table('term_taxonomy')->insert([
+            ['term_taxonomy_id' => 11, 'term_id' => 1, 'taxonomy' => 'category', 'description' => '', 'parent' => 0, 'count' => 2],
+            ['term_taxonomy_id' => 12, 'term_id' => 2, 'taxonomy' => 'post_tag', 'description' => '', 'parent' => 0, 'count' => 2],
+            ['term_taxonomy_id' => 13, 'term_id' => 3, 'taxonomy' => 'post_tag', 'description' => '', 'parent' => 0, 'count' => 0],
+            ['term_taxonomy_id' => 14, 'term_id' => 4, 'taxonomy' => 'genre', 'description' => '', 'parent' => 0, 'count' => 0],
+            ['term_taxonomy_id' => 15, 'term_id' => 5, 'taxonomy' => 'category', 'description' => '', 'parent' => 0, 'count' => 0],
+            ['term_taxonomy_id' => 16, 'term_id' => 6, 'taxonomy' => 'category', 'description' => '', 'parent' => 0, 'count' => 0],
+            ['term_taxonomy_id' => 17, 'term_id' => 7, 'taxonomy' => 'category', 'description' => '', 'parent' => 0, 'count' => 0],
+            ['term_taxonomy_id' => 18, 'term_id' => 8, 'taxonomy' => 'post_tag', 'description' => '', 'parent' => 0, 'count' => 0],
+        ]);
+        $db->table('term_relationships')->insert([
+            ['object_id' => 1, 'term_taxonomy_id' => 11, 'term_order' => 0],
+            ['object_id' => 1, 'term_taxonomy_id' => 12, 'term_order' => 0],
+            ['object_id' => 3, 'term_taxonomy_id' => 11, 'term_order' => 0],
+            ['object_id' => 3, 'term_taxonomy_id' => 12, 'term_order' => 0],
+        ]);
+    }
+
+    private function db(string $name = 'wordpress'): Connection
+    {
+        /** @var Connection $connection */
+        $connection = $this->capsule->getConnection($name);
+
+        return $connection;
+    }
+
+    private function post(int $id): Post
+    {
+        $post = Post::query()->find($id);
+        $this->assertInstanceOf(Post::class, $post);
+
+        return $post;
+    }
+
+    /**
+     * @return list<int>
+     */
+    private function links(int $objectId, string $connection = 'wordpress'): array
+    {
+        $ids = array_map('intval', $this->db($connection)->table('term_relationships')
+            ->where('object_id', $objectId)
+            ->pluck('term_taxonomy_id')
+            ->all());
+        sort($ids);
+
+        return $ids;
+    }
+
+    private function storedCount(int $termTaxonomyId): int
+    {
+        return (int) $this->db()->table('term_taxonomy')->where('term_taxonomy_id', $termTaxonomyId)->value('count');
+    }
+
+    /**
+     * @return array<string, int>
+     */
+    private function snapshot(): array
+    {
+        return [
+            'terms' => $this->db()->table('terms')->count(),
+            'term_taxonomy' => $this->db()->table('term_taxonomy')->count(),
+            'term_relationships' => $this->db()->table('term_relationships')->count(),
+            'count_sum' => (int) $this->db()->table('term_taxonomy')->sum('count'),
+        ];
+    }
+
+    /**
+     * The new term_taxonomy row of a term created by name in a taxonomy.
+     *
+     * @return array{term_id: int, slug: string, term_taxonomy_id: int, count: int, description: string, parent: int}
+     */
+    private function created(string $name, string $taxonomy): array
+    {
+        $row = (array) $this->db()->table('terms')
+            ->join('term_taxonomy', 'term_taxonomy.term_id', '=', 'terms.term_id')
+            ->where('terms.name', $name)
+            ->where('term_taxonomy.taxonomy', $taxonomy)
+            ->first(['terms.term_id', 'terms.slug', 'term_taxonomy.term_taxonomy_id', 'term_taxonomy.count', 'term_taxonomy.description', 'term_taxonomy.parent']);
+        $this->assertNotSame([], $row, "term {$name} was not created in {$taxonomy}");
+
+        return [
+            'term_id' => (int) $row['term_id'],
+            'slug' => (string) $row['slug'],
+            'term_taxonomy_id' => (int) $row['term_taxonomy_id'],
+            'count' => (int) $row['count'],
+            'description' => (string) $row['description'],
+            'parent' => (int) $row['parent'],
+        ];
+    }
+
+    public function test_attach_by_slug_name_id_and_models(): void
+    {
+        $post = $this->post(1);
+
+        $returned = $post->attachTerms('category', ['sport', 'local news'])
+            ->attachTerms('post_tag', 3)
+            ->attachTerms('post_tag', [Term::query()->find(8)])
+            ->attachTerms('category', Taxonomy::query()->find(17));
+
+        $this->assertSame($post, $returned);
+        // sport by slug; "local news" by name, case-insensitive, lowest term_id (6 -> 16);
+        // int 3 is term_id 3 (-> 13); Term 8 -> 18; Taxonomy 17 as given.
+        $this->assertSame([11, 12, 13, 15, 16, 17, 18], $this->links(1));
+
+        foreach ([13, 15, 16, 17, 18] as $id) {
+            $this->assertSame(1, $this->storedCount($id), "count of {$id}");
+        }
+
+        $this->assertSame(2, $this->storedCount(11));
+    }
+
+    public function test_attach_is_idempotent(): void
+    {
+        $this->post(1)->attachTerms('category', 'sport');
+        $this->post(1)->attachTerms('category', ['sport', 'Sport', 5]);
+
+        $this->assertSame(1, $this->db()->table('term_relationships')->where('object_id', 1)->where('term_taxonomy_id', 15)->count());
+        $this->assertSame(1, $this->storedCount(15));
+    }
+
+    public function test_create_makes_terms_with_slugs(): void
+    {
+        $terms = $this->db()->table('terms')->count();
+
+        $this->post(1)->attachTerms('category', ['Laravel News'], create: true);
+
+        $first = $this->created('Laravel News', 'category');
+        // A new terms row, although post_tag already has a "laravel-news" term.
+        $this->assertNotSame(8, $first['term_id']);
+        $this->assertSame('laravel-news', $first['slug']);
+        $this->assertSame('', $first['description']);
+        $this->assertSame(0, $first['parent']);
+        $this->assertSame(1, $first['count']);
+        $this->assertSame(0, (int) $this->db()->table('terms')->where('term_id', $first['term_id'])->value('term_group'));
+
+        $this->post(1)->attachTerms('category', ['Laravel  News!'], create: true);
+        $this->assertSame('laravel-news-2', $this->created('Laravel  News!', 'category')['slug']);
+
+        $this->post(1)->attachTerms('category', ['خبر'], create: true);
+        $this->assertSame(strtolower(rawurlencode('خبر')), $this->created('خبر', 'category')['slug']);
+
+        // Duplicates collapse: "brand" matches the slug of the "Brand" just created.
+        $this->post(1)->attachTerms('category', ['Brand', 'brand'], create: true);
+        $this->assertSame('brand', $this->created('Brand', 'category')['slug']);
+
+        $this->assertSame($terms + 4, $this->db()->table('terms')->count());
+        $this->assertContains($first['term_taxonomy_id'], $this->links(1));
+    }
+
+    public function test_missing_term_writes_nothing(): void
+    {
+        $before = $this->snapshot();
+
+        try {
+            $this->post(2)->attachTerms('category', ['news', 'nope', 999, 'zip']);
+            $this->fail('TermNotFound expected');
+        } catch (TermNotFound $e) {
+            $this->assertSame(['nope', 999, 'zip'], $e->missing());
+            $this->assertSame('Terms not found in taxonomy [category]: nope, 999, zip.', $e->getMessage());
+            $this->assertInstanceOf(InvalidArgumentException::class, $e);
+        }
+
+        $this->assertSame($before, $this->snapshot());
+        $this->assertSame([], $this->links(2));
+    }
+
+    public function test_int_cannot_be_created(): void
+    {
+        $before = $this->snapshot();
+
+        try {
+            $this->post(1)->attachTerms('category', [999, 'Fresh'], create: true);
+            $this->fail('TermNotFound expected');
+        } catch (TermNotFound $e) {
+            $this->assertSame([999], $e->missing());
+        }
+
+        $this->assertSame($before, $this->snapshot());
+    }
+
+    public function test_term_without_row_in_taxonomy_throws_even_with_create(): void
+    {
+        $fiction = Term::query()->find(4);
+        $this->assertInstanceOf(Term::class, $fiction);
+        $before = $this->snapshot();
+
+        try {
+            $this->post(1)->attachTerms('category', $fiction, create: true);
+            $this->fail('TermNotFound expected');
+        } catch (TermNotFound $e) {
+            $this->assertSame([4], $e->missing());
+        }
+
+        $this->assertSame($before, $this->snapshot());
+    }
+
+    public function test_detach_some_and_all(): void
+    {
+        $this->post(1)->attachTerms('post_tag', ['laravel']);
+
+        $this->post(1)->detachTerms('category', 'news');
+        $this->assertSame([12, 13], $this->links(1));
+        $this->assertSame(1, $this->storedCount(11));
+
+        $this->post(1)->detachTerms('post_tag');
+        $this->assertSame([], $this->links(1));
+        $this->assertSame(1, $this->storedCount(12));
+        $this->assertSame(0, $this->storedCount(13));
+
+        // The other post's links are untouched.
+        $this->assertSame([11, 12], $this->links(3));
+    }
+
+    public function test_sync_replaces_and_counts(): void
+    {
+        $this->post(1)->syncTerms('post_tag', ['laravel', Term::query()->find(8)]);
+
+        $this->assertSame([11, 13, 18], $this->links(1));
+        $this->assertSame(1, $this->storedCount(12));
+        $this->assertSame(1, $this->storedCount(13));
+        $this->assertSame(1, $this->storedCount(18));
+
+        $this->post(1)->syncTerms('post_tag', []);
+
+        $this->assertSame([11], $this->links(1));
+        $this->assertSame(0, $this->storedCount(13));
+        $this->assertSame(0, $this->storedCount(18));
+    }
+
+    public function test_sync_leaves_other_taxonomies_alone(): void
+    {
+        $this->post(1)->syncTerms('category', ['sport'], create: true);
+
+        $this->assertSame([12, 15], $this->links(1));
+        $this->assertSame(1, $this->storedCount(11));
+        $this->assertSame(1, $this->storedCount(15));
+        $this->assertSame(2, $this->storedCount(12));
+    }
+
+    public function test_unpublished_post_links_without_counting(): void
+    {
+        $this->post(2)->attachTerms('category', ['news', 'sport']);
+
+        $this->assertSame([11, 15], $this->links(2));
+        $this->assertSame(2, $this->storedCount(11));
+        $this->assertSame(0, $this->storedCount(15));
+    }
+
+    public function test_tag_alias(): void
+    {
+        $this->post(1)->attachTerms('tag', 'laravel');
+        $this->assertSame([11, 12, 13], $this->links(1));
+
+        $this->post(1)->detachTerms('tag', 'php');
+        $this->assertSame([11, 13], $this->links(1));
+
+        $this->post(1)->syncTerms('tag', ['Laravel News']);
+        $this->assertSame([11, 18], $this->links(1));
+    }
+
+    public function test_no_change_makes_no_writes(): void
+    {
+        $post = $this->post(1);
+        $this->db()->enableQueryLog();
+
+        $post->attachTerms('category', 'news');
+        $post->syncTerms('category', ['news']);
+        $post->detachTerms('category', 'sport');
+        $post->syncTerms('genre', []);
+
+        $writes = array_filter(
+            $this->db()->getQueryLog(),
+            static fn (array $entry): bool => preg_match('/^\s*(insert|update|delete)\b/i', (string) $entry['query']) === 1
+        );
+        $this->assertSame([], array_values($writes));
+    }
+
+    public function test_unsaved_post_throws(): void
+    {
+        foreach (['attach', 'detach', 'sync'] as $method) {
+            try {
+                match ($method) {
+                    'attach' => (new Post)->attachTerms('category', 'news'),
+                    'detach' => (new Post)->detachTerms('category'),
+                    'sync' => (new Post)->syncTerms('category', ['news']),
+                };
+                $this->fail("{$method}: LogicException expected");
+            } catch (LogicException $e) {
+                $this->assertStringContainsString('saved', $e->getMessage());
+            }
+        }
+    }
+
+    public function test_model_from_other_connection_throws(): void
+    {
+        Database::connect(['driver' => 'sqlite', 'database' => ':memory:'], 'second');
+        WordPressSchema::create($this->db('second')->getPdo());
+        $this->db('second')->table('terms')->insert(['term_id' => 1, 'name' => 'News', 'slug' => 'news', 'term_group' => 0]);
+        $this->db('second')->table('term_taxonomy')->insert(['term_taxonomy_id' => 11, 'term_id' => 1, 'taxonomy' => 'category']);
+        $before = $this->snapshot();
+
+        $term = (new Term)->setConnection('second')->newQuery()->find(1);
+        $this->assertInstanceOf(Term::class, $term);
+        $taxonomy = (new Taxonomy)->setConnection('second')->newQuery()->find(11);
+        $this->assertInstanceOf(Taxonomy::class, $taxonomy);
+
+        foreach ([$term, $taxonomy] as $model) {
+            try {
+                $this->post(2)->attachTerms('category', $model);
+                $this->fail('InvalidArgumentException expected');
+            } catch (InvalidArgumentException $e) {
+                $this->assertNotInstanceOf(TermNotFound::class, $e);
+                $this->assertStringContainsString('connection', $e->getMessage());
+            }
+        }
+
+        $this->assertSame($before, $this->snapshot());
+    }
+
+    public function test_taxonomy_model_of_other_taxonomy_throws(): void
+    {
+        $php = Taxonomy::query()->find(12);
+        $this->assertInstanceOf(Taxonomy::class, $php);
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('post_tag');
+
+        $this->post(2)->attachTerms('category', $php);
+    }
+
+    public function test_writes_use_the_table_prefix(): void
+    {
+        Database::connect(['driver' => 'sqlite', 'database' => ':memory:'], 'second');
+        $second = $this->db('second');
+        WordPressSchema::create($second->getPdo(), 'wp_');
+        WordPressSchema::create($second->getPdo(), 'wp_2_');
+        $second->getPdo()->exec("INSERT INTO wp_2_posts (ID, post_type, post_status) VALUES (5, 'post', 'publish')");
+        $second->getPdo()->exec("INSERT INTO wp_2_terms (term_id, name, slug) VALUES (1, 'News', 'news')");
+        $second->getPdo()->exec("INSERT INTO wp_2_term_taxonomy (term_taxonomy_id, term_id, taxonomy, count) VALUES (11, 1, 'category', 0)");
+
+        $post = (new Post)->setConnection('second')->setTablePrefix('wp_2_')->newQuery()->find(5);
+        $this->assertInstanceOf(Post::class, $post);
+
+        $post->attachTerms('category', ['news', 'Fresh'], create: true);
+
+        $pdo = $second->getPdo();
+        $this->assertSame('2', (string) $pdo->query('SELECT COUNT(*) FROM wp_2_term_relationships WHERE object_id = 5')?->fetchColumn());
+        $this->assertSame('1', (string) $pdo->query('SELECT count FROM wp_2_term_taxonomy WHERE term_taxonomy_id = 11')?->fetchColumn());
+        $this->assertSame('fresh', (string) $pdo->query("SELECT slug FROM wp_2_terms WHERE name = 'Fresh'")?->fetchColumn());
+
+        foreach (['wp_terms', 'wp_term_taxonomy', 'wp_term_relationships'] as $table) {
+            $this->assertSame('0', (string) $pdo->query("SELECT COUNT(*) FROM {$table}")?->fetchColumn(), $table);
+        }
+
+        // The default connection is untouched.
+        $this->assertSame([], $this->links(5));
+    }
+
+    public function test_failure_rolls_back_everything(): void
+    {
+        $terms = $this->db()->table('terms')->count();
+        $taxonomies = $this->db()->table('term_taxonomy')->count();
+        // The link step fails after the new term has been inserted.
+        $this->db()->getPdo()->exec('DROP TABLE wp_term_relationships');
+
+        try {
+            $this->post(1)->attachTerms('category', ['Brand New'], create: true);
+            $this->fail('QueryException expected');
+        } catch (QueryException $e) {
+            $this->assertStringContainsString('term_relationships', $e->getMessage());
+        }
+
+        $this->assertSame($terms, $this->db()->table('terms')->count());
+        $this->assertSame($taxonomies, $this->db()->table('term_taxonomy')->count());
+        $this->assertSame(0, $this->db()->transactionLevel());
+    }
+
+    public function test_loaded_taxonomies_are_refreshed(): void
+    {
+        $post = $this->post(1);
+        $this->assertCount(2, $post->taxonomies);
+        $this->assertFalse($post->hasTerm('category', 'sport'));
+
+        $post->attachTerms('category', 'sport');
+
+        $this->assertFalse($post->relationLoaded('taxonomies'));
+        $this->assertCount(3, $post->taxonomies);
+        $this->assertTrue($post->hasTerm('category', 'sport'));
+
+        $post->detachTerms('category');
+
+        $this->assertTrue($post->hasTerm('tag', 'php'));
+        $this->assertFalse($post->hasTerm('category', 'sport'));
+    }
+}
