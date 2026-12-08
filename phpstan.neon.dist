@@ -11,6 +11,7 @@ parameters:
         - tests/Support
         - tests/Integration/FixtureLoaderTest.php
         - tests/Integration/FixtureLoadingTest.php
+        - tests/Integration/AllFixturesTest.php
         - tests/Integration/IntegrationTestCase.php
     excludePaths:
         # These run inside WordPress at fixture build time (WordPress functions).
