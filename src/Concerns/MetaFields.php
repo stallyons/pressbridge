@@ -182,8 +182,15 @@ trait MetaFields
                 throw new InvalidArgumentException('Pass the values inside the array, or a single key with a value, not both.');
             }
 
+            $listed = 0;
+
             foreach ($meta as $key => $item) {
                 if (is_int($key)) {
+                    // PHP turns numeric string keys into integers: only the next automatic index is a list entry.
+                    if ($key !== $listed++) {
+                        throw new InvalidArgumentException(sprintf('Meta key "%s" cannot be used in an array form: pass numeric keys one at a time.', $key));
+                    }
+
                     if (! is_string($item)) {
                         throw new InvalidArgumentException('A meta key in a list must be a string.');
                     }

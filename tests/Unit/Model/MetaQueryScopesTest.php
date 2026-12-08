@@ -110,6 +110,22 @@ class MetaQueryScopesTest extends TestCase
         $this->assertSame([3, 4], $this->ids(Post::hasMeta('price', [5, 50], 'NOT IN', 'NUMERIC')));
     }
 
+    public function test_numeric_string_key_in_array_form_throws(): void
+    {
+        try {
+            Post::hasMeta(['123' => 'foo']);
+            $this->fail('Expected InvalidArgumentException');
+        } catch (InvalidArgumentException $e) {
+            $this->assertStringContainsString('123', $e->getMessage());
+        }
+    }
+
+    public function test_list_and_mixed_array_forms_still_work(): void
+    {
+        $this->assertSame([3], $this->ids(Post::hasMeta(['featured', 'price'])));
+        $this->assertSame([5], $this->ids(Post::hasMeta(['color' => 'red', '_thumbnail_id'])));
+    }
+
     public function test_doesnt_have_meta(): void
     {
         $this->assertSame([5, 6], $this->ids(Post::query()->doesntHaveMeta('price')));
