@@ -91,6 +91,9 @@ class SerializationTest extends TestCase
         'd:1.0E+25;',      // exponent float
         'E:6:"Suit:H";',   // enum case
         'E:6:"Suit:H"}',   // enum case closed with a brace
+        'E:1:"x"; ',       // enum case with trailing space
+        'i:+5;',           // plus sign before an integer
+        'd:+;',            // a lone plus sign as a float
     ];
 
     /**
