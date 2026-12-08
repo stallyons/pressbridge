@@ -305,6 +305,21 @@ class PostComposerTest extends TestCase
         $this->assertSame('2026-03-08 04:00:00', $row['post_date_gmt']);
     }
 
+    public function test_scheduling_an_undated_draft_takes_now(): void
+    {
+        $draft = Post::compose()->title('Undated')->save();
+        $this->assertSame('2026-03-01 12:00:00', $this->row((int) $draft->ID)['post_date']);
+        $this->assertSame(Post::ZERO_DATE, $this->row((int) $draft->ID)['post_date_gmt']);
+
+        Carbon::setTestNow('2026-03-05 12:00:00');
+        Post::compose($this->load((int) $draft->ID))->status('future')->save();
+
+        $row = $this->row((int) $draft->ID);
+        $this->assertSame('2026-03-05 12:00:00', $row['post_date']);
+        $this->assertSame('publish', $row['post_status'], 'a date that is not in the future publishes');
+        $this->assertSame('2026-03-05 07:00:00', $row['post_date_gmt']);
+    }
+
     public function test_publishing_a_draft_keeps_a_post_date_given_in_with(): void
     {
         $draft = Post::compose()->title('Old draft')->save();
