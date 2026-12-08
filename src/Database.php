@@ -19,6 +19,7 @@ final class Database
         'charset' => 'utf8mb4',
         'collation' => 'utf8mb4_unicode_ci',
         'prefix' => 'wp_',
+        'strict' => false,
     ];
 
     private static ?Capsule $capsule = null;

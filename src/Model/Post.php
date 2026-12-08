@@ -7,7 +7,9 @@ namespace Stallyons\PressBridge\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Query\Builder;
+use Illuminate\Support\Carbon;
 use InvalidArgumentException;
+use Stallyons\PressBridge\Casts\WordPressDate;
 use Stallyons\PressBridge\Concerns\Aliases;
 use Stallyons\PressBridge\Concerns\OrderScopes;
 use Stallyons\PressBridge\Model;
@@ -29,6 +31,12 @@ use Stallyons\PressBridge\Model\Builder\PostBuilder;
  * @property string $guid
  * @property int $post_author
  * @property int $post_parent
+ * @property Carbon|null $post_date
+ * @property Carbon|null $post_date_gmt
+ * @property Carbon|null $post_modified
+ * @property Carbon|null $post_modified_gmt
+ * @property Carbon|null $created_at
+ * @property Carbon|null $updated_at
  * @property string $title
  * @property string $content
  * @property string $excerpt
@@ -61,6 +69,12 @@ class Post extends Model
 
     public const UPDATED_AT = 'post_modified';
 
+    /** What WordPress stores in a date column that has no date. */
+    public const ZERO_DATE = WordPressDate::ZERO_DATE;
+
+    /** Statuses whose GMT publish date stays unset until the post is published. */
+    private const FLOATING_DATE_STATUSES = ['draft', 'pending', 'auto-draft'];
+
     protected $table = 'posts';
 
     protected $primaryKey = 'ID';
@@ -74,6 +88,14 @@ class Post extends Model
         'to_ping',
         'pinged',
         'post_content_filtered',
+    ];
+
+    /** @var array<string, string> */
+    protected $casts = [
+        'post_date' => WordPressDate::class,
+        'post_date_gmt' => WordPressDate::class,
+        'post_modified' => WordPressDate::class,
+        'post_modified_gmt' => WordPressDate::class,
     ];
 
     /** @var list<string> */
@@ -245,7 +267,83 @@ class Post extends Model
             $this->setAttribute('post_type', $this->postType);
         }
 
+        if (! $this->usesTimestamps()) {
+            $this->syncGmtDates();
+        }
+
         return parent::performInsert($query);
+    }
+
+    /**
+     * @param  \Illuminate\Database\Eloquent\Builder<static>  $query
+     * @return bool
+     */
+    protected function performUpdate(\Illuminate\Database\Eloquent\Builder $query)
+    {
+        if (! $this->usesTimestamps()) {
+            $this->syncGmtDates();
+        }
+
+        return parent::performUpdate($query);
+    }
+
+    /**
+     * Eloquent calls this inside performInsert() and performUpdate(), after
+     * the creating/updating events, so the GMT columns follow the final
+     * post_date and post_modified values.
+     *
+     * @return $this
+     */
+    public function updateTimestamps()
+    {
+        parent::updateTimestamps();
+        $this->syncGmtDates();
+
+        return $this;
+    }
+
+    /**
+     * Date attributes are WordPress local times: a DateTime in another
+     * timezone is converted to the app timezone before it is formatted.
+     *
+     * @param  mixed  $value
+     * @return string|null
+     */
+    public function fromDateTime($value)
+    {
+        return $value === null ? null : WordPressDate::toStorage($value);
+    }
+
+    /**
+     * Keep post_date_gmt and post_modified_gmt matching their local columns,
+     * as WordPress does, unless the caller set the GMT value. Drafts keep a
+     * zero post_date_gmt until they are published.
+     */
+    protected function syncGmtDates(): void
+    {
+        $inserting = ! $this->exists;
+        $status = (string) ($this->attributes['post_status'] ?? '');
+        $floating = in_array($status, self::FLOATING_DATE_STATUSES, true);
+
+        if (! $this->isDirty('post_date_gmt')) {
+            $gmt = (string) ($this->attributes['post_date_gmt'] ?? '');
+            $leftDraft = ! $inserting
+                && $this->isDirty('post_status')
+                && in_array((string) $this->getOriginal('post_status'), self::FLOATING_DATE_STATUSES, true)
+                && ($gmt === '' || $gmt === self::ZERO_DATE);
+
+            if ($floating) {
+                if ($inserting) {
+                    $this->attributes['post_date_gmt'] = self::ZERO_DATE;
+                }
+            } elseif ($inserting || $this->isDirty('post_date') || $leftDraft) {
+                $this->attributes['post_date_gmt'] = WordPressDate::toGmt($this->attributes['post_date'] ?? null);
+            }
+        }
+
+        if (($inserting || $this->isDirty('post_modified')) && ! $this->isDirty('post_modified_gmt')) {
+            $this->attributes['post_modified_gmt'] = WordPressDate::toGmt($this->attributes['post_modified'] ?? null);
+        }
     }
 
     /**
