@@ -30,7 +30,7 @@ Posts, pages, meta, taxonomies, users, menus, ACF and WooCommerce (including HPO
 | Laravel 13 | ❌ | ✅ |
 | WordPress 6.8+ password logins (`$wp$2y$`) | ❌ (#655) | ✅ |
 | WooCommerce HPOS orders | ❌ | ✅ |
-| ACF (repeater, flexible content, group, options) | separate package, last released 2020 | ✅ built in |
+| ACF fields | separate package, last released 2020 | ✅ built in (free field types first; repeater, flexible content and options pages to follow) |
 | Application-password API auth | ❌ | ✅ |
 | `deleteMeta`, `orderByMeta`, meta operators | ❌ | ✅ |
 | Roles and capabilities | ❌ | ✅ |
@@ -112,12 +112,14 @@ Coming from Corcel? See [Moving from Corcel](docs/moving-from-corcel.md).
 | 2.x | 9, 10, 11, 12, 13 | 8.0 – 8.5 | Active |
 | 1.x | 5.1 – 8 | 5.5.9 – 8.1 | Planned. Bug and security fixes only. These Laravel versions no longer get upstream security updates. |
 
+Laravel 9 and 10 no longer get upstream security fixes either, and recent Composer versions may refuse to install them because of published security advisories. PressBridge still supports them, but upgrading Laravel is the safer path.
+
 | Platform | Versions tested |
 |---|---|
 | WordPress | 4.4 → 7.1 |
 | WooCommerce | 3.x posts storage and 8.2+ HPOS |
-| ACF | free and Pro |
-| Databases | MySQL 5.7 / 8, MariaDB 10.3+ / 11 |
+| ACF | free (Pro field types to follow) |
+| Databases | MySQL 5.7 / 8.4, MariaDB 10.11 / 11 |
 
 ## Coming from Corcel?
 
