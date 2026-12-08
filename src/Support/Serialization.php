@@ -16,12 +16,22 @@ use Throwable;
 final class Serialization
 {
     /**
-     * Whether a value has the shape of a PHP serialized string, following
-     * WordPress's documented rules: the trimmed value is "N;", or it has at
-     * least four characters, a ":" second, ends with ";" or "}", and matches
-     * the shape of its type letter.
+     * Whether a value has the shape of a PHP serialized string, classified
+     * the way WordPress classifies it (checked against values observed from
+     * WordPress 7.1, tests/fixtures/serialization): only the shape is
+     * checked, not whether the value really unserializes.
+     *
+     * The trimmed value is "N;", or it has at least four characters and a ":"
+     * second, and then fits its type letter:
+     * - s: a '"' before the final character (strict) or anywhere (loose);
+     * - a, O, E: "X:<digits>:" at the start;
+     * - b, i, d: "X:<number>;" at the start, with nothing after it (strict).
+     *
+     * Strict mode (reading) also needs the value to end with ";" or "}";
+     * loose mode (deciding whether to serialize a string again) only needs
+     * a ";" or "}" past the type prefix.
      */
-    public static function isSerialized(mixed $value): bool
+    public static function isSerialized(mixed $value, bool $strict = true): bool
     {
         if (! is_string($value)) {
             return false;
@@ -37,33 +47,45 @@ final class Serialization
             return false;
         }
 
-        $last = substr($value, -1);
+        if ($strict) {
+            $last = substr($value, -1);
 
-        if ($last !== ';' && $last !== '}') {
-            return false;
+            if ($last !== ';' && $last !== '}') {
+                return false;
+            }
+        } else {
+            $semicolon = strpos($value, ';');
+            $brace = strpos($value, '}');
+
+            if (($semicolon === false || $semicolon < 3) && ($brace === false || $brace < 4)) {
+                return false;
+            }
         }
 
-        switch ($value[0]) {
+        $type = $value[0];
+
+        switch ($type) {
             case 's':
-            case 'E':
-                return substr($value, -2) === '";' && preg_match('/^'.$value[0].':\d+:"/', $value) === 1;
+                return $strict ? substr($value, -2, 1) === '"' : str_contains($value, '"');
             case 'a':
             case 'O':
-                return $last === '}' && preg_match('/^'.$value[0].':\d+:/', $value) === 1;
+            case 'E':
+                return preg_match('/^'.$type.':\d+:/', $value) === 1;
             case 'b':
             case 'i':
             case 'd':
-                return preg_match('/^'.$value[0].':[0-9.E+-]+;$/', $value) === 1;
+                return preg_match('/^'.$type.':[0-9.E+-]+;'.($strict ? '$' : '').'/', $value) === 1;
         }
 
         return false;
     }
 
     /**
-     * The stored value, unserialized when it looks serialized. Objects come
-     * back as __PHP_Incomplete_Class and are never instantiated; a value
-     * that fails to unserialize is returned unchanged. Surrounding
-     * whitespace is ignored, as WordPress ignores it.
+     * The stored value, unserialized when it looks serialized (strict
+     * check). Objects come back as __PHP_Incomplete_Class and are never
+     * instantiated. A value that fails to unserialize is returned unchanged,
+     * where WordPress returns false. Surrounding whitespace is ignored, as
+     * WordPress ignores it.
      *
      * Enum cases (E:) are not objects that allowed_classes blocks: an
      * existing enum case in the payload is still returned. Enum cases have
@@ -110,7 +132,8 @@ final class Serialization
         }
 
         if (is_string($value)) {
-            return self::isSerialized($value) ? serialize($value) : $value;
+            // Like WordPress: a string that even loosely looks serialized is serialized again.
+            return self::isSerialized($value, false) ? serialize($value) : $value;
         }
 
         if ($value instanceof Closure || is_resource($value) || (! is_array($value) && ! is_object($value))) {
