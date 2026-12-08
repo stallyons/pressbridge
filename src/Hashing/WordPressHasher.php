@@ -13,6 +13,10 @@ use Throwable;
  *
  * info() gives a null algo for an unrecognised hash, because Laravel treats any non-null algo as
  * "already hashed" and would store a plaintext value as is.
+ *
+ * Cost: a stored phpass hash sets its own round count, and a stored bcrypt or Argon2 hash carries its
+ * own cost, so a crafted database row can make one check slow. That is the same trust boundary as the
+ * database itself.
  */
 final class WordPressHasher implements Hasher
 {
@@ -87,7 +91,9 @@ final class WordPressHasher implements Hasher
     public function check(#[\SensitiveParameter] $value, $hashedValue, array $options = []): bool
     {
         try {
-            if (! is_string($value) || ! is_string($hashedValue) || $hashedValue === '') {
+            $value = $this->passwordString($value);
+
+            if ($value === null || ! is_string($hashedValue) || $hashedValue === '') {
                 return false;
             }
 
@@ -135,7 +141,9 @@ final class WordPressHasher implements Hasher
      */
     public function make(#[\SensitiveParameter] $value, array $options = []): string
     {
-        if (! is_string($value)) {
+        $value = $this->passwordString($value);
+
+        if ($value === null) {
             throw new InvalidArgumentException('The password must be a string.');
         }
 
@@ -176,6 +184,24 @@ final class WordPressHasher implements Hasher
         }
 
         return true;
+    }
+
+    /**
+     * Strings, integers and Stringable objects count as passwords; anything else gives null.
+     *
+     * @param  mixed  $value
+     */
+    private function passwordString($value): ?string
+    {
+        if (is_string($value)) {
+            return $value;
+        }
+
+        if (is_int($value) || (is_object($value) && method_exists($value, '__toString'))) {
+            return (string) $value;
+        }
+
+        return null;
     }
 
     private function isMd5(string $hash): bool

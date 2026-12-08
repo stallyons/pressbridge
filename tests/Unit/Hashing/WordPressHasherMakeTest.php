@@ -190,4 +190,53 @@ class WordPressHasherMakeTest extends TestCase
         $this->assertTrue($hasher->check($exact, '$wp'.password_hash(base64_encode(hash_hmac('sha384', $exact, 'wp-sha384', true)), PASSWORD_BCRYPT)));
         $this->assertTrue($hasher->check($exact, md5($exact)));
     }
+
+    /**
+     * @dataProvider formatNames
+     */
+    #[DataProvider('formatNames')]
+    public function test_integers_and_stringable_objects_are_accepted_as_strings(string $format): void
+    {
+        $hasher = new WordPressHasher($format);
+        $hash = $hasher->make(12345678);
+
+        $this->assertTrue($hasher->check('12345678', $hash));
+        $this->assertTrue($hasher->check(12345678, $hash));
+
+        $stringable = new class
+        {
+            public function __toString(): string
+            {
+                return 'pb-stringable';
+            }
+        };
+
+        $hash = $hasher->make($stringable);
+
+        $this->assertTrue($hasher->check('pb-stringable', $hash));
+        $this->assertTrue($hasher->check($stringable, $hash));
+    }
+
+    /**
+     * @dataProvider formatNames
+     */
+    #[DataProvider('formatNames')]
+    public function test_floats_arrays_and_booleans_are_rejected(string $format): void
+    {
+        $hasher = new WordPressHasher($format);
+        $hash = $hasher->make('1.5');
+
+        foreach ([1.5, [], true, null] as $bad) {
+            $this->assertFalse($hasher->check($bad, $hash));
+        }
+
+        foreach ([1.5, [], true] as $bad) {
+            try {
+                $hasher->make($bad);
+                $this->fail('Expected an exception.');
+            } catch (InvalidArgumentException $e) {
+                $this->assertTrue(true);
+            }
+        }
+    }
 }

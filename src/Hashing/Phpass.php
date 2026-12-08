@@ -74,10 +74,6 @@ final class Phpass
             return null;
         }
 
-        if (strlen($setting) < self::SETTING_LENGTH) {
-            return null;
-        }
-
         return self::digest($password, $setting, $log2);
     }
 
