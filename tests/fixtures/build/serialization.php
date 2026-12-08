@@ -40,6 +40,11 @@ $pb_strings = [
     // Length and position boundaries of the end check.
     'a:;', 'x:;}', 'ab;', 'a:b;', 'a:}x', 'b:1;x', 'x:y;z', 'i:1;;', 'a:1}',
     'i:;x;', 'xi:5;', 'N;x', 'a:b}', 's:"x', 's:1:"x";x', 'O:}', 'O:1}',
+    // String-type and end-position probes.
+    's:x:"y";', 's:"y";', 's::"y";', 's:x"y;', 's:;"}', 's:1:"x"', 's:1:x";',
+    's:1:"x"z;', 'a:1;', 'a:x:{}', 'O:x:"y":0:{}', 'E:x:"y";', 'b:1;}', 'i:5;}',
+    'd:;', 'd:1.5', 'x;:abc}', 'ab}', 'a:}', 'a;}', 'b:0;;', 'i:5;;x', 'a:1:{}x',
+    'O:8:"stdClass":0:{}}', 's:1:"x";}', 'a:1:{i:0;i:1;};',
 ];
 
 $pb_rows = [];
