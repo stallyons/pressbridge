@@ -312,13 +312,13 @@ function buildIn(string $root, array $entry, string $prefix, string $label, stri
     $url = $multisite ? ['--url='.SITE_HOST.'/'] : [];
     $scripts = $profile === null ? [] : $profile['seed'];
 
-    if ($profile !== null && ! $step('set up the profile', setUpProfile($container, $profile, $url))) {
-        return false;
-    }
-
     $mu = WP_ROOT.'/wp-content/mu-plugins';
 
+    // The mu-plugins go in before the profile's plugins are activated, so
+    // the build is offline from the first plugin load (see
+    // pressbridge-fixture.php). Recording pauses during activation.
     if (! $step('install the mu-plugins', run(['docker', 'exec', $container, 'sh', '-c', "mkdir -p {$mu} && cp /pressbridge/mu-plugins/pressbridge-fixture.php /pressbridge/mu-plugins/pressbridge-seeded.php {$mu}/ && rm -f ".SEEDED_FILE]) === 0)
+        || ($profile !== null && ! $step('set up the profile', setUpProfile($container, $profile, $url)))
         || ! $step('seed', wp($container, array_merge(['eval-file', '/pressbridge/seed.php', '--user=admin'], $url)))) {
         return false;
     }

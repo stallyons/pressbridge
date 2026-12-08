@@ -6,6 +6,7 @@ namespace Stallyons\PressBridge\Tests\Integration;
 
 use PDO;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
 
 /**
  * Proof that the profile fixtures (tests/fixtures/build/profiles.json) hold
@@ -46,6 +47,14 @@ class ProfileFixturesTest extends IntegrationTestCase
     }
 
     /**
+     * @return array<string, array{string}>
+     */
+    public static function wooLabels(): array
+    {
+        return self::labelsWith('woocommerce');
+    }
+
+    /**
      * @return array<string, mixed>
      */
     private function multisite(string $label): array
@@ -55,6 +64,40 @@ class ProfileFixturesTest extends IntegrationTestCase
 
         /** @var array<string, mixed> $multisite */
         return $multisite;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function woo(string $label): array
+    {
+        $woo = $this->fixture($label)->manifest()['woocommerce'];
+        $this->assertIsArray($woo);
+
+        /** @var array<string, mixed> $woo */
+        return $woo;
+    }
+
+    private function tableExists(PDO $pdo, string $table): bool
+    {
+        $stmt = $pdo->prepare('SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = ?');
+        $stmt->execute([$table]);
+
+        return (int) $stmt->fetchColumn() === 1;
+    }
+
+    private function option(PDO $pdo, string $prefix, string $name): ?string
+    {
+        $stmt = $pdo->prepare("SELECT option_value FROM `{$prefix}options` WHERE option_name = ?");
+        $stmt->execute([$name]);
+        $value = $stmt->fetchColumn();
+
+        return $value === false ? null : (string) $value;
+    }
+
+    private static function money(mixed $value): string
+    {
+        return number_format((float) $value, 2, '.', '');
     }
 
     /**
@@ -140,5 +183,220 @@ class ProfileFixturesTest extends IntegrationTestCase
 
         $this->assertSame($multisite['spam_users'], $spam);
         $this->assertSame($multisite['deleted_users'], $deleted);
+    }
+
+    /**
+     * @dataProvider wooLabels
+     *
+     * @group TC-103
+     * @group TC-104
+     * @group TC-105
+     */
+    #[DataProvider('wooLabels')]
+    #[Group('TC-103')]
+    #[Group('TC-104')]
+    #[Group('TC-105')]
+    public function test_woo_storage_option_matches_manifest(string $label): void
+    {
+        $fixture = $this->fixture($label);
+        $pdo = $fixture->pdo();
+        $prefix = $fixture->prefix();
+        $woo = $this->woo($label);
+        $hposTables = ['wc_orders', 'wc_order_addresses', 'wc_order_operational_data', 'wc_orders_meta'];
+
+        $this->assertContains($woo['storage'], ['hpos', 'posts']);
+        $this->assertIsBool($woo['sync']);
+        $this->assertSame($woo['storage'] === 'hpos' ? 'yes' : 'no', $this->option($pdo, $prefix, 'woocommerce_custom_orders_table_enabled') ?? 'no', "{$label}: HPOS option");
+        $this->assertSame($woo['sync'] ? 'yes' : 'no', $this->option($pdo, $prefix, 'woocommerce_custom_orders_table_data_sync_enabled') ?? 'no', "{$label}: sync option");
+
+        $present = array_values(array_filter($hposTables, fn (string $table): bool => $this->tableExists($pdo, $prefix.$table)));
+        $this->assertSame($woo['hpos_tables'], $present, "{$label}: HPOS tables");
+
+        if ($woo['storage'] === 'hpos' || $woo['sync']) {
+            $this->assertSame($hposTables, $present, "{$label}: HPOS storage needs every HPOS table");
+        }
+
+        $placeholders = $this->rows($pdo, "SELECT COUNT(*) AS n FROM `{$prefix}posts` WHERE post_type = 'shop_order_placehold'");
+        $this->assertSame($woo['placeholder_posts'], (int) $placeholders[0]['n'], "{$label}: placeholder posts");
+
+        if ($woo['storage'] === 'hpos' && ! $woo['sync']) {
+            $this->assertGreaterThan(0, $woo['placeholder_posts'], "{$label}: HPOS without sync keeps placeholder posts");
+        } else {
+            $this->assertSame(0, $woo['placeholder_posts'], "{$label}: placeholder posts");
+        }
+    }
+
+    /**
+     * @dataProvider wooLabels
+     *
+     * @group TC-103
+     * @group TC-104
+     * @group TC-106
+     * @group TC-107
+     */
+    #[DataProvider('wooLabels')]
+    #[Group('TC-103')]
+    #[Group('TC-104')]
+    #[Group('TC-106')]
+    #[Group('TC-107')]
+    public function test_woo_orders_match_manifest_in_their_storage(string $label): void
+    {
+        $fixture = $this->fixture($label);
+        $pdo = $fixture->pdo();
+        $prefix = $fixture->prefix();
+        $woo = $this->woo($label);
+        $this->assertIsArray($woo['orders']);
+        $this->assertCount(4, $woo['orders']);
+
+        $expected = [];
+        $items = [];
+
+        foreach ($woo['orders'] as $order) {
+            $this->assertIsArray($order);
+            $this->assertIsArray($order['items']);
+            $expected[] = ['id' => $order['id'], 'status' => 'wc-'.$order['status'], 'customer_id' => $order['customer_id'], 'total' => $order['total']];
+
+            foreach ($order['items'] as $item) {
+                $this->assertIsArray($item);
+                $items[] = ['id' => $item['id'], 'order_id' => $order['id'], 'type' => $item['type'], 'name' => $item['name']];
+            }
+
+            $coupons = array_column(array_filter($order['items'], static fn (mixed $item): bool => is_array($item) && $item['type'] === 'coupon'), 'name');
+            $this->assertSame($order['coupons'], $coupons, "{$label}: order {$order['id']} coupons");
+        }
+
+        $customers = $woo['customers'];
+        $this->assertIsArray($customers);
+        $this->assertIsArray($customers['customer1']);
+        $this->assertSame([$customers['customer1']['id'], $customers['customer1']['id'], $customers['customer1']['id'], 0], array_column($expected, 'customer_id'), "{$label}: three customer orders, then a guest order");
+        $this->assertSame([1, 0, 0, 0], array_map(static fn (mixed $order): int => is_array($order) ? count($order['coupons']) : -1, $woo['orders']), "{$label}: only the first order has a coupon");
+
+        $hpos = $woo['storage'] === 'hpos' || $woo['sync'];
+        $posts = $woo['storage'] === 'posts' || $woo['sync'];
+
+        $hposRows = [];
+
+        if ($this->tableExists($pdo, $prefix.'wc_orders')) {
+            foreach ($this->rows($pdo, "SELECT id, status, customer_id, total_amount FROM `{$prefix}wc_orders` WHERE type = 'shop_order' ORDER BY id") as $row) {
+                $hposRows[] = ['id' => (int) $row['id'], 'status' => $row['status'], 'customer_id' => (int) $row['customer_id'], 'total' => self::money($row['total_amount'])];
+            }
+        }
+
+        $postRows = [];
+
+        foreach ($this->rows($pdo, "SELECT p.ID, p.post_status, c.meta_value AS customer_id, t.meta_value AS total FROM `{$prefix}posts` p LEFT JOIN `{$prefix}postmeta` c ON c.post_id = p.ID AND c.meta_key = '_customer_user' LEFT JOIN `{$prefix}postmeta` t ON t.post_id = p.ID AND t.meta_key = '_order_total' WHERE p.post_type = 'shop_order' ORDER BY p.ID") as $row) {
+            $postRows[] = ['id' => (int) $row['ID'], 'status' => $row['post_status'], 'customer_id' => (int) $row['customer_id'], 'total' => self::money($row['total'])];
+        }
+
+        $this->assertSame($hpos ? $expected : [], $hposRows, "{$label}: orders in {$prefix}wc_orders");
+        $this->assertSame($posts ? $expected : [], $postRows, "{$label}: shop_order posts");
+
+        $itemRows = [];
+
+        foreach ($this->rows($pdo, "SELECT order_item_id, order_id, order_item_type, order_item_name FROM `{$prefix}woocommerce_order_items` ORDER BY order_item_id") as $row) {
+            $itemRows[] = ['id' => (int) $row['order_item_id'], 'order_id' => (int) $row['order_id'], 'type' => $row['order_item_type'], 'name' => $row['order_item_name']];
+        }
+
+        $this->assertSame($items, $itemRows, "{$label}: order items");
+    }
+
+    /**
+     * @dataProvider wooLabels
+     *
+     * @group TC-108
+     */
+    #[DataProvider('wooLabels')]
+    #[Group('TC-108')]
+    public function test_woo_lookup_tables_match_manifest(string $label): void
+    {
+        $fixture = $this->fixture($label);
+        $pdo = $fixture->pdo();
+        $prefix = $fixture->prefix();
+        $lookup = $this->woo($label)['lookup'];
+        $this->assertIsArray($lookup);
+        $known = ['wc_product_meta_lookup', 'wc_product_attributes_lookup', 'wc_category_lookup', 'wc_customer_lookup', 'wc_order_stats', 'wc_order_product_lookup', 'wc_order_coupon_lookup', 'wc_order_tax_lookup'];
+
+        foreach ($known as $table) {
+            $this->assertSame(array_key_exists($table, $lookup), $this->tableExists($pdo, $prefix.$table), "{$label}: {$table} is in the manifest exactly when it exists");
+        }
+
+        foreach ($lookup as $table => $rows) {
+            $count = $this->rows($pdo, "SELECT COUNT(*) AS n FROM `{$prefix}{$table}`");
+            $this->assertSame($rows, (int) $count[0]['n'], "{$label}: {$table} rows");
+        }
+
+        $this->assertSame(9, $lookup['wc_product_meta_lookup'] ?? null, "{$label}: every product and variation has a meta lookup row");
+
+        if (array_key_exists('wc_customer_lookup', $lookup)) {
+            $this->assertGreaterThan(0, $lookup['wc_customer_lookup'], "{$label}: customer lookup is populated");
+        }
+    }
+
+    /**
+     * @dataProvider wooLabels
+     *
+     * @group TC-102
+     */
+    #[DataProvider('wooLabels')]
+    #[Group('TC-102')]
+    public function test_woo_products_by_sku_match_manifest(string $label): void
+    {
+        $fixture = $this->fixture($label);
+        $pdo = $fixture->pdo();
+        $prefix = $fixture->prefix();
+        $products = $this->woo($label)['products'];
+        $this->assertIsArray($products);
+        $this->assertSame(
+            ['PB-CHILD-1', 'PB-CHILD-2', 'PB-EXTERNAL', 'PB-GROUPED', 'PB-OOS', 'PB-SIMPLE', 'PB-VARIABLE', 'PB-VARIABLE-BLUE', 'PB-VARIABLE-RED'],
+            (function (array $skus): array {
+                sort($skus);
+
+                return $skus;
+            })(array_keys($products))
+        );
+
+        $sql = "SELECT s.meta_value AS sku, p.ID, p.post_type, p.post_parent, t.slug AS product_type, r.meta_value AS regular_price, k.meta_value AS stock
+            FROM `{$prefix}postmeta` s
+            JOIN `{$prefix}posts` p ON p.ID = s.post_id
+            LEFT JOIN `{$prefix}term_relationships` tr ON tr.object_id = p.ID AND tr.term_taxonomy_id IN (SELECT term_taxonomy_id FROM `{$prefix}term_taxonomy` WHERE taxonomy = 'product_type')
+            LEFT JOIN `{$prefix}term_taxonomy` tt ON tt.term_taxonomy_id = tr.term_taxonomy_id
+            LEFT JOIN `{$prefix}terms` t ON t.term_id = tt.term_id
+            LEFT JOIN `{$prefix}postmeta` r ON r.post_id = p.ID AND r.meta_key = '_regular_price'
+            LEFT JOIN `{$prefix}postmeta` k ON k.post_id = p.ID AND k.meta_key = '_stock'
+            WHERE s.meta_key = '_sku' AND s.meta_value LIKE 'PB-%'";
+
+        $actual = [];
+
+        foreach ($this->rows($pdo, $sql) as $row) {
+            $sku = (string) $row['sku'];
+            $this->assertArrayNotHasKey($sku, $actual, "{$label}: SKU {$sku} is unique");
+            $actual[$sku] = $row;
+        }
+
+        $this->assertSame(array_keys($products), array_values(array_intersect(array_keys($products), array_keys($actual))));
+        $this->assertCount(count($products), $actual);
+
+        foreach ($products as $sku => $product) {
+            $this->assertIsArray($product);
+            $row = $actual[$sku];
+            $variation = $product['type'] === 'variation';
+
+            $this->assertSame($product['id'], (int) $row['ID'], "{$label}: {$sku} id");
+            $this->assertSame($variation ? 'product_variation' : 'product', $row['post_type'], "{$label}: {$sku} post type");
+            $this->assertSame($variation ? null : $product['type'], $row['product_type'], "{$label}: {$sku} product type");
+            $this->assertSame($product['parent'], (int) $row['post_parent'], "{$label}: {$sku} parent");
+
+            if ($product['regular_price'] !== '') {
+                $this->assertSame($product['regular_price'], self::money($row['regular_price']), "{$label}: {$sku} regular price");
+            }
+
+            if ($product['stock'] !== null) {
+                $this->assertSame($product['stock'], (int) $row['stock'], "{$label}: {$sku} stock");
+            }
+        }
+
+        $this->assertSame($products['PB-VARIABLE']['id'] ?? null, $products['PB-VARIABLE-RED']['parent'] ?? null);
+        $this->assertSame([$products['PB-CHILD-1']['id'] ?? null, $products['PB-CHILD-2']['id'] ?? null], $products['PB-GROUPED']['children'] ?? null);
+        $this->assertSame('outofstock', $products['PB-OOS']['stock_status'] ?? null);
     }
 }
