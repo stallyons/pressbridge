@@ -81,6 +81,30 @@ foreach ($posts as $post) {
 }
 ```
 
+### Meta
+
+```php
+$post = Post::find(1);
+
+// Read: all three give the first row's value, with arrays unserialized
+$post->meta->subtitle;
+$post->fields->subtitle;
+$post->subtitle;
+
+// Write: stored the way WordPress stores it
+$post->saveMeta('subtitle', 'New');                    // updates every row with the key, or inserts one
+$post->saveMeta(['subtitle' => 'New', 'rating' => 5]); // several at once
+$post->createMeta('gallery_id', 42);                   // always inserts a new row
+$post->deleteMeta('gallery_id');                       // every row with the key
+$post->deleteMeta('gallery_id', 42);                   // only rows holding that value
+```
+
+Notes:
+- Objects are never created from stored meta. Store arrays instead of objects.
+- `$post->meta` is a collection whose property access reads meta keys, so `$post->meta->map->value` does not work. Use `$post->meta->map(fn ($m) => $m->value)`.
+- Reading an unknown attribute such as `$post->subtitle` loads the post's meta once. When looping over many posts, use `Post::with('meta')` to avoid one query per post. With `Model::preventLazyLoading()` on, such reads throw.
+- Writing meta on a post that is not saved yet throws a `LogicException`.
+
 ### Log in WordPress users to Laravel
 
 ```php

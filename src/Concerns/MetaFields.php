@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace Stallyons\PressBridge\Concerns;
 
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Collection;
 use LogicException;
 use Stallyons\PressBridge\Model\Meta\Meta;
 use Stallyons\PressBridge\Model\Meta\MetaCollection;
+use Stallyons\PressBridge\Support\Serialization;
 
 /**
  * Meta of a WordPress object (post, term, user, comment), read through
@@ -45,6 +47,111 @@ trait MetaFields
         $meta = $this->getRelationValue('meta');
 
         return $meta instanceof MetaCollection ? $meta->__get($key) : null;
+    }
+
+    /**
+     * Sets a meta value the way WordPress's update_*_meta does: every row with
+     * the key gets the value, or one row is inserted when there is none. Pass
+     * an array of key => value pairs to save several. Always true on success,
+     * even when the value did not change.
+     *
+     * @param  string|array<string, mixed>  $key
+     */
+    public function saveMeta(string|array $key, mixed $value = null): bool
+    {
+        $this->requireSavedForMeta();
+
+        $pairs = is_array($key) ? $key : [$key => $value];
+
+        try {
+            foreach ($pairs as $name => $item) {
+                $name = (string) $name;
+                $rows = $this->meta()->where('meta_key', $name)->get();
+
+                if ($rows->isEmpty()) {
+                    $this->meta()->create(['meta_key' => $name, 'meta_value' => Serialization::toStorage($item)]);
+
+                    continue;
+                }
+
+                foreach ($rows as $row) {
+                    $row->meta_value = Serialization::toStorage($item);
+
+                    if (! $row->save()) {
+                        return false;
+                    }
+                }
+            }
+        } finally {
+            $this->forgetLoadedMeta();
+        }
+
+        return true;
+    }
+
+    /**
+     * Adds a meta row even when the key exists (WordPress's add_*_meta with
+     * unique = false). An array of key => value pairs adds one row each.
+     *
+     * @param  string|array<string, mixed>  $key
+     * @return Meta|Collection<int, Meta>
+     */
+    public function createMeta(string|array $key, mixed $value = null): Meta|Collection
+    {
+        $this->requireSavedForMeta();
+
+        try {
+            if (is_array($key)) {
+                $created = new Collection;
+
+                foreach ($key as $name => $item) {
+                    $created->push($this->meta()->create([
+                        'meta_key' => (string) $name,
+                        'meta_value' => Serialization::toStorage($item),
+                    ]));
+                }
+
+                return $created;
+            }
+
+            return $this->meta()->create(['meta_key' => $key, 'meta_value' => Serialization::toStorage($value)]);
+        } finally {
+            $this->forgetLoadedMeta();
+        }
+    }
+
+    /**
+     * Deletes every meta row with the key, or only those whose stored value
+     * equals the storage form of $value. Returns the number of rows deleted.
+     */
+    public function deleteMeta(string $key, mixed $value = null): int
+    {
+        $this->requireSavedForMeta();
+
+        $query = $this->meta()->where('meta_key', $key);
+
+        if ($value !== null) {
+            $query->where('meta_value', Serialization::toStorage($value));
+        }
+
+        try {
+            return (int) $query->delete();
+        } finally {
+            $this->forgetLoadedMeta();
+        }
+    }
+
+    private function requireSavedForMeta(): void
+    {
+        if (! $this->exists || $this->getKey() === null) {
+            throw new LogicException('Save the model before writing its meta.');
+        }
+    }
+
+    private function forgetLoadedMeta(): void
+    {
+        $this->unsetRelation('meta');
+        $this->unsetRelation('fields');
     }
 
     /**
