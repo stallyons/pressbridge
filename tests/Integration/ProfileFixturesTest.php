@@ -206,6 +206,16 @@ class ProfileFixturesTest extends IntegrationTestCase
 
         $this->assertContains($woo['storage'], ['hpos', 'posts']);
         $this->assertIsBool($woo['sync']);
+
+        // Each profile's order storage, as profiles.json asks for it.
+        $profiles = [
+            'woo-legacy' => ['storage' => 'posts', 'sync' => false],
+            'woo-posts' => ['storage' => 'posts', 'sync' => false],
+            'woo-hpos' => ['storage' => 'hpos', 'sync' => false],
+            'woo-hpos-sync' => ['storage' => 'hpos', 'sync' => true],
+        ];
+        $this->assertArrayHasKey($label, $profiles, "{$label}: unknown WooCommerce profile");
+        $this->assertSame($profiles[$label], ['storage' => $woo['storage'], 'sync' => $woo['sync']], "{$label}: order storage");
         $this->assertSame($woo['storage'] === 'hpos' ? 'yes' : 'no', $this->option($pdo, $prefix, 'woocommerce_custom_orders_table_enabled') ?? 'no', "{$label}: HPOS option");
         $this->assertSame($woo['sync'] ? 'yes' : 'no', $this->option($pdo, $prefix, 'woocommerce_custom_orders_table_data_sync_enabled') ?? 'no', "{$label}: sync option");
 
@@ -355,13 +365,14 @@ class ProfileFixturesTest extends IntegrationTestCase
             })(array_keys($products))
         );
 
-        $sql = "SELECT s.meta_value AS sku, p.ID, p.post_type, p.post_parent, t.slug AS product_type, r.meta_value AS regular_price, k.meta_value AS stock
+        $sql = "SELECT s.meta_value AS sku, p.ID, p.post_type, p.post_parent, t.slug AS product_type, r.meta_value AS regular_price, sp.meta_value AS sale_price, k.meta_value AS stock
             FROM `{$prefix}postmeta` s
             JOIN `{$prefix}posts` p ON p.ID = s.post_id
             LEFT JOIN `{$prefix}term_relationships` tr ON tr.object_id = p.ID AND tr.term_taxonomy_id IN (SELECT term_taxonomy_id FROM `{$prefix}term_taxonomy` WHERE taxonomy = 'product_type')
             LEFT JOIN `{$prefix}term_taxonomy` tt ON tt.term_taxonomy_id = tr.term_taxonomy_id
             LEFT JOIN `{$prefix}terms` t ON t.term_id = tt.term_id
             LEFT JOIN `{$prefix}postmeta` r ON r.post_id = p.ID AND r.meta_key = '_regular_price'
+            LEFT JOIN `{$prefix}postmeta` sp ON sp.post_id = p.ID AND sp.meta_key = '_sale_price'
             LEFT JOIN `{$prefix}postmeta` k ON k.post_id = p.ID AND k.meta_key = '_stock'
             WHERE s.meta_key = '_sku' AND s.meta_value LIKE 'PB-%'";
 
@@ -390,6 +401,8 @@ class ProfileFixturesTest extends IntegrationTestCase
                 $this->assertSame($product['regular_price'], self::money($row['regular_price']), "{$label}: {$sku} regular price");
             }
 
+            $this->assertSame($product['sale_price'], $row['sale_price'] === null || $row['sale_price'] === '' ? '' : self::money($row['sale_price']), "{$label}: {$sku} sale price");
+
             if ($product['stock'] !== null) {
                 $this->assertSame($product['stock'], (int) $row['stock'], "{$label}: {$sku} stock");
             }
@@ -398,5 +411,6 @@ class ProfileFixturesTest extends IntegrationTestCase
         $this->assertSame($products['PB-VARIABLE']['id'] ?? null, $products['PB-VARIABLE-RED']['parent'] ?? null);
         $this->assertSame([$products['PB-CHILD-1']['id'] ?? null, $products['PB-CHILD-2']['id'] ?? null], $products['PB-GROUPED']['children'] ?? null);
         $this->assertSame('outofstock', $products['PB-OOS']['stock_status'] ?? null);
+        $this->assertSame('15.00', $products['PB-SIMPLE']['sale_price'] ?? null, "{$label}: PB-SIMPLE is on sale");
     }
 }

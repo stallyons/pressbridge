@@ -442,6 +442,12 @@
         }
     },
     "woocommerce": {
+        "build_notes": [
+            "WooCommerce pages and placeholder image deleted; their *_page_id options and woocommerce_placeholder_image zeroed.",
+            "Orders created through the PHP API from WP-CLI (created_via admin, user agent WP CLI), with fixed dates and order keys.",
+            "WooCommerce default texts in options (privacy texts, e-mail footer, payment gateway descriptions) replaced with PB placeholder text.",
+            "Action Scheduler, session and admin note tables truncated after the queue was drained."
+        ],
         "coupons": {
             "pbsave10": {
                 "amount": "10.00",

@@ -534,6 +534,12 @@ if ($pb_mode === 'seed') {
         'coupons' => $pb_coupons,
         'customers' => $pb_customers,
         'lookup' => $pb_lookup,
+        'build_notes' => [
+            'WooCommerce pages and placeholder image deleted; their *_page_id options and woocommerce_placeholder_image zeroed.',
+            'Orders created through the PHP API from WP-CLI (created_via admin, user agent WP CLI), with fixed dates and order keys.',
+            'WooCommerce default texts in options (privacy texts, e-mail footer, payment gateway descriptions) replaced with PB placeholder text.',
+            'Action Scheduler, session and admin note tables truncated after the queue was drained.',
+        ],
     ];
 
     if (count($pb_products) !== 9 || count($pb_orders) !== 4 || ! isset($pb_coupons['pbsave10'],$pb_customers['customer1'])) {
@@ -582,6 +588,44 @@ if ($pb_mode === 'seed') {
         if ($pb_kind !== false) {
             $pb_query($wpdb->prepare("UPDATE {$wpdb->usermeta} SET meta_value = %s WHERE umeta_id = %d", $pb_fixed[$pb_kind], $pb_row->umeta_id));
             WP_CLI::log("Fixed the build time in user meta {$pb_row->meta_key}.");
+        }
+    }
+
+    // WooCommerce's default texts (privacy notices, e-mail footer, store
+    // notice, payment gateway descriptions and instructions) are not ours:
+    // replace them with our own short text, keeping each option and, in
+    // serialized settings, every other field.
+    $pb_prose = function ($value) {
+        return is_string($value) && strlen($value) >= 40 && substr_count($value, ' ') >= 6;
+    };
+    foreach ([
+        'woocommerce_registration_privacy_policy_text' => 'PB registration privacy text.',
+        'woocommerce_checkout_privacy_policy_text' => 'PB checkout privacy text.',
+        'woocommerce_email_footer_text' => 'PB e-mail footer for {site_title}.',
+        'woocommerce_demo_store_notice' => 'PB store notice.',
+    ] as $pb_key => $pb_value) {
+        if (get_option($pb_key) !== false && get_option($pb_key) !== '') {
+            update_option($pb_key, $pb_value);
+            WP_CLI::log("Replaced WooCommerce's default text in option {$pb_key}.");
+        }
+    }
+    foreach ($wpdb->get_col("SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE 'woocommerce\_%' ORDER BY option_name") as $pb_key) {
+        $pb_value = get_option($pb_key);
+        if (is_array($pb_value)) {
+            $pb_changed = [];
+            foreach ($pb_value as $pb_field => $pb_text) {
+                if (is_string($pb_text) && $pb_text !== '' && (in_array($pb_field, ['description', 'instructions'], true) || $pb_prose($pb_text))) {
+                    $pb_value[$pb_field] = 'PB placeholder for '.$pb_field.'.';
+                    $pb_changed[] = $pb_field;
+                }
+            }
+            if ($pb_changed !== []) {
+                update_option($pb_key, $pb_value);
+                WP_CLI::log("Replaced WooCommerce's default text in option {$pb_key}: ".implode(', ', $pb_changed).'.');
+            }
+        } elseif ($pb_prose($pb_value)) {
+            update_option($pb_key, 'PB placeholder for '.$pb_key.'.');
+            WP_CLI::log("Replaced WooCommerce's default text in option {$pb_key}.");
         }
     }
 
