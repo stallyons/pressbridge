@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Stallyons\PressBridge\Model\Meta;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -24,8 +25,23 @@ class MetaRelation extends HasMany
     private ?array $keys = null;
 
     /**
-     * Limits the rows to these meta keys, read in meta id order; null means
-     * all meta. Meant for the eager load that withMeta() sets up.
+     * Every load reads the rows in meta id order, so the first row of a key
+     * is the same on every path, as in WordPress.
+     *
+     * @param  Builder<TRelatedModel>  $query
+     * @param  TDeclaringModel  $parent
+     * @param  string  $foreignKey
+     * @param  string  $localKey
+     */
+    public function __construct(Builder $query, Model $parent, $foreignKey, $localKey)
+    {
+        parent::__construct($query, $parent, $foreignKey, $localKey);
+
+        $this->query->orderBy($this->related->getQualifiedKeyName());
+    }
+
+    /**
+     * Limits the rows to these meta keys; null means all meta. Meant for the eager load that withMeta() sets up.
      *
      * @param  list<string>|null  $keys
      */
@@ -34,9 +50,7 @@ class MetaRelation extends HasMany
         $this->keys = $keys;
 
         if ($keys !== null) {
-            $this->query
-                ->whereIn($this->related->qualifyColumn('meta_key'), $keys)
-                ->orderBy($this->related->getQualifiedKeyName());
+            $this->query->whereIn($this->related->qualifyColumn('meta_key'), $keys);
         }
 
         return $this;

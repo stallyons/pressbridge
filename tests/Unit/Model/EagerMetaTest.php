@@ -13,6 +13,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use Stallyons\PressBridge\Database;
 use Stallyons\PressBridge\Model\Meta\MetaCollection;
 use Stallyons\PressBridge\Model\Post;
+use Stallyons\PressBridge\Tests\Support\Models\HasManyMetaPost;
 use Stallyons\PressBridge\Tests\Support\WordPressSchema;
 use Stallyons\PressBridge\Tests\TestCase;
 
@@ -306,6 +307,54 @@ class EagerMetaTest extends TestCase
         $this->assertStringContainsString('wp_2_postmeta', $log[1]['query']);
         $this->assertSame('7', $posts[0]->price);
         $this->assertSame('blue', $posts[1]->color);
+    }
+
+    public function test_parent_without_the_keys_gets_a_partial_empty_collection(): void
+    {
+        $this->db()->table('posts')->insert(['ID' => 6, 'post_title' => 'Post 6', 'post_type' => 'post']);
+        $this->db()->table('postmeta')->insert(['post_id' => 6, 'meta_key' => 'color', 'meta_value' => 'red']);
+
+        $post = $this->posts(Post::withMeta(['price']))[5];
+        $this->assertSame(6, (int) $post->ID);
+        $this->assertFalse($this->metaOf($post)->isComplete());
+        $this->assertSame(0, $this->metaOf($post)->count());
+
+        $this->startCounting();
+        $this->assertNull($post->price);
+        $this->assertSame(0, $this->queries());
+        $this->assertSame('red', $post->color);
+        $this->assertSame(1, $this->queries());
+    }
+
+    public function test_overridden_has_many_meta_still_takes_with_meta(): void
+    {
+        $this->startCounting();
+        /** @var array<int, HasManyMetaPost> $posts */
+        $posts = (new HasManyMetaPost)->newQuery()->withMeta(['price'])->orderBy('ID')->get()->all();
+        $this->assertSame(2, $this->queries());
+
+        $this->assertInstanceOf(HasManyMetaPost::class, $posts[0]);
+        $this->assertTrue($this->metaOf($posts[0])->isComplete());
+        $this->assertSame('10', $posts[0]->price);
+        $this->assertSame('red', $posts[0]->color);
+        $this->assertSame(2, $this->queries());
+    }
+
+    public function test_first_row_is_the_lowest_meta_id_on_every_load(): void
+    {
+        $this->db()->table('postmeta')->insert(['meta_id' => 900, 'post_id' => 1, 'meta_key' => 'dup', 'meta_value' => 'late']);
+        $this->db()->table('postmeta')->insert(['meta_id' => 800, 'post_id' => 1, 'meta_key' => 'dup', 'meta_value' => 'early']);
+
+        $this->startCounting();
+        $post = $this->posts(Post::withMeta())[0];
+        $this->assertSame('early', $post->dup);
+        $this->assertStringContainsString('order by "wp_postmeta"."meta_id" asc', $this->db()->getQueryLog()[1]['query']);
+
+        $post = Post::query()->find(1);
+        $this->assertInstanceOf(Post::class, $post);
+        $this->startCounting();
+        $this->assertSame('early', $post->dup);
+        $this->assertStringContainsString('order by "wp_postmeta"."meta_id" asc', $this->db()->getQueryLog()[0]['query']);
     }
 
     public function test_lazy_meta_is_still_complete(): void

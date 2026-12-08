@@ -8,6 +8,7 @@ use Closure;
 use Illuminate\Database\Connection;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Collection;
 use InvalidArgumentException;
 use LogicException;
@@ -36,9 +37,11 @@ trait MetaFields
     private static ?WeakMap $metaKeyLoads = null;
 
     /**
+     * The native return type stays HasMany so models can override it.
+     *
      * @return MetaRelation<Meta, $this>
      */
-    public function meta(): MetaRelation
+    public function meta(): HasMany
     {
         $instance = $this->newRelatedInstance($this->metaClass());
 
@@ -54,7 +57,7 @@ trait MetaFields
      *
      * @return MetaRelation<Meta, $this>
      */
-    public function fields(): MetaRelation
+    public function fields(): HasMany
     {
         return $this->meta();
     }
