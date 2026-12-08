@@ -32,7 +32,15 @@ class MetaCollection extends Collection
     private ?Model $owner = null;
 
     /**
-     * Whether the collection holds every meta row of its owner.
+     * Whether this collection was left whole: false only for a collection
+     * that withMeta() marked partial and that has not loaded the rest yet.
+     * Collections derived from one (filter(), where(), ...) and the result
+     * of $post->meta()->where(...)->get() are never marked, so they report
+     * true even when they hold only some rows.
+     *
+     * A partial collection keeps a reference to its post, which refers back
+     * to it. PHP's cycle collector reclaims that pair, so it is safe in
+     * long-running workers.
      */
     public function isComplete(): bool
     {
