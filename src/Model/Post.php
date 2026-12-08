@@ -26,6 +26,7 @@ use Stallyons\PressBridge\Model\Builder\PostComposer;
 use Stallyons\PressBridge\Model\Meta\MetaCollection;
 use Stallyons\PressBridge\Model\Meta\PostMeta;
 use Stallyons\PressBridge\Model\Meta\ThumbnailMeta;
+use Stallyons\PressBridge\Support\LinkedTerms;
 use Stallyons\PressBridge\Support\TermCounter;
 use Stallyons\PressBridge\Support\TermWriter;
 
@@ -116,6 +117,13 @@ class Post extends Model
         'post_mime_type', 'comment_count',
     ];
 
+    /**
+     * Columns whose change alters the counts of the post's terms.
+     *
+     * @internal
+     */
+    public const RECOUNT_COLUMNS = ['post_status', 'post_type', 'post_parent'];
+
     /** The meta key of the featured image. */
     private const THUMBNAIL_KEY = '_thumbnail_id';
 
@@ -168,6 +176,12 @@ class Post extends Model
 
     /** @var array<string, class-string<Post>> */
     protected static array $postTypes = [];
+
+    /**
+     * Off only while PostComposer saves an edit: it locks the linked terms
+     * before the row update and recounts them itself.
+     */
+    private bool $recountsOnUpdate = true;
 
     /** @var array<string, string> */
     protected static $aliases = [
@@ -701,10 +715,11 @@ class Post extends Model
             $this->syncGmtDates();
         }
 
-        $recount = $this->isDirty(['post_status', 'post_type', 'post_parent']);
         $updated = parent::performUpdate($query);
 
-        if ($updated && $recount) {
+        // wasChanged() rather than isDirty() taken before the update: it also
+        // sees a status that an "updating" observer set.
+        if ($updated && $this->recountsOnUpdate && $this->wasChanged(self::RECOUNT_COLUMNS)) {
             $this->recountLinkedTerms();
         }
 
@@ -714,41 +729,13 @@ class Post extends Model
     /**
      * Recounts every term linked to this post and to its attachment children,
      * after a change of status, type or parent. The rows are locked in
-     * term_taxonomy_id order, as TermWriter does.
+     * term_taxonomy_id order, as term writes lock them.
      */
     private function recountLinkedTerms(): void
     {
-        $id = (int) $this->getKey();
-
-        $this->getConnection()->transaction(function () use ($id): void {
-            $ids = $this->newQueryWithoutScopes()->getQuery()->newQuery()
-                ->from('term_relationships as tr')
-                ->where(function (Builder $query) use ($id): void {
-                    $query->where('tr.object_id', $id)
-                        ->orWhereIn('tr.object_id', function (Builder $children) use ($id): void {
-                            $children->from('posts')->select('ID')
-                                ->where('post_parent', $id)
-                                ->where('post_type', 'attachment');
-                        });
-                })
-                ->distinct()
-                ->orderBy('tr.term_taxonomy_id')
-                ->pluck('tr.term_taxonomy_id')
-                ->map(static fn ($value): int => (int) $value)
-                ->all();
-
-            if ($ids === []) {
-                return;
-            }
-
-            sort($ids);
-
-            $this->newQueryWithoutScopes()->getQuery()->newQuery()->from('term_taxonomy')
-                ->whereIn('term_taxonomy_id', $ids)
-                ->orderBy('term_taxonomy_id')
-                ->lockForUpdate()
-                ->pluck('term_taxonomy_id');
-
+        $this->getConnection()->transaction(function (): void {
+            $ids = LinkedTerms::ids($this);
+            LinkedTerms::lock($this, $ids);
             TermCounter::recount($this, $ids);
         });
     }

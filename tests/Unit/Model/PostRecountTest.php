@@ -46,6 +46,7 @@ class PostRecountTest extends TestCase
 
     protected function tearDown(): void
     {
+        Post::flushEventListeners();
         Post::clearRegisteredPostTypes();
         Database::reset();
         parent::tearDown();
@@ -143,5 +144,20 @@ class PostRecountTest extends TestCase
             static fn (array $entry): bool => str_contains((string) $entry['query'], 'term_taxonomy')
         );
         $this->assertSame([], array_values($touched));
+    }
+
+    public function test_status_set_by_an_updating_observer_recounts(): void
+    {
+        Post::updating(static function (Post $post): void {
+            $post->post_status = 'publish';
+        });
+
+        $post = $this->post(1);
+        $post->post_title = 'Retitled';
+        $post->save();
+
+        $this->assertSame('publish', $post->post_status);
+        $this->assertSame(1, $this->termCount(11));
+        $this->assertSame(1, $this->termCount(12));
     }
 }
