@@ -25,6 +25,8 @@ class SerializationTest extends TestCase
             'string' => ['s:3:"abc";', true],
             'array' => ['a:0:{}', true],
             'object' => ['O:8:"stdClass":0:{}', true],
+            'enum case' => ['E:6:"Suit:H";', true],
+            'enum lookalike' => ['E:6:"Suit:H"}', false],
             'string lookalike' => ['s:not really', false],
             'array lookalike' => ['a:foo', false],
             'plain' => ['abc', false],
@@ -65,6 +67,7 @@ class SerializationTest extends TestCase
             'int' => [5, '5'],
             'float' => [1.5, '1.5'],
             'plain string' => ['plain', 'plain'],
+            'enum-case-looking string' => ['E:6:"Suit:H";', 's:13:"E:6:"Suit:H";";'],
         ];
     }
 
@@ -95,6 +98,13 @@ class SerializationTest extends TestCase
     public function test_malformed_serialized_shape_returns_the_raw_string(): void
     {
         $this->assertSame('a:1:{s:1:"a";}', Serialization::maybeUnserialize('a:1:{s:1:"a";}'));
+    }
+
+    public function test_whitespace_padded_values_are_unserialized(): void
+    {
+        $this->assertSame([1], Serialization::maybeUnserialize(' a:1:{i:0;i:1;}'));
+        $this->assertSame([1], Serialization::maybeUnserialize("a:1:{i:0;i:1;} \n"));
+        $this->assertSame([1], Serialization::maybeUnserialize("\t a:1:{i:0;i:1;}\n "));
     }
 
     public function test_serialized_false_is_read_as_false(): void

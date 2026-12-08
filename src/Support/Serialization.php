@@ -45,10 +45,10 @@ final class Serialization
 
         switch ($value[0]) {
             case 's':
-                return substr($value, -2) === '";' && preg_match('/^s:\d+:"/', $value) === 1;
+            case 'E':
+                return substr($value, -2) === '";' && preg_match('/^'.$value[0].':\d+:"/', $value) === 1;
             case 'a':
             case 'O':
-            case 'E':
                 return $last === '}' && preg_match('/^'.$value[0].':\d+:/', $value) === 1;
             case 'b':
             case 'i':
@@ -62,7 +62,12 @@ final class Serialization
     /**
      * The stored value, unserialized when it looks serialized. Objects come
      * back as __PHP_Incomplete_Class and are never instantiated; a value
-     * that fails to unserialize is returned unchanged.
+     * that fails to unserialize is returned unchanged. Surrounding
+     * whitespace is ignored, as WordPress ignores it.
+     *
+     * Enum cases (E:) are not objects that allowed_classes blocks: an
+     * existing enum case in the payload is still returned. Enum cases have
+     * no __wakeup or __destruct, so they run no code when read.
      */
     public static function maybeUnserialize(string $value): mixed
     {
@@ -73,7 +78,7 @@ final class Serialization
         set_error_handler(static fn (): bool => true);
 
         try {
-            $result = unserialize($value, ['allowed_classes' => false]);
+            $result = unserialize(trim($value), ['allowed_classes' => false]);
         } finally {
             restore_error_handler();
         }

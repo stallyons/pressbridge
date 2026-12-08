@@ -7,6 +7,7 @@ namespace Stallyons\PressBridge\Tests\Unit\Model;
 use Illuminate\Database\Capsule\Manager as Capsule;
 use Illuminate\Database\Connection;
 use Illuminate\Database\Eloquent\MissingAttributeException;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
 use PHPUnit\Framework\Attributes\Group;
 use Stallyons\PressBridge\Database;
@@ -125,6 +126,10 @@ class MetaReadTest extends TestCase
 
     public function test_strict_mode_still_reads_meta(): void
     {
+        if (! method_exists(Model::class, 'preventAccessingMissingAttributes')) {
+            $this->markTestSkipped('Strict attribute mode needs illuminate/database 9.35 or later.');
+        }
+
         Post::preventAccessingMissingAttributes(true);
 
         try {
