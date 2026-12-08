@@ -70,6 +70,7 @@ use Stallyons\PressBridge\Support\TermWriter;
  * @property-read array<string, array<int|string, string>> $terms
  * @property-read list<string> $keywords
  * @property-read string $keywords_str
+ * @property-read string $main_category
  *
  * @method static PostBuilder<static> query()
  * @method static PostBuilder<static> newest()
@@ -81,6 +82,10 @@ use Stallyons\PressBridge\Support\TermWriter;
  * @method static PostBuilder<static> typeIn(array<int, string> $types)
  * @method static PostBuilder<static> slug(string $slug)
  * @method static PostBuilder<static> taxonomy(string $taxonomy, string|array<int, string> $terms)
+ * @method static PostBuilder<static> inCategories(int|string|array<int, int|string> $categories, bool $includeChildren = false)
+ * @method static PostBuilder<static> notInCategories(int|string|array<int, int|string> $categories, bool $includeChildren = false)
+ * @method static PostBuilder<static> byAuthors(int|array<int, int> $ids)
+ * @method static PostBuilder<static> notByAuthors(int|array<int, int> $ids)
  * @method static PostBuilder<static> search(string|array<int, string>|bool|null $terms = null)
  * @method static PostBuilder<static> withThumbnail()
  */
@@ -632,6 +637,39 @@ class Post extends Model
     public function getKeywordsStrAttribute(): string
     {
         return implode(',', $this->getKeywordsAttribute());
+    }
+
+    /**
+     * The name of the post's first category: the lowest term_order, then the
+     * lowest term_taxonomy_id. Tags and other taxonomies are never used. A
+     * post without a category gives "Uncategorized", as Corcel does. Uses the
+     * taxonomies relation, loading it on first use.
+     */
+    public function getMainCategoryAttribute(): string
+    {
+        $main = null;
+        $mainOrder = [PHP_INT_MAX, PHP_INT_MAX];
+
+        foreach ($this->loadedTaxonomies() as $taxonomy) {
+            $term = $taxonomy->getRelationValue('term');
+
+            if ($taxonomy->getAttribute('taxonomy') !== 'category' || ! $term instanceof Term) {
+                continue;
+            }
+
+            $pivot = $taxonomy->relationLoaded('pivot') ? $taxonomy->getRelation('pivot') : null;
+            $order = [
+                $pivot instanceof Eloquent ? (int) $pivot->getAttribute('term_order') : 0,
+                (int) $taxonomy->getKey(),
+            ];
+
+            if ($order < $mainOrder) {
+                $main = (string) $term->getAttribute('name');
+                $mainOrder = $order;
+            }
+        }
+
+        return $main ?? 'Uncategorized';
     }
 
     /**
