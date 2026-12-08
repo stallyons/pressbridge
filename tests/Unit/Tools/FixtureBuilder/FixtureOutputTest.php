@@ -55,6 +55,56 @@ class FixtureOutputTest extends TestCase
         FixtureOutput::decodeManifest('Warning: something {');
     }
 
+    public function test_empty_objects_survive_decode_and_encode(): void
+    {
+        $manifest = FixtureOutput::decodeManifest('{"application_passwords":{},"features":[],"users":{"a":{"roles":[]}}}');
+
+        $this->assertSame(implode("\n", [
+            '{',
+            '    "application_passwords": {},',
+            '    "features": [],',
+            '    "users": {',
+            '        "a": {',
+            '            "roles": []',
+            '        }',
+            '    }',
+            '}',
+            '',
+        ]), FixtureOutput::manifestJson($manifest));
+    }
+
+    public function test_generated_vector_returns_plain_and_hash(): void
+    {
+        $json = '{"generated":[{"label":"empty","plain":"","hash":"$wp$2y$10$b"},{"label":"ascii","plain":"pb-vector-ascii","hash":"$wp$2y$10$a"}]}';
+
+        $this->assertSame(['plain' => 'pb-vector-ascii', 'hash' => '$wp$2y$10$a'], FixtureOutput::generatedVector($json, 'ascii'));
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function badVectorFiles(): array
+    {
+        return [
+            'not json' => ['nope'],
+            'no generated list' => ['{"checks":[]}'],
+            'label missing' => ['{"generated":[{"label":"empty","plain":"","hash":"x"}]}'],
+            'hash not a string' => ['{"generated":[{"label":"ascii","plain":"a","hash":1}]}'],
+        ];
+    }
+
+    /**
+     * @dataProvider badVectorFiles
+     */
+    #[DataProvider('badVectorFiles')]
+    public function test_generated_vector_rejects_bad_files(string $json): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('ascii');
+
+        FixtureOutput::generatedVector($json, 'ascii');
+    }
+
     public function test_decode_manifest_returns_array(): void
     {
         $this->assertSame(['a' => 1], FixtureOutput::decodeManifest('{"a":1}'));

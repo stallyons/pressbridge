@@ -3,10 +3,12 @@
 declare(strict_types=1);
 
 /*
- * Builds a WordPress fixture database with WP-CLI in a throwaway container.
+ * Builds a WordPress fixture database with WP-CLI in a throwaway container,
+ * and (default prefix only) the password hash vectors of that version.
  *
  *   composer fixtures:build -- <branch> [--prefix=wp_]   e.g. 7.1
- *   composer fixtures:build-all
+ *   composer fixtures:build-all     6.8 first (its vectors feed older branches),
+ *                                   then every other branch, then 7.1 --prefix=xyz_
  *
  * Docker is always called with argument arrays (no shell).
  */
@@ -139,6 +141,27 @@ function wp(string $container, array $args): bool
 function build(string $root, array $entry, string $prefix): bool
 {
     $label = BuildPlan::label($entry['branch'], $prefix);
+    $vectors = BuildPlan::writesVectors($prefix);
+    $source = null;
+
+    if ($vectors && BuildPlan::needsVectorSource($entry['branch'])) {
+        $sourceFile = BuildPlan::vectorPath($root, BuildPlan::VECTOR_SOURCE_BRANCH);
+
+        if (! is_file($sourceFile)) {
+            fwrite(STDERR, "WordPress {$entry['branch']} checks a \$wp\$ hash recorded by WordPress ".BuildPlan::VECTOR_SOURCE_BRANCH.", but {$sourceFile} does not exist. Run: composer fixtures:build -- ".BuildPlan::VECTOR_SOURCE_BRANCH.' (or composer fixtures:build-all).'.PHP_EOL);
+
+            return false;
+        }
+
+        try {
+            $source = FixtureOutput::generatedVector((string) file_get_contents($sourceFile), 'ascii');
+        } catch (InvalidArgumentException $e) {
+            fwrite(STDERR, "{$sourceFile}: {$e->getMessage()}".PHP_EOL);
+
+            return false;
+        }
+    }
+
     $service = BuildPlan::dbService($entry['db']);
     $container = 'pressbridge-wpcli-'.preg_replace('/[^a-z0-9]+/', '-', $label);
 
@@ -165,7 +188,7 @@ function build(string $root, array $entry, string $prefix): bool
     }
 
     try {
-        return buildIn($root, $entry, $prefix, $label, $service, $container, $scratch);
+        return buildIn($root, $entry, $prefix, $label, $service, $container, $scratch, $vectors, $source);
     } finally {
         run(['docker', 'rm', '-f', $container], true);
         mysql($root, $service, 'DROP DATABASE IF EXISTS '.BUILD_DATABASE);
@@ -179,9 +202,42 @@ function build(string $root, array $entry, string $prefix): bool
 }
 
 /**
+ * Downloads WordPress without the bundled themes and plugins: the
+ * "-no-content" package when WordPress publishes one, otherwise the full
+ * package with wp-content/themes and wp-content/plugins emptied.
+ *
  * @param  array{branch:string,wordpress:string,php:string,wp_cli:string,db:string}  $entry
  */
-function buildIn(string $root, array $entry, string $prefix, string $label, string $service, string $container, string $scratch): bool
+function download(string $container, array $entry): bool
+{
+    if (wp($container, ['core', 'download', '--version='.$entry['wordpress'], '--skip-content', '--force'])) {
+        echo 'Download path: no-content package.'.PHP_EOL;
+
+        return true;
+    }
+
+    echo 'No no-content package for this version; falling back to the full package.'.PHP_EOL;
+
+    if (! wp($container, ['core', 'download', '--version='.$entry['wordpress'], '--force'])) {
+        return false;
+    }
+
+    $clean = 'find '.WP_ROOT.'/wp-content/themes '.WP_ROOT.'/wp-content/plugins -mindepth 1 -maxdepth 1 ! -name index.php -exec rm -rf {} +';
+
+    if (run(['docker', 'exec', $container, 'sh', '-c', $clean]) !== 0) {
+        return false;
+    }
+
+    echo 'Download path: full package, bundled themes and plugins removed.'.PHP_EOL;
+
+    return true;
+}
+
+/**
+ * @param  array{branch:string,wordpress:string,php:string,wp_cli:string,db:string}  $entry
+ * @param  array{plain:string,hash:string}|null  $source
+ */
+function buildIn(string $root, array $entry, string $prefix, string $label, string $service, string $container, string $scratch, bool $vectors, ?array $source): bool
 {
     $step = static function (string $what, bool $ok): bool {
         if (! $ok) {
@@ -212,8 +268,11 @@ function buildIn(string $root, array $entry, string $prefix, string $label, stri
         $salts[] = ['config', 'set', $name, 'pressbridge-fixture-'.strtolower(str_replace('_', '-', $name)), '--type=constant'];
     }
 
+    if (! $step('download WordPress', download($container, $entry))) {
+        return false;
+    }
+
     $steps = array_merge([
-        'download WordPress' => ['core', 'download', '--version='.$entry['wordpress'], '--skip-content', '--force'],
         'create wp-config.php' => ['config', 'create', '--dbname='.BUILD_DATABASE, '--dbuser=root', '--dbpass='.DB_ROOT_PASSWORD, '--dbhost='.$service, '--dbprefix='.$prefix, '--dbcharset=utf8mb4', '--skip-salts', '--skip-check'],
     ], array_combine(array_map(static fn (array $s): string => 'set '.$s[2], $salts), $salts), [
         'install WordPress' => ['core', 'install', '--url='.SITE_URL, '--title=PressBridge Fixture', '--admin_user=admin', '--admin_password=pb-admin-pass', '--admin_email=admin@pressbridge.test', '--skip-email'],
@@ -228,6 +287,7 @@ function buildIn(string $root, array $entry, string $prefix, string $label, stri
     if (! $step('install the mu-plugin', run(['docker', 'exec', $container, 'sh', '-c', 'mkdir -p '.WP_ROOT.'/wp-content/mu-plugins && cp /pressbridge/mu-plugins/pressbridge-fixture.php '.WP_ROOT.'/wp-content/mu-plugins/']) === 0)
         || ! $step('seed', wp($container, ['eval-file', '/pressbridge/seed.php', '--user=admin']))
         || ! $step('manifest', wp($container, ['eval-file', '/pressbridge/manifest.php', '/tmp/manifest.json']))
+        || ($vectors && ! $step('hash vectors', hashVectors($container, $scratch, $source)))
         || ! $step('normalise', wp($container, ['eval-file', '/pressbridge/normalise.php']))
         || ! $step('copy manifest', run(['docker', 'cp', $container.':/tmp/manifest.json', $scratch.'/manifest.json']) === 0)) {
         return false;
@@ -239,6 +299,7 @@ function buildIn(string $root, array $entry, string $prefix, string $label, stri
 
     try {
         $manifest = FixtureOutput::decodeManifest((string) file_get_contents($scratch.'/manifest.json'));
+        $hashes = $vectors ? FixtureOutput::decodeManifest((string) file_get_contents($scratch.'/hashes.json')) : null;
         $tables = FixtureOutput::tablesWithPrefix(preg_split('/\R/', trim((string) file_get_contents($scratch.'/tables.txt'))) ?: [], $prefix);
     } catch (InvalidArgumentException $e) {
         return $step($e->getMessage(), false);
@@ -271,7 +332,43 @@ function buildIn(string $root, array $entry, string $prefix, string $label, stri
 
     echo "Wrote {$out}/dump.sql (".number_format(strlen($sql)).' bytes) and manifest.json.'.PHP_EOL;
 
+    if ($hashes !== null) {
+        $file = BuildPlan::vectorPath($root, $entry['branch']);
+
+        if (! is_dir(dirname($file)) && ! mkdir(dirname($file), 0777, true)) {
+            return $step('create '.dirname($file), false);
+        }
+
+        file_put_contents($file, FixtureOutput::manifestJson($hashes));
+        echo "Wrote {$file}.".PHP_EOL;
+    }
+
     return true;
+}
+
+/**
+ * Runs hashes.php in the builder container and copies its output to
+ * $scratch/hashes.json. $source is the 6.8 "ascii" $wp$ vector, for
+ * versions that do not write $wp$ hashes themselves.
+ *
+ * @param  array{plain:string,hash:string}|null  $source
+ */
+function hashVectors(string $container, string $scratch, ?array $source): bool
+{
+    $args = ['eval-file', '/pressbridge/hashes.php', '/tmp/hashes.json'];
+
+    if ($source !== null) {
+        file_put_contents($scratch.'/wp-source.json', json_encode($source, JSON_THROW_ON_ERROR));
+
+        if (run(['docker', 'cp', $scratch.'/wp-source.json', $container.':/tmp/wp-source.json']) !== 0) {
+            return false;
+        }
+
+        $args[] = '/tmp/wp-source.json';
+    }
+
+    return wp($container, $args)
+        && run(['docker', 'cp', $container.':/tmp/hashes.json', $scratch.'/hashes.json']) === 0;
 }
 
 function usage(): int
@@ -313,10 +410,12 @@ function main(string $root, array $args): int
     try {
         $map = VersionMap::fromJson((string) file_get_contents($root.'/tests/fixtures/build/versions.json'));
         BuildPlan::validatePrefix($prefix);
-        $entries = array_map(static fn (string $b): array => $map->get($b), $all ? $map->branches() : [(string) $branch]);
+        $builds = [];
 
-        foreach ($entries as $entry) {
-            BuildPlan::dbService($entry['db']);
+        foreach ($all ? BuildPlan::buildAllOrder($map->branches()) : [[(string) $branch, $prefix]] as [$b, $p]) {
+            BuildPlan::validatePrefix($p);
+            $builds[] = [$map->get($b), $p];
+            BuildPlan::dbService($map->get($b)['db']);
         }
     } catch (InvalidArgumentException $e) {
         fwrite(STDERR, $e->getMessage().PHP_EOL);
@@ -324,8 +423,8 @@ function main(string $root, array $args): int
         return 2;
     }
 
-    foreach ($entries as $entry) {
-        if (! build($root, $entry, $prefix)) {
+    foreach ($builds as [$entry, $p]) {
+        if (! build($root, $entry, $p)) {
             return 1;
         }
     }

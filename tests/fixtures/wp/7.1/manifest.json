@@ -1,4 +1,13 @@
 {
+    "application_passwords": {
+        "editor1": [
+            {
+                "name": "PressBridge fixture",
+                "password": "PBfixtureAppPassword0001",
+                "uuid": "0b1c5e2a-7f3d-4c1e-9a2b-5d6e7f8a9b0c"
+            }
+        ]
+    },
     "attachments": {
         "pb-pixel": 5
     },

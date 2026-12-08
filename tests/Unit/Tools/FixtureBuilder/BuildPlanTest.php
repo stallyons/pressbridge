@@ -131,4 +131,78 @@ class BuildPlanTest extends TestCase
 
         BuildPlan::dbService('mariadb:11');
     }
+
+    /**
+     * @return array<string, array{string, string}>
+     */
+    public static function vectorFileNames(): array
+    {
+        return [
+            '4.4' => ['4.4', 'wp44.json'],
+            '6.8' => ['6.8', 'wp68.json'],
+            '7.1' => ['7.1', 'wp71.json'],
+            '10.0' => ['10.0', 'wp100.json'],
+        ];
+    }
+
+    /**
+     * @dataProvider vectorFileNames
+     */
+    #[DataProvider('vectorFileNames')]
+    public function test_vector_file_name(string $branch, string $expected): void
+    {
+        $this->assertSame($expected, BuildPlan::vectorFileName($branch));
+    }
+
+    public function test_vector_path(): void
+    {
+        $this->assertSame('/repo/tests/fixtures/hashes/wp68.json', BuildPlan::vectorPath('/repo', '6.8'));
+    }
+
+    public function test_only_default_prefix_builds_write_vectors(): void
+    {
+        $this->assertTrue(BuildPlan::writesVectors('wp_'));
+        $this->assertFalse(BuildPlan::writesVectors('xyz_'));
+    }
+
+    /**
+     * @return array<string, array{string, bool}>
+     */
+    public static function vectorSourceNeeds(): array
+    {
+        return [
+            '4.4' => ['4.4', true],
+            '6.4' => ['6.4', true],
+            '6.8' => ['6.8', false],
+            '7.1' => ['7.1', false],
+        ];
+    }
+
+    /**
+     * @dataProvider vectorSourceNeeds
+     */
+    #[DataProvider('vectorSourceNeeds')]
+    public function test_branches_below_6_8_need_the_6_8_vectors(string $branch, bool $needs): void
+    {
+        $this->assertSame($needs, BuildPlan::needsVectorSource($branch));
+    }
+
+    public function test_build_all_order_starts_with_6_8_and_ends_with_prefixed_7_1(): void
+    {
+        $order = BuildPlan::buildAllOrder(['4.4', '4.9', '5.0', '5.6', '5.9', '6.4', '6.8', '6.9', '7.0', '7.1']);
+
+        $this->assertSame([
+            ['6.8', 'wp_'], ['4.4', 'wp_'], ['4.9', 'wp_'], ['5.0', 'wp_'], ['5.6', 'wp_'],
+            ['5.9', 'wp_'], ['6.4', 'wp_'], ['6.9', 'wp_'], ['7.0', 'wp_'], ['7.1', 'wp_'],
+            ['7.1', 'xyz_'],
+        ], $order);
+    }
+
+    public function test_build_all_order_needs_6_8_and_7_1(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('6.8');
+
+        BuildPlan::buildAllOrder(['4.4', '7.1']);
+    }
 }
