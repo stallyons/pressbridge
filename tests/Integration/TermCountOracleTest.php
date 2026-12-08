@@ -64,7 +64,8 @@ class TermCountOracleTest extends IntegrationTestCase
         $this->assertNotFalse($tables);
         $pattern = '/^('.preg_quote($fixture->prefix(), '/').'(?:\d+_)?)term_taxonomy$/';
         $mismatches = [];
-        $checked = 0;
+        /** @var array<string, int> $checked rows checked by table prefix */
+        $checked = [];
 
         foreach ($tables->fetchAll(\PDO::FETCH_COLUMN) as $table) {
             if (preg_match($pattern, (string) $table, $m) !== 1) {
@@ -72,6 +73,7 @@ class TermCountOracleTest extends IntegrationTestCase
             }
 
             $prefix = $m[1];
+            $checked[$prefix] ??= 0;
             $context = (new Post)->setTablePrefix($prefix);
             $rows = $pdo->query("SELECT term_taxonomy_id, taxonomy, count FROM `{$table}` ORDER BY term_taxonomy_id");
             $this->assertNotFalse($rows);
@@ -85,7 +87,7 @@ class TermCountOracleTest extends IntegrationTestCase
 
                 $id = (int) $row['term_taxonomy_id'];
                 $actual = TermCounter::count($context, $id);
-                $checked++;
+                $checked[$prefix]++;
 
                 if ($actual !== (int) $row['count']) {
                     $mismatches["{$prefix}{$taxonomy}"][] = "{$id} (stored {$row['count']}, recounted {$actual})";
@@ -93,7 +95,17 @@ class TermCountOracleTest extends IntegrationTestCase
             }
         }
 
-        $this->assertGreaterThan(0, $checked, "{$label}: no term_taxonomy rows checked");
+        $this->assertNotSame([], $checked, "{$label}: no term_taxonomy table found");
+
+        foreach ($checked as $prefix => $rows) {
+            $this->assertGreaterThan(0, $rows, "{$label}: no term_taxonomy rows checked in {$prefix}");
+        }
+
+        if ($label === 'multisite') {
+            $base = $fixture->prefix();
+            $this->assertArrayHasKey($base, $checked, "{$label}: the main site's tables were not checked");
+            $this->assertArrayHasKey($base.'2_', $checked, "{$label}: site 2's tables were not checked");
+        }
         $this->assertSame([], $mismatches, "{$label}: recounted term counts differ from WordPress's");
     }
 }

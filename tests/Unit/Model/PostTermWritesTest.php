@@ -436,20 +436,29 @@ class PostTermWritesTest extends TestCase
 
     public function test_failure_rolls_back_everything(): void
     {
-        $terms = $this->db()->table('terms')->count();
-        $taxonomies = $this->db()->table('term_taxonomy')->count();
-        // The link step fails after the new term has been inserted.
-        $this->db()->getPdo()->exec('DROP TABLE wp_term_relationships');
+        $before = $this->snapshot();
+        // The last step fails: the count UPDATE, after the new term, its
+        // term_taxonomy row and the links have been inserted.
+        $this->db()->getPdo()->exec(
+            "CREATE TRIGGER pb_refuse_count BEFORE UPDATE ON wp_term_taxonomy BEGIN SELECT RAISE(ABORT, 'count update refused'); END"
+        );
+        $this->db()->enableQueryLog();
 
         try {
-            $this->post(1)->attachTerms('category', ['Brand New'], create: true);
+            $this->post(1)->attachTerms('category', ['Brand New', 'sport'], create: true);
             $this->fail('QueryException expected');
         } catch (QueryException $e) {
-            $this->assertStringContainsString('term_relationships', $e->getMessage());
+            $this->assertStringContainsString('count update refused', $e->getMessage());
+            $this->assertMatchesRegularExpression('/^update "wp_term_taxonomy"/', $e->getSql());
         }
 
-        $this->assertSame($terms, $this->db()->table('terms')->count());
-        $this->assertSame($taxonomies, $this->db()->table('term_taxonomy')->count());
+        $queries = array_map(static fn (array $entry): string => (string) $entry['query'], $this->db()->getQueryLog());
+        $this->assertNotSame([], preg_grep('/^insert into "wp_terms"/', $queries), 'the term was inserted');
+        $this->assertNotSame([], preg_grep('/^insert or ignore into "wp_term_relationships"/', $queries), 'the links were inserted');
+
+        $this->assertSame($before, $this->snapshot());
+        $this->assertSame([11, 12], $this->links(1));
+        $this->assertSame(0, $this->db()->table('terms')->where('name', 'Brand New')->count());
         $this->assertSame(0, $this->db()->transactionLevel());
     }
 
