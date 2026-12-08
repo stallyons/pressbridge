@@ -351,6 +351,10 @@ class Post extends Model
      */
     protected function syncGmtDates(): void
     {
+        // Fold in-place changes to cached Carbons (post_date->addDay()) into
+        // the raw attributes read below, whatever ran before this call.
+        $this->mergeAttributesFromClassCasts();
+
         $inserting = ! $this->exists;
         $status = (string) ($this->attributes['post_status'] ?? '');
         $floating = in_array($status, self::FLOATING_DATE_STATUSES, true);

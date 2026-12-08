@@ -217,6 +217,33 @@ class PostDatesTest extends TestCase
         $this->assertFalse($post->isDirty());
     }
 
+    public function test_in_place_date_changes_are_synced_on_insert(): void
+    {
+        $post = new Post;
+        $post->post_title = 'Moved';
+        $post->post_status = 'publish';
+        $post->post_date = '2026-03-01 09:30:00';
+        $post->post_date?->addDay();
+        $post->save();
+
+        $row = $this->row((int) $post->ID);
+        $this->assertSame('2026-03-02 09:30:00', $row['post_date']);
+        $this->assertSame('2026-03-02 04:30:00', $row['post_date_gmt']);
+    }
+
+    public function test_in_place_date_changes_are_synced_on_update(): void
+    {
+        $this->insertPublished(10);
+
+        $post = Post::query()->findOrFail(10);
+        $post->post_date?->addDay();
+        $post->save();
+
+        $row = $this->row(10);
+        $this->assertSame('2026-02-02 10:00:00', $row['post_date']);
+        $this->assertSame('2026-02-02 05:00:00', $row['post_date_gmt']);
+    }
+
     public function test_no_dates_property(): void
     {
         $this->assertTrue(
