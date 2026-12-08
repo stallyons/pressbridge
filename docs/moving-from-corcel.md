@@ -39,7 +39,7 @@ If you have no `config/pressbridge.php` yet, PressBridge reads your old `config/
 - Every model: `Post`, `Page`, `Attachment`, `Comment`, `User`, `Term`, `Taxonomy`, `Category`, `Tag`, `TermRelationship`, `Option`, `Menu`, `MenuItem`, `CustomLink`, and all `Meta` classes.
 - Scopes and methods:
   - posts: `published()`, `status()`, `type()`, `typeIn()`, `slug()`, `parent()`, `search()`, `taxonomy()`, `newest()`, `oldest()`;
-  - meta: `hasMeta()`, `hasMetaLike()`, `saveMeta()`, `createMeta()` (on posts now; terms, users and comments get them with those models);
+  - meta: `hasMeta()`, `hasMetaLike()`, `saveMeta()`, `createMeta()` (on posts, terms and users now; comments get them with that model);
   - registration: `registerPostType()`, `addShortcode()`, `setShortcodeParser()`;
   - other: `getFormat()`, `Option::get()`, `Option::add()`, `Option::asArray()`, `Menu::slug()`, `MenuItem::instance()`.
 - `$post->parent` is the parent post (relation); use `Post::query()->parent($id)` for the scope, as in Corcel.
@@ -47,6 +47,7 @@ If you have no `config/pressbridge.php` yet, PressBridge reads your old `config/
 - Subclasses that declare `protected $postType = 'video';` or `protected $taxonomy = 'genre';` without a type, as Corcel's docs show.
 - Attribute aliases (`title`, `content`, `slug`, ...) and custom aliases on your own model classes.
 - `$post->thumbnail` (with `with('thumbnail')` loading the attachment too), the `ThumbnailMeta::SIZE_*` constants, `(string) $post->thumbnail` as the image URL, and an attachment's `toArray()` fields (`title`, `url`, `type`, `description`, `caption`, `alt`).
+- Users: `User` with the `login`, `email`, `slug`, `url`, `nickname`, `first_name`, `last_name` and `created_at` aliases, `avatar`, `$user->meta`, `$user->posts` and `$post->author`; `CREATED_AT` is `user_registered` and there is no `UPDATED_AT`, as in Corcel.
 - Standalone use with `Database::connect()`.
 
 ## 4. What is different (on purpose)
@@ -90,6 +91,12 @@ If you have no `config/pressbridge.php` yet, PressBridge reads your old `config/
 | Orphan `term_taxonomy` rows (term deleted) | `$taxonomy->name` and `$post->terms` failed | `term`, `name` and `slug` read null; `terms`, `hasTerm()` and `keywords` skip the row | A stray row never breaks a page |
 | `Taxonomy::parent()` | Joined the `parent` column to `term_taxonomy_id` | Joins it to `term_id`, the parent term's ID that WordPress stores there, within the row's taxonomy | Bug fix: wherever the two IDs differ (most sites), Corcel returned the wrong row or none |
 | `$post->main_category` | The first term of whichever taxonomy came first, so often a tag (#557) | The name of the first **category** (lowest `term_order`, then lowest `term_taxonomy_id`); never a tag. `"Uncategorized"` when the post has no category, as before | Bug fix |
+| User `toArray()` / JSON fields | `login`, `email`, `slug`, `url`, `nickname`, `first_name`, `last_name`, `avatar`, `created_at` appended | The same, plus `description` (#637) | Asked for in Corcel PR #637; the bio is a common profile field |
+| Hidden user columns | Only `user_pass` hidden | `user_pass` **and** `user_activation_key` hidden; both can still be read as attributes | The activation key is a password-reset secret |
+| User `avatar` | Protocol-relative `//` Gravatar URL | `https://secure.gravatar.com/avatar/<md5>?d=mm` | Protocol-relative URLs break in emails, apps and `http` → `https` mixes |
+| User meta loading | `$with = ['meta']`: every user query also loaded all its meta | Not eager-loaded on its own; use `User::withMeta()` (or `with('meta')`) for lists, as for posts | Loading every user's whole meta on each query was slow on big sites |
+| User meta aliases (`nickname`, `first_name`, `last_name`, `description`) | Returned whatever was stored | A string, or `null` when the stored value is not a string or number | The attributes are typed `?string` |
+| Roles and capabilities | Not available (#349, #526, #462, #546) | `roles()`, `hasRole()`, `capabilities()`, `hasCapability()`, `User::role()`, `assignRole()` and `removeRole()`; primitive capabilities only, no plugin filters or super admin (see the README) | Gate Laravel features on WordPress roles without a WordPress runtime |
 | `main_category` in `toArray()` / JSON | Appended to every serialization | Not appended; read `$post->main_category`, or `$post->append('main_category')` (or list it in `$appends` of your own `Post` subclass), after `with('taxonomies')` for lists | Serializing posts ran taxonomy queries for every post |
 
 ## 5. New things you get
@@ -104,7 +111,7 @@ If you have no `config/pressbridge.php` yet, PressBridge reads your old `config/
 - `Post::compose()`: write a complete post (author, schedule, terms, featured image, meta) in one call and one transaction, or edit a saved one with `Post::compose($post)`.
 - A table prefix per model (`$tablePrefix`), for tables outside the connection's prefix.
 - The `publishedIncludingOverdue()` scope; aliases can be written as well as read (`$post->title = 'New'` saves `post_title`).
-- Roles and capabilities: `hasRole()`, `hasCapability()`, `User::role()`.
+- Roles and capabilities: `roles()`, `hasRole()`, `capabilities()`, `hasCapability()`, `roleDefinitions()` and the `User::role()` scope read what WordPress stores, custom roles included; `assignRole()` and `removeRole()` write the rows the way WordPress does.
 - Application-password API auth.
 - `php artisan pressbridge:doctor`.
 - WooCommerce variations, customers and coupons.
