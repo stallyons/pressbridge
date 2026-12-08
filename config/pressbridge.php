@@ -1,0 +1,75 @@
+<?php
+
+use Thunder\Shortcode\Parser\RegularParser;
+
+return [
+
+    /*
+    | The database connection (from config/database.php) that PressBridge
+    | models use, unless a model sets its own $connection.
+    */
+    'connection' => 'wordpress',
+
+    /*
+    | Map custom post types to your own model classes, for example
+    | 'video' => App\Models\Video::class.
+    */
+    'post_types' => [],
+
+    /*
+    | Shortcode handlers, for example 'gallery' => App\Shortcodes\Gallery::class.
+    */
+    'shortcodes' => [],
+
+    /*
+    | The parser used to find shortcodes in post content.
+    */
+    'shortcode_parser' => RegularParser::class,
+
+    'auth' => [
+        // 'auto', 'wp-bcrypt' or 'phpass': the format used for new password hashes.
+        'hash_format' => 'auto',
+
+        // The WordPress version that shares your users table, e.g. '6.8'.
+        // Lets 'auto' pick the hash format that version writes.
+        'wordpress_version' => null,
+
+        // Upgrade old password hashes after a successful login.
+        'rehash_on_login' => false,
+
+        'application_passwords' => [
+            // Record last_used and last_ip when an application password is used.
+            'update_last_used' => false,
+        ],
+    ],
+
+    'acf' => [
+        // Make the ACF field reader available on models.
+        'enabled' => true,
+
+        // Folders holding ACF local JSON field-group files.
+        'json_paths' => [],
+    ],
+
+    'woocommerce' => [
+        // 'auto', 'hpos' or 'posts'. 'auto' reads the store's own setting.
+        'order_storage' => 'auto',
+    ],
+
+    'blocks' => [
+        // Your own block renderers, for example
+        // 'core/latest-posts' => App\Blocks\LatestPosts::class.
+        'renderers' => [],
+    ],
+
+    'content' => [
+        // The steps used to build rendered post content, in order.
+        'pipeline' => ['blocks', 'shortcodes', 'autop'],
+    ],
+
+    'compat' => [
+        // Let existing Corcel\... class names keep working.
+        'corcel_aliases' => false,
+    ],
+
+];

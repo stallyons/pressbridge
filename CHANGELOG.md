@@ -16,3 +16,4 @@ Work towards **2.0.0** (Laravel 9–13, PHP 8.0–8.5).
 - WordPress fixtures for 4.4 to 7.1 and password hash vectors recorded from each version.
 - Fixture profiles (named builds with plugins, a multisite mode and extra seed scripts) and a multisite network fixture; every fixture build now rejects long text that the seed did not write.
 - WooCommerce (posts and HPOS storage), ACF and multisite fixtures.
+- Laravel service provider (auto-discovered) and publishable `config/pressbridge.php` (`php artisan vendor:publish --tag=pressbridge-config`). Apps that still have `config/corcel.php` keep working: its `connection`, `post_types`, `shortcodes` and `shortcode_parser` are used until `config/pressbridge.php` is published.
