@@ -18,7 +18,7 @@ RUN if grep -qsE '(jessie|stretch|buster|bullseye)' /etc/apt/sources.list; then 
         echo 'Acquire::Check-Valid-Until "false";' > /etc/apt/apt.conf.d/99archive; \
     fi \
     && apt-get update \
-    && apt-get install -y --no-install-recommends --allow-unauthenticated ca-certificates curl unzip libzip-dev \
+    && apt-get install -y --no-install-recommends ca-certificates curl unzip libzip-dev \
     && rm -rf /var/lib/apt/lists/*
 
 RUN docker-php-ext-install mysqli zip \
