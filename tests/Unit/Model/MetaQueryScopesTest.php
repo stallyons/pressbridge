@@ -8,6 +8,7 @@ use Illuminate\Database\Capsule\Manager as Capsule;
 use Illuminate\Database\Connection;
 use Illuminate\Database\Eloquent\Builder;
 use InvalidArgumentException;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Stallyons\PressBridge\Database;
 use Stallyons\PressBridge\Model\Post;
 use Stallyons\PressBridge\Tests\Support\WordPressSchema;
@@ -131,6 +132,26 @@ class MetaQueryScopesTest extends TestCase
         $this->assertSame([6], $this->ids(Post::hasMeta('date', '2024-02-01', '>', 'DATE')));
     }
 
+    public function test_like_key_patterns_work_without_a_value(): void
+    {
+        $this->assertSame([5, 6], $this->ids(Post::hasMetaLike('auth%')));
+        $this->assertSame([5, 6], $this->ids(Post::hasMeta(['auth%'], null, 'LIKE')));
+        $this->assertSame([5], $this->ids(Post::hasMetaLike('_thumbnail_id')));
+    }
+
+    public function test_not_like_not_between_and_negated_lists(): void
+    {
+        // NOT LIKE: has the key author with a value not like the pattern. Post 5 is 'J. GROSSI'.
+        $this->assertSame([], $this->ids(Post::hasMeta('author', 'J%', 'NOT LIKE')));
+        $this->assertSame([5], $this->ids(Post::hasMeta('author', 'X%', 'NOT LIKE')));
+        // Prices: 1=5, 2=50, 3=500, 4=19.99 and 7. Outside 6..60: post 1 and post 3 only.
+        $this->assertSame([1, 3], $this->ids(Post::hasMeta('price', [6, 60], 'NOT BETWEEN', 'NUMERIC')));
+        // Only post 3 has featured.
+        $this->assertSame([1, 2, 4, 5, 6], $this->ids(Post::hasMeta(['featured'], null, 'NOT EXISTS')));
+        // No price (5, 6) and no featured (all but 3): 5 and 6.
+        $this->assertSame([5, 6], $this->ids(Post::query()->doesntHaveMeta(['price', 'featured'])));
+    }
+
     public function test_in_wraps_a_scalar(): void
     {
         $this->assertSame([1], $this->ids(Post::hasMeta('price', '5', 'IN', 'NUMERIC')));
@@ -141,6 +162,7 @@ class MetaQueryScopesTest extends TestCase
      *
      * @param  callable(): mixed  $call
      */
+    #[DataProvider('badArguments')]
     public function test_bad_arguments_never_reach_sql(callable $call): void
     {
         $this->db()->enableQueryLog();

@@ -173,6 +173,7 @@ trait MetaFields
     {
         $operator = MetaQuery::operator($operator);
         $cast = MetaQuery::cast($cast);
+        $like = $operator === 'LIKE' || $operator === 'NOT LIKE';
         $conditions = [];
 
         if (is_array($meta)) {
@@ -186,20 +187,20 @@ trait MetaFields
                         throw new InvalidArgumentException('A meta key in a list must be a string.');
                     }
 
-                    $conditions[] = [$item, $operator === 'NOT EXISTS' ? 'NOT EXISTS' : 'EXISTS', null];
+                    $conditions[] = [$item, $operator === 'NOT EXISTS' ? 'NOT EXISTS' : 'EXISTS', null, $like];
 
                     continue;
                 }
 
-                $conditions[] = array_merge([$key], $this->metaCondition($operator, $item, $cast));
+                $conditions[] = array_merge([$key], $this->metaCondition($operator, $item, $cast), [$like]);
             }
         } else {
-            $conditions[] = array_merge([$meta], $this->metaCondition($operator, $value, $cast));
+            $conditions[] = array_merge([$meta], $this->metaCondition($operator, $value, $cast), [$like]);
         }
 
-        foreach ($conditions as [$key, $op, $operand]) {
-            $test = function (Builder $related) use ($key, $op, $operand, $cast): void {
-                $likeKey = ($op === 'LIKE' || $op === 'NOT LIKE') && str_contains($key, '%');
+        foreach ($conditions as [$key, $op, $operand, $like]) {
+            $test = function (Builder $related) use ($key, $op, $operand, $cast, $like): void {
+                $likeKey = $like && str_contains($key, '%');
                 $related->where($related->qualifyColumn('meta_key'), $likeKey ? 'like' : '=', $key);
 
                 if ($op === 'EXISTS' || $op === 'NOT EXISTS') {

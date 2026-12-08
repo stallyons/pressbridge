@@ -88,7 +88,8 @@ class MetaQueryTest extends IntegrationTestCase
     public function test_in_between_not_exists_match_sql(): void
     {
         $db = Capsule::connection('wordpress');
-        $cast = 'CAST(m.meta_value AS DECIMAL(20,6))';
+        // Aliases get the connection prefix, so wrap the column through the grammar.
+        $cast = 'CAST('.$db->getQueryGrammar()->wrap('m.meta_value').' AS DECIMAL(20,6))';
 
         $truth = function (string $condition, array $bindings) use ($db, $cast): array {
             $ids = $db->table('posts as p')
