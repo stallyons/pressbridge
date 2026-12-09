@@ -120,8 +120,6 @@ class DocCoverageTest extends TestCase
         $this->assertContains('docs/moving-from-corcel.md', $relative);
 
         foreach ($relative as $file) {
-            $this->assertNotContains($file, ['docs/srs.md', 'docs/functional-specification.md', 'docs/launch-plan.md']);
-            $this->assertStringStartsNotWith('docs/research/', $file);
             $this->assertMatchesRegularExpression('~^(README\.md|docs/moving-from-corcel\.md|docs/guide/[^/]+\.md)$~', $file);
         }
     }
