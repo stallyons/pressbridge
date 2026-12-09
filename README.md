@@ -691,6 +691,19 @@ use Stallyons\PressBridge\WooCommerce\Model\Order;
 $orders = Order::status('wc-completed')->with('items')->latest('date_created')->get();
 ```
 
+### Options
+
+```php
+use Stallyons\PressBridge\Model\Option;
+
+$url = Option::get('siteurl');                  // null when the option does not exist
+$some = Option::asArray(['siteurl', 'blogname']); // name => value
+Option::add('my_settings', ['enabled' => true]);   // stored the way WordPress stores it
+Option::add('my_flag', 'x', 'no');                 // optional autoload value
+```
+
+Serialized values are unserialized for you; objects are never instantiated. `autoload` is written only when you pass it, so the column default applies (WordPress changed its accepted values in 6.6, so check your site's before passing one). `add()` throws `Illuminate\Database\QueryException` when the name already exists (unique key).
+
 ### Several WordPress databases
 
 Models use the connection named in `pressbridge.connection` (default `wordpress`; set it to `null` to use your app's default connection). Point one model class, or one query, at another database:

@@ -215,6 +215,7 @@ class SerializationTest extends TestCase
     public function test_closures_cannot_be_stored(): void
     {
         $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('A Closure cannot be stored in the database.');
 
         Serialization::toStorage(fn () => 1);
     }
