@@ -330,7 +330,7 @@ class User extends Model implements Authenticatable, CanResetPassword
      * held for an unsaved user. The stored value carries a fingerprint of
      * the password hash it was written with; once the password changes,
      * here or in WordPress, the token reads null. A stored value without a
-     * fingerprint reads null too.
+     * fingerprint, or a user loaded without user_pass, reads null too.
      */
     public function getRememberToken(): ?string
     {
@@ -347,7 +347,8 @@ class User extends Model implements Authenticatable, CanResetPassword
         $value = (string) $value;
         $cut = strrpos($value, '|');
 
-        if ($cut === false || $cut === 0) {
+        // Without the password hash loaded (a partial select) the token can't be checked.
+        if ($cut === false || $cut === 0 || ! $this->passwordLoaded()) {
             return null;
         }
 
@@ -360,7 +361,8 @@ class User extends Model implements Authenticatable, CanResetPassword
      * Writes the token to usermeta now, or after the first successful save
      * of an unsaved user, with a fingerprint of the password hash it is
      * valid for. Null deletes it. Throws RuntimeException when a meta model
-     * event cancels the write on a saved user.
+     * event cancels the write on a saved user, or when the user was loaded
+     * without user_pass, so the token can't be bound to the password.
      *
      * @param  string|null  $value
      */
@@ -675,6 +677,13 @@ class User extends Model implements Authenticatable, CanResetPassword
         parent::finishSave($options);
 
         if ($this->heldRememberToken !== null && $this->exists) {
+            // Created without a password: bind the token to the hash the row now holds.
+            if (! $this->passwordLoaded()) {
+                $stored = $this->newQueryWithoutScopes()->whereKey($this->getKey())->value('user_pass');
+                $this->attributes['user_pass'] = is_string($stored) ? $stored : '';
+                $this->syncOriginalAttribute('user_pass');
+            }
+
             if ($this->writeRememberToken($this->heldRememberToken)) {
                 $this->heldRememberToken = null;
             }
@@ -710,7 +719,22 @@ class User extends Model implements Authenticatable, CanResetPassword
      */
     private function rememberFingerprint(#[\SensitiveParameter] string $token): string
     {
+        if (! $this->passwordLoaded()) {
+            throw new RuntimeException(sprintf(
+                'The remember token of user %s was not saved: the user was loaded without user_pass.',
+                (string) $this->getKey()
+            ));
+        }
+
         return substr(hash_hmac('sha256', $this->getAuthPassword(), $token), 0, self::REMEMBER_FINGERPRINT_LENGTH);
+    }
+
+    /**
+     * Whether the user_pass column was loaded (a partial select leaves it out).
+     */
+    private function passwordLoaded(): bool
+    {
+        return is_string($this->attributes['user_pass'] ?? null);
     }
 
     private function stringMeta(string $key): ?string

@@ -454,6 +454,22 @@ class AuthUserProviderTest extends TestCase
      */
     #[Group('TC-072')]
     #[Group('TC-079')]
+    public function test_the_raw_stored_value_is_not_a_token(): void
+    {
+        (new AuthUserProvider)->updateRememberToken(User::findOrFail(1), 'kept-token');
+        $stored = $this->connection()->table('usermeta')->where('user_id', 1)->where('meta_key', self::KEY)->value('meta_value');
+        $this->assertIsString($stored);
+        $this->assertStringStartsWith('kept-token|', $stored);
+
+        $this->assertNull((new AuthUserProvider)->retrieveByToken(1, $stored));
+    }
+
+    /**
+     * @group TC-072
+     * @group TC-079
+     */
+    #[Group('TC-072')]
+    #[Group('TC-079')]
     public function test_a_token_stored_without_a_fingerprint_is_refused(): void
     {
         $this->connection()->table('usermeta')->insert(['user_id' => 1, 'meta_key' => self::KEY, 'meta_value' => 'bare-token']);

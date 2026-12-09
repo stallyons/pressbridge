@@ -274,6 +274,10 @@ class HashFormatTest extends TestCase
         $this->assertSame(WordPressHasher::FORMAT_WP_BCRYPT, HashFormat::for(new User));
     }
 
+    /**
+     * @group TC-079
+     */
+    #[Group('TC-079')]
     public function test_the_default_clock_caches_a_negative_answer(): void
     {
         $connection = $this->capsule->getConnection('wordpress');

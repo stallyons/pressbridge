@@ -366,6 +366,10 @@ class UserRememberTokenTest extends TestCase
         $this->assertNull(User::findOrFail(7)->getRememberToken());
     }
 
+    /**
+     * @group TC-079
+     */
+    #[Group('TC-079')]
     public function test_a_token_containing_the_separator_round_trips(): void
     {
         User::findOrFail(7)->setRememberToken('a|b');
@@ -373,6 +377,10 @@ class UserRememberTokenTest extends TestCase
         $this->assertSame('a|b', User::findOrFail(7)->getRememberToken());
     }
 
+    /**
+     * @group TC-079
+     */
+    #[Group('TC-079')]
     public function test_a_held_token_is_fingerprinted_with_the_password_it_was_saved_with(): void
     {
         $user = new User;
@@ -380,6 +388,67 @@ class UserRememberTokenTest extends TestCase
         $user->save();
 
         $this->assertSame(['x'], $this->storedTokens((int) $user->ID));
+        $this->assertSame('x', User::findOrFail((int) $user->ID)->getRememberToken());
+    }
+
+    /**
+     * @group TC-079
+     */
+    #[Group('TC-079')]
+    public function test_writing_a_token_without_the_password_loaded_throws_without_the_token(): void
+    {
+        $user = User::query()->select(['ID', 'user_login'])->findOrFail(7);
+        $thrown = null;
+
+        try {
+            $user->setRememberToken('secret-token-sentinel');
+        } catch (RuntimeException $e) {
+            $thrown = $e;
+        }
+
+        $this->assertInstanceOf(RuntimeException::class, $thrown);
+        $this->assertStringNotContainsString('secret-token-sentinel', $thrown->getMessage());
+        $this->assertStringContainsString('user_pass', $thrown->getMessage());
+        $this->assertSame([], $this->storedValues(7));
+    }
+
+    /**
+     * @group TC-079
+     */
+    #[Group('TC-079')]
+    public function test_reading_a_token_without_the_password_loaded_gives_null(): void
+    {
+        User::findOrFail(7)->setRememberToken('abc');
+        $this->assertSame('abc', User::findOrFail(7)->getRememberToken());
+
+        $this->assertNull(User::query()->select(['ID', 'user_login'])->findOrFail(7)->getRememberToken());
+    }
+
+    /**
+     * @group TC-079
+     */
+    #[Group('TC-079')]
+    public function test_deleting_a_token_without_the_password_loaded_still_works(): void
+    {
+        User::findOrFail(7)->setRememberToken('abc');
+
+        User::query()->select(['ID', 'user_login'])->findOrFail(7)->setRememberToken(null);
+
+        $this->assertSame([], $this->storedValues(7));
+    }
+
+    /**
+     * @group TC-079
+     */
+    #[Group('TC-079')]
+    public function test_a_held_token_on_a_user_created_without_a_password_is_bound_to_the_stored_one(): void
+    {
+        $user = new User;
+        $user->forceFill(['user_login' => 'bob', 'remember_token' => 'x']);
+        $this->assertTrue($user->save());
+
+        $this->assertSame(['x'], $this->storedTokens((int) $user->ID));
+        $this->assertSame('x', $user->getRememberToken());
         $this->assertSame('x', User::findOrFail((int) $user->ID)->getRememberToken());
     }
 }
