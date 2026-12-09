@@ -7,7 +7,6 @@ Posts, pages, meta, taxonomies, users, comments, menus and WooCommerce (includin
 <a href="https://packagist.org/packages/stallyons/pressbridge"><img src="https://img.shields.io/packagist/v/stallyons/pressbridge.svg?style=flat-square&label=packagist" alt="Latest Version on Packagist"></a>
 <a href="https://github.com/stallyons/pressbridge/actions/workflows/tests.yml"><img src="https://img.shields.io/github/actions/workflow/status/stallyons/pressbridge/tests.yml?branch=develop&label=tests&style=flat-square" alt="Tests"></a>
 <a href="https://github.com/stallyons/pressbridge/actions/workflows/static-analysis.yml"><img src="https://img.shields.io/github/actions/workflow/status/stallyons/pressbridge/static-analysis.yml?branch=develop&label=phpstan&style=flat-square" alt="PHPStan"></a>
-<a href="https://codecov.io/gh/stallyons/pressbridge"><img src="https://img.shields.io/codecov/c/github/stallyons/pressbridge?style=flat-square" alt="Coverage"></a>
 <a href="https://packagist.org/packages/stallyons/pressbridge"><img src="https://img.shields.io/packagist/dt/stallyons/pressbridge.svg?style=flat-square" alt="Total Downloads"></a>
 <a href="https://packagist.org/packages/stallyons/pressbridge"><img src="https://img.shields.io/packagist/dependency-v/stallyons/pressbridge/php?style=flat-square" alt="PHP Version"></a>
 <img src="https://img.shields.io/badge/Laravel-9%20%E2%86%92%2013-FF2D20?style=flat-square&logo=laravel&logoColor=white" alt="Laravel 9 to 13">
@@ -19,7 +18,7 @@ Posts, pages, meta, taxonomies, users, comments, menus and WooCommerce (includin
 
 ---
 
-> **Status:** in development. The first release (2.0.0, for Laravel 9–13) is being built in the open. Star the repo to follow along.
+> **Status:** beta. 2.0.0 (Laravel 9–13) is in beta; see the [changelog](CHANGELOG.md). Try it and [tell us how it went](https://github.com/stallyons/pressbridge/issues/new/choose).
 
 ## Why PressBridge?
 
@@ -28,9 +27,9 @@ Posts, pages, meta, taxonomies, users, comments, menus and WooCommerce (includin
 | | Corcel | PressBridge |
 |---|---|---|
 | Laravel 13 | ❌ | ✅ |
-| WordPress 6.8+ password logins (`$wp$2y$`) | ❌ (#655) | ✅ |
+| WordPress 6.8+ password logins (`$wp$2y$`) | ❌ ([#655](https://github.com/corcel/corcel/issues/655)) | ✅ |
 | WooCommerce HPOS orders | ❌ | ✅ |
-| ACF fields | separate package, last released 2020 | planned for 2.1 |
+| ACF fields | separate package, last released 2020 | planned for 2.1; [simple fields readable now](#using-acf-before-21) |
 | Application-password API auth | ❌ | ✅ |
 | `deleteMeta`, `orderByMeta`, meta casts | ❌ | ✅ |
 | Roles and capabilities | ❌ | ✅ |
@@ -44,17 +43,30 @@ PressBridge 2.x needs PHP 8.0 or later and Laravel 9 to 13 (or no framework at a
 composer require stallyons/pressbridge
 ```
 
-The service provider is discovered automatically. Publishing the config is optional; every key you leave out keeps its default:
+While 2.0.0 is in beta, ask for the beta explicitly: `composer require stallyons/pressbridge:^2.0@beta`.
+
+**Laravel:** the service provider is discovered automatically. Publishing the config is optional; every key you leave out keeps its default:
 
 ```bash
 php artisan vendor:publish --tag=pressbridge-config
+```
+
+**Plain PHP:** the same `composer require`, then connect once at startup and use the models (see [Connections](docs/guide/connections.md#without-laravel)):
+
+```php
+use Stallyons\PressBridge\Database;
+use Stallyons\PressBridge\Model\Post;
+
+Database::connect(['host' => '127.0.0.1', 'database' => 'wordpress', 'username' => 'root', 'password' => '', 'prefix' => 'wp_']);
+
+echo Post::published()->count();
 ```
 
 ## Quick start
 
 These steps take a new Laravel app to a page that lists your WordPress posts. They need nothing but the app and your WordPress database.
 
-**1. Install the package** in your Laravel app. There is no config to publish for this:
+**1. Install the package** in your Laravel app (add `:^2.0@beta` during the beta). There is no config to publish for this:
 
 ```bash
 composer require stallyons/pressbridge
@@ -163,14 +175,26 @@ $post->comments()->approved()->topLevel()->get();
 **[Users and authentication](docs/guide/users-and-auth.md):** users, roles and capabilities, every WordPress password format, Laravel logins and application-password API auth.
 
 ```php
-$user->hasCapability('edit_others_posts');
+// config/auth.php: log in WordPress users
+'providers' => [
+    'users' => [
+        'driver' => 'pressbridge',
+        'model'  => Stallyons\PressBridge\Model\User::class,
+    ],
+],
+```
+
+```php
 Auth::attempt(['email' => 'jane@example.com', 'password' => 'secret']); // any WordPress hash format
+$user->hasCapability('edit_others_posts');
 ```
 
 **[WooCommerce](docs/guide/woocommerce.md):** products, variations, orders on HPOS or classic storage with the same code, items, coupons and customers.
 
 ```php
-Order::completed()->withDetails()->latest()->paginate(20);
+use Stallyons\PressBridge\WooCommerce\Model\Order;
+
+Order::completed()->withDetails()->latest()->paginate(20); // storage detected per store
 ```
 
 **[Options and menus](docs/guide/options-and-menus.md):** site options, and menus as the nested tree visitors see.
@@ -183,8 +207,20 @@ Menu::location('header')->first()?->tree();
 **[Connections](docs/guide/connections.md):** several WordPress databases, and PressBridge without Laravel.
 
 ```php
-Database::connect(['host' => '127.0.0.1', 'database' => 'wordpress', 'username' => 'root', 'password' => '', 'prefix' => 'wp_']);
+Post::on('wordpress_blog')->published()->get();
 ```
+
+## Using ACF before 2.1
+
+Full ACF support arrives in 2.1. Until then, ACF (free) keeps each field's value in post, term or user meta under the field's name (with a `_name` row holding the field key), so simple fields read through the meta API:
+
+```php
+$post->meta->subtitle;      // "My subtitle": text, textarea, email, URL, select, radio
+$post->getMeta('subtitle'); // the same
+$term->meta->color;         // term and user fields work the same way
+```
+
+Values come back raw, as ACF stores them, not formatted: a number as a string (`"42"`), true/false as `"1"` or `"0"`, an image or post object as an ID (`"37"`), a relationship, checkbox or multiple select as an array of strings (`["39", "6"]`), a date as `"20260115"`, and a group's sub fields under `groupname_subfieldname`. ACF Pro fields (repeaters, flexible content, galleries) are not covered before 2.1.
 
 ## Compatibility
 
@@ -206,16 +242,17 @@ Laravel 9 and 10 no longer get upstream security fixes either, and recent Compos
 | Platform | Versions tested |
 |---|---|
 | WordPress | 4.4 → 7.1 |
-| WooCommerce | 3.x posts storage and 8.2+ HPOS |
-| ACF | planned for 2.1 |
+| WooCommerce | 3.9 and 11.3 with orders as posts; 11.3 with HPOS (the default for new stores since 8.2) |
+| ACF | 6.8 (free) as raw meta, see [Using ACF before 2.1](#using-acf-before-21); full support planned for 2.1 |
 | Databases | MySQL 5.7 / 8.4, MariaDB 10.11 / 11 |
 
 ## Coming from Corcel?
 
-Read **[Moving from Corcel](docs/moving-from-corcel.md)**. It's mostly a find-and-replace of `Corcel\` with `Stallyons\PressBridge\`, or you can turn on the Corcel aliases and change nothing:
+Read **[Moving from Corcel](docs/moving-from-corcel.md)**. It's mostly a find-and-replace of `Corcel\` with `Stallyons\PressBridge\`. Or keep your `Corcel\` imports: remove Corcel, publish `config/pressbridge.php`, copy your `connection` from `config/corcel.php` into it, and turn on the aliases:
 
 ```php
 // config/pressbridge.php
+'connection' => 'corcel',          // the connection your config/corcel.php named
 'compat' => [
     'corcel_aliases' => true,
 ],
@@ -249,7 +286,7 @@ See [Doctor](docs/guide/doctor.md) for every check and how to run it without Lar
 composer test
 ```
 
-The suite runs against real WordPress database fixtures from WordPress 4.4 to 7.1.
+The suite runs against real WordPress database fixtures from WordPress 4.4 to 7.1. The database tests need a MySQL or MariaDB server (`DB_HOST`, `DB_PORT`, `DB_USERNAME`, `DB_PASSWORD`) and are skipped without one; see [CONTRIBUTING.md](CONTRIBUTING.md) for the Docker setup.
 
 ### Performance and compatibility testing
 
@@ -276,6 +313,12 @@ composer roundtrip 7.1 -- --db=mysql:8.4   # another local database service
 ```
 
 Benchmarks run on one CI cell; the round-trip runs as its own job (4.4, 5.9, 6.8, 7.1) on every push to `develop` and on manual runs.
+
+## Getting help
+
+- **How do I…?** The [guide](docs/README.md) covers each area in depth.
+- **Something broken or missing?** [Open an issue](https://github.com/stallyons/pressbridge/issues/new/choose) (bug report, feature request or beta feedback). Paste the output of `php artisan pressbridge:doctor`.
+- **Security problem?** Report it privately; see [Security](#security).
 
 ## Contributing
 
