@@ -9,7 +9,6 @@ use Illuminate\Database\Connection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\LazyLoadingViolationException;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Fluent;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use Stallyons\PressBridge\Database;
@@ -442,6 +441,39 @@ class ProductTest extends TestCase
      * @group TC-102
      */
     #[Group('TC-102')]
+    public function test_serializing_simple_products_needs_only_their_meta(): void
+    {
+        $this->product(60, 'simple', ['_regular_price' => '10.00', '_sale_price' => '', '_price' => '10.00']);
+        $this->product(61, 'simple', ['_regular_price' => '12.00', '_price' => '12.00']);
+        Model::preventLazyLoading();
+        $products = Product::query()->with('meta')->whereIn('ID', [60, 61])->orderBy('ID')->get();
+
+        $this->startCounting();
+        $array = $products->toArray();
+
+        $this->assertSame(0, $this->queries());
+        $this->assertSame([false, false], array_column($array, 'on_sale'));
+    }
+
+    /**
+     * @group TC-102
+     */
+    #[Group('TC-102')]
+    public function test_product_type_scope_paginates(): void
+    {
+        $page = Product::productType('variable')->with('variations')->orderBy('ID')->paginate(1);
+
+        $this->assertSame(2, $page->total());
+        $this->assertSame([11], $page->getCollection()->map(static fn ($p): int => (int) $p->ID)->all());
+        $first = $page->getCollection()->first();
+        $this->assertInstanceOf(Product::class, $first);
+        $this->assertSame([22, 21, 23], $first->variations->map(static fn ($v): int => (int) $v->ID)->all());
+    }
+
+    /**
+     * @group TC-102
+     */
+    #[Group('TC-102')]
     public function test_variable_product_on_sale_uses_eager_loaded_variations(): void
     {
         $products = Product::query()
@@ -567,10 +599,12 @@ class ProductTest extends TestCase
         $attributes = $this->find(10)->attributes;
 
         $this->assertInstanceOf(Collection::class, $attributes);
-        $this->assertSame(['pa_color', 'size'], $attributes->keys()->all());
+        $this->assertSame(['color', 'Size'], $attributes->keys()->all());
+        $this->assertContainsOnlyInstancesOf(ProductAttribute::class, $attributes);
 
-        $color = $attributes->get('pa_color');
+        $color = $attributes->get('color');
         $this->assertInstanceOf(ProductAttribute::class, $color);
+        $this->assertTrue($color->exists);
         $this->assertSame('color', $color->slug);
         $this->assertSame('Color', $color->name);
         $this->assertSame('select', $color->type);
@@ -582,15 +616,60 @@ class ProductTest extends TestCase
         $this->assertSame(0, $color->position);
         $this->assertTrue($color->is_visible);
         $this->assertFalse($color->is_variation);
+        $this->assertTrue($color->is_taxonomy);
+        $this->assertSame('pa_color', $color->taxonomy());
 
-        $size = $attributes->get('size');
-        $this->assertInstanceOf(Fluent::class, $size);
+        $size = $attributes->get('Size');
+        $this->assertInstanceOf(ProductAttribute::class, $size);
+        $this->assertFalse($size->exists);
         $this->assertSame('Size', $size->name);
+        $this->assertSame('size', $size->slug);
         $this->assertSame(['S', 'M'], $size->options);
+        $this->assertSame([], $size->terms->all());
         $this->assertSame(1, $size->position);
         $this->assertFalse($size->is_visible);
         $this->assertFalse($size->is_variation);
         $this->assertFalse($size->is_taxonomy);
+        $this->assertNull($size->taxonomy());
+    }
+
+    /**
+     * @group TC-102
+     */
+    #[Group('TC-102')]
+    public function test_every_attribute_entry_has_terms(): void
+    {
+        $slugs = [];
+
+        foreach ($this->find(10)->attributes as $name => $attribute) {
+            $slugs[$name] = $attribute->terms->pluck('slug')->all();
+        }
+
+        $this->assertSame(['color' => ['red', 'blue'], 'Size' => []], $slugs);
+    }
+
+    /**
+     * @group TC-102
+     */
+    #[Group('TC-102')]
+    public function test_a_global_attribute_wins_over_a_custom_one_with_its_name(): void
+    {
+        $custom = ['name' => 'color', 'value' => 'Pink', 'position' => 0, 'is_visible' => 1, 'is_variation' => 0, 'is_taxonomy' => 0];
+        $global = ['name' => 'pa_color', 'value' => '', 'position' => 1, 'is_visible' => 1, 'is_variation' => 0, 'is_taxonomy' => 1];
+        $this->db()->table('term_relationships')->insert(['object_id' => 15, 'term_taxonomy_id' => 107, 'term_order' => 0]);
+        $this->db()->table('term_relationships')->insert(['object_id' => 16, 'term_taxonomy_id' => 107, 'term_order' => 0]);
+        $this->meta(15, ['_product_attributes' => serialize(['color' => $custom, 'pa_color' => $global])]);
+        $this->meta(16, ['_product_attributes' => serialize(['pa_color' => $global, 'color' => $custom])]);
+
+        foreach ([15, 16] as $id) {
+            $attributes = $this->find($id)->attributes;
+
+            $this->assertSame(['color'], $attributes->keys()->all());
+            $color = $attributes->get('color');
+            $this->assertInstanceOf(ProductAttribute::class, $color);
+            $this->assertTrue($color->is_taxonomy);
+            $this->assertSame(['red'], $color->options);
+        }
     }
 
     /**
@@ -606,11 +685,16 @@ class ProductTest extends TestCase
 
         $attributes = $this->find(15)->attributes;
 
-        $size = $attributes->get('pa_size');
-        $this->assertInstanceOf(Fluent::class, $size);
-        $this->assertSame('pa_size', $size->name);
+        $this->assertSame(['size'], $attributes->keys()->all());
+        $size = $attributes->get('size');
+        $this->assertInstanceOf(ProductAttribute::class, $size);
+        $this->assertFalse($size->exists);
+        $this->assertSame('size', $size->slug);
+        $this->assertSame('size', $size->name);
         $this->assertSame(['large'], $size->options);
+        $this->assertSame(['large'], $size->terms->pluck('slug')->all());
         $this->assertTrue($size->is_taxonomy);
+        $this->assertSame('pa_size', $size->taxonomy());
     }
 
     /**
@@ -757,7 +841,7 @@ class ProductTest extends TestCase
         $this->assertSame([12], $product->groupedProducts()->map(static fn ($p): int => (int) $p->ID)->all());
 
         $other = $this->find(41)->attributes;
-        $this->assertSame(['x'], $other->keys()->all());
+        $this->assertSame(['X'], $other->keys()->all());
 
         gc_collect_cycles();
         $this->assertFalse(WakeupProbe::$touched);
@@ -795,7 +879,7 @@ class ProductTest extends TestCase
         $this->assertTrue($product->on_sale);
         $this->assertSame('wp_2_', $product->variations->first()?->getTablePrefix());
 
-        $shade = $product->attributes->get('pa_shade');
+        $shade = $product->attributes->get('shade');
         $this->assertInstanceOf(ProductAttribute::class, $shade);
         $this->assertSame('Shade', $shade->name);
         $this->assertSame(['green'], $shade->options);

@@ -15,8 +15,10 @@ use Stallyons\PressBridge\Model\Term;
  * "pa_" + attribute_name.
  *
  * Read through Product::$attributes, it also carries the product's own
- * settings for the attribute: its terms and options (the term slugs), its
- * position and whether it is visible and used for variations.
+ * settings for the attribute: its terms, its options, its position and
+ * whether it is visible and used for variations. A product's custom
+ * attribute, or a global one whose definition row was deleted, comes as
+ * an unsaved instance (exists is false) with the same fields.
  *
  * Portions adapted from Corcel (MIT), see THIRD_PARTY_NOTICES.md
  *
@@ -36,6 +38,7 @@ use Stallyons\PressBridge\Model\Term;
  * @property-read int $position
  * @property-read bool $is_visible
  * @property-read bool $is_variation
+ * @property-read bool $is_taxonomy
  */
 class ProductAttribute extends Model
 {
@@ -58,6 +61,16 @@ class ProductAttribute extends Model
      * @var array{position: int, visible: bool, variation: bool}
      */
     private array $productSettings = ['position' => 0, 'visible' => false, 'variation' => false];
+
+    /** Whether the attribute's values are terms of a "pa_" taxonomy. */
+    private bool $isTaxonomy = true;
+
+    /**
+     * A custom attribute's own options; null: the slugs of the terms.
+     *
+     * @var list<string>|null
+     */
+    private ?array $customOptions = null;
 
     /** @var array<string, string> */
     protected static $aliases = [
@@ -91,11 +104,27 @@ class ProductAttribute extends Model
     }
 
     /**
-     * The taxonomy that holds the attribute's terms ("pa_color").
+     * The taxonomy that holds the attribute's terms ("pa_color"), or null
+     * for a custom attribute.
      */
-    public function taxonomy(): string
+    public function taxonomy(): ?string
     {
-        return self::TAXONOMY_PREFIX.(string) $this->getAttribute('attribute_name');
+        return $this->isTaxonomy ? self::TAXONOMY_PREFIX.(string) $this->getAttribute('attribute_name') : null;
+    }
+
+    /**
+     * Makes this instance a custom attribute of a product, with its own
+     * options and no terms.
+     *
+     * @internal Called by Product when it reads its attributes.
+     *
+     * @param  list<string>  $options
+     */
+    public function setCustomOptions(array $options): void
+    {
+        $this->isTaxonomy = false;
+        $this->customOptions = $options;
+        $this->terms = new Collection;
     }
 
     /**
@@ -119,12 +148,17 @@ class ProductAttribute extends Model
     }
 
     /**
-     * The slugs of the product's terms of this attribute.
+     * The product's values of this attribute: the slugs of its terms, or a
+     * custom attribute's own values.
      *
      * @return list<string>
      */
     public function getOptionsAttribute(): array
     {
+        if ($this->customOptions !== null) {
+            return $this->customOptions;
+        }
+
         $options = [];
 
         foreach ($this->terms as $term) {
@@ -147,5 +181,10 @@ class ProductAttribute extends Model
     public function getIsVariationAttribute(): bool
     {
         return $this->productSettings['variation'];
+    }
+
+    public function getIsTaxonomyAttribute(): bool
+    {
+        return $this->isTaxonomy;
     }
 }

@@ -11,7 +11,6 @@ use Illuminate\Database\Eloquent\Relations\Pivot;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection as BaseCollection;
-use Illuminate\Support\Fluent;
 use Stallyons\PressBridge\Model\Attachment;
 use Stallyons\PressBridge\Model\Post;
 use Stallyons\PressBridge\Model\Taxonomy;
@@ -31,7 +30,7 @@ use Stallyons\PressBridge\WooCommerce\Model\Concerns\ProductPricing;
  * Portions adapted from Corcel (MIT), see THIRD_PARTY_NOTICES.md
  *
  * @property-read string|null $type The product type slug; writing type still writes post_type.
- * @property-read BaseCollection<string, ProductAttribute|Fluent<string, mixed>> $attributes
+ * @property-read BaseCollection<string, ProductAttribute> $attributes
  * @property-read Collection<int, Product> $crosssells
  * @property-read Collection<int, Product> $upsells
  * @property-read Collection<int, Attachment> $gallery
@@ -214,10 +213,13 @@ class Product extends Post
     }
 
     /**
-     * Whether the product is on sale now. A variable product is on sale when
-     * any of its published variations is; the variations come from the
-     * loaded relation, else one lazy load (variations with their meta).
-     * Other products follow the rule in onSaleByOwnPrices().
+     * Whether the product is on sale now, by the rule in
+     * onSaleByOwnPrices(). A product without a numeric regular price (a
+     * variable product's parent stores none) is on sale when it is a
+     * variable product and any of its published variations is; the
+     * variations come from the loaded relation, else one lazy load
+     * (variations with their meta). So a product with a regular price
+     * reads only its meta, and lists of them serialize without lazy loads.
      */
     public function getOnSaleAttribute(): bool
     {
@@ -225,7 +227,7 @@ class Product extends Post
             return true;
         }
 
-        if ($this->getTypeAttribute() !== 'variable') {
+        if (is_numeric($this->scalarMeta('_regular_price')) || $this->getTypeAttribute() !== 'variable') {
             return false;
         }
 
@@ -259,20 +261,26 @@ class Product extends Post
     }
 
     /**
-     * The product's attributes (meta _product_attributes), keyed by name
-     * ("pa_color", or a custom attribute's name), in stored order.
+     * The product's attributes (meta _product_attributes), in stored order,
+     * keyed as Corcel keys them: a global attribute by its name without
+     * "pa_" ("color"), a custom attribute by its stored name ("Size"). When
+     * a custom attribute has a global one's key, the global one wins.
      *
-     * A global attribute (a "pa_" taxonomy with a definition) is a
-     * ProductAttribute with the product's terms. A custom attribute, or a
-     * global one whose definition was deleted, is a Fluent with name,
-     * options (list of strings), position, is_visible, is_variation and
-     * is_taxonomy.
+     * Every entry is a ProductAttribute with terms, options, position,
+     * is_visible, is_variation and is_taxonomy:
+     * - a global attribute is its definition row, with the product's terms
+     *   (options are their slugs);
+     * - a global attribute whose definition row was deleted is an unsaved
+     *   instance with the product's terms; its name is its slug;
+     * - a custom attribute is an unsaved instance with no terms; its name
+     *   is the stored name and its options are the stored "|"-separated
+     *   values.
      *
      * The definitions are read with one query per read, only when the
      * product has global attributes; the terms come from the product's
      * taxonomies relation.
      *
-     * @return BaseCollection<string, ProductAttribute|Fluent<string, mixed>>
+     * @return BaseCollection<string, ProductAttribute>
      */
     public function getAttributesAttribute(): BaseCollection
     {
@@ -290,41 +298,46 @@ class Product extends Post
             }
         }
 
-        $taxonomies = array_keys(array_filter($rows, static fn (array $row): bool => self::flag($row['is_taxonomy'] ?? null)));
+        $taxonomies = array_keys(array_filter(
+            $rows,
+            static fn (array $row, string $key): bool => self::flag($row['is_taxonomy'] ?? null)
+                && str_starts_with($key, ProductAttribute::TAXONOMY_PREFIX)
+                && strlen($key) > strlen(ProductAttribute::TAXONOMY_PREFIX),
+            ARRAY_FILTER_USE_BOTH
+        ));
         $definitions = $this->attributeDefinitions($taxonomies);
         $terms = $taxonomies === [] ? [] : $this->termsByTaxonomy();
         $attributes = [];
+        $globalKeys = [];
 
         foreach ($rows as $key => $row) {
-            $position = is_numeric($row['position'] ?? null) ? (int) $row['position'] : 0;
-            $visible = self::flag($row['is_visible'] ?? null);
-            $variation = self::flag($row['is_variation'] ?? null);
             $isTaxonomy = in_array($key, $taxonomies, true);
-            $definition = $isTaxonomy ? ($definitions[$key] ?? null) : null;
 
-            if ($definition !== null) {
-                $attribute = $definition->newFromBuilder($definition->getAttributes());
+            if ($isTaxonomy) {
+                $name = substr($key, strlen(ProductAttribute::TAXONOMY_PREFIX));
+                $definition = $definitions[$key] ?? null;
+                $attribute = $definition !== null
+                    ? $definition->newFromBuilder($definition->getAttributes())
+                    : $this->unsavedAttribute($name, $name);
                 $attribute->setTerms(new BaseCollection($terms[$key] ?? []));
-                $attribute->setProductSettings($position, $visible, $variation);
-                $attributes[$key] = $attribute;
+                $globalKeys[$name] = true;
+            } else {
+                $name = is_string($row['name'] ?? null) && $row['name'] !== '' ? $row['name'] : $key;
 
-                continue;
+                if (isset($globalKeys[$name])) {
+                    continue;
+                }
+
+                $attribute = $this->unsavedAttribute($key, $name);
+                $attribute->setCustomOptions(self::customOptions($row['value'] ?? null));
             }
 
-            $options = $isTaxonomy
-                ? array_map(static fn (Term $term): string => (string) $term->getAttribute('slug'), $terms[$key] ?? [])
-                : self::customOptions($row['value'] ?? null);
-
-            /** @var Fluent<string, mixed> $plain */
-            $plain = new Fluent([
-                'name' => is_string($row['name'] ?? null) && $row['name'] !== '' ? $row['name'] : $key,
-                'options' => $options,
-                'position' => $position,
-                'is_visible' => $visible,
-                'is_variation' => $variation,
-                'is_taxonomy' => $isTaxonomy,
-            ]);
-            $attributes[$key] = $plain;
+            $attribute->setProductSettings(
+                is_numeric($row['position'] ?? null) ? (int) $row['position'] : 0,
+                self::flag($row['is_visible'] ?? null),
+                self::flag($row['is_variation'] ?? null)
+            );
+            $attributes[$name] = $attribute;
         }
 
         return new BaseCollection($attributes);
@@ -397,6 +410,17 @@ class Product extends Post
     }
 
     /**
+     * An attribute that has no definition row, on this product's database.
+     */
+    private function unsavedAttribute(string $slug, string $label): ProductAttribute
+    {
+        $attribute = $this->newRelatedInstance(ProductAttribute::class);
+        $attribute->setRawAttributes(['attribute_name' => $slug, 'attribute_label' => $label], true);
+
+        return $attribute;
+    }
+
+    /**
      * The products with these IDs, in the given order; missing ones are
      * left out. One query, on this product's database.
      *
@@ -446,7 +470,7 @@ class Product extends Post
             ->get();
 
         foreach ($rows as $row) {
-            $definitions[$row->taxonomy()] ??= $row;
+            $definitions[ProductAttribute::TAXONOMY_PREFIX.(string) $row->getAttribute('attribute_name')] ??= $row;
         }
 
         return $definitions;
