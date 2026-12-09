@@ -46,6 +46,7 @@
     "scripts": {
         "test": "@php tests/tools/phpunit.php",
         "test:unit": "@php tests/tools/phpunit.php --testsuite Unit",
+        "benchmarks": "@php tests/tools/phpunit.php --testsuite Benchmarks",
         "test:coverage": "@php tests/tools/phpunit.php --with-coverage",
         "coverage:check": "@php tests/tools/check-coverage.php build/coverage/clover.xml",
         "analyse": "phpstan analyse --memory-limit=1G",

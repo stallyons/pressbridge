@@ -86,3 +86,8 @@ jobs:
           else
             composer test
           fi
+          # Query and hashing budgets: one cell only (the newest PHP and
+          # Laravel on MySQL 8.4), so timings come from one runner type.
+          if [ "${{ matrix.php }}" = "8.4" ] && [ "${{ matrix.laravel }}" = "13" ] && [ "${{ matrix.db }}" = "mysql:8.4" ]; then
+            PRESSBRIDGE_BENCHMARKS=1 php tests/tools/phpunit.php --testsuite Benchmarks
+          fi

@@ -17,6 +17,7 @@ parameters:
         - tests/Integration/AllFixturesTest.php
         - tests/Integration/ProfileFixturesTest.php
         - tests/Integration/IntegrationTestCase.php
+        - tests/Benchmarks
     excludePaths:
         # These run inside WordPress at fixture build time (WordPress functions).
         - tests/fixtures/build/seed.php
