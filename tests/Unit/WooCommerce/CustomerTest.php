@@ -316,8 +316,9 @@ class CustomerTest extends TestCase
     }
 
     /**
-     * A customer model whose table prefix is set explicitly reads that
-     * site's order tables, whatever storage the main site uses.
+     * Orders follow the customer model's table prefix and that prefix's
+     * order storage. The schema here is a test setup with its own users
+     * table, not a real multisite network.
      */
     public function test_a_multisite_prefix_reads_its_own_orders(): void
     {
