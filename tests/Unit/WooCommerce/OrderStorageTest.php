@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Stallyons\PressBridge\Tests\Unit\WooCommerce;
 
+use DateTimeZone;
 use Illuminate\Cache\ArrayStore;
 use Illuminate\Cache\Repository as CacheRepository;
 use Illuminate\Config\Repository;
@@ -14,6 +15,7 @@ use Illuminate\Database\Connection;
 use InvalidArgumentException;
 use PDO;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
 use Stallyons\PressBridge\Database;
 use Stallyons\PressBridge\Model\Meta\PostMeta;
 use Stallyons\PressBridge\Model\Post;
@@ -137,6 +139,10 @@ class OrderStorageTest extends TestCase
         return $count;
     }
 
+    /**
+     * @group TC-103
+     */
+    #[Group('TC-103')]
     public function test_option_yes_selects_hpos(): void
     {
         $this->option('woocommerce_custom_orders_table_enabled', 'yes');
@@ -147,6 +153,10 @@ class OrderStorageTest extends TestCase
         $this->assertSame('hpos', $store->name());
     }
 
+    /**
+     * @group TC-104
+     */
+    #[Group('TC-104')]
     public function test_option_no_selects_posts(): void
     {
         $this->option('woocommerce_custom_orders_table_enabled', 'no');
@@ -157,6 +167,10 @@ class OrderStorageTest extends TestCase
         $this->assertSame('posts', $store->name());
     }
 
+    /**
+     * @group TC-104
+     */
+    #[Group('TC-104')]
     public function test_a_missing_option_selects_posts(): void
     {
         $this->assertSame('posts', OrderStorage::for(new Post)->name());
@@ -177,8 +191,11 @@ class OrderStorageTest extends TestCase
     }
 
     /**
+     * @group TC-104
+     *
      * @dataProvider notExactlyYes
      */
+    #[Group('TC-104')]
     #[DataProvider('notExactlyYes')]
     public function test_only_exactly_yes_selects_hpos(string $value): void
     {
@@ -187,6 +204,10 @@ class OrderStorageTest extends TestCase
         $this->assertSame('posts', OrderStorage::for(new Post)->name());
     }
 
+    /**
+     * @group TC-105
+     */
+    #[Group('TC-105')]
     public function test_config_hpos_overrides_the_option(): void
     {
         $this->option('woocommerce_custom_orders_table_enabled', 'no');
@@ -195,6 +216,10 @@ class OrderStorageTest extends TestCase
         $this->assertSame('hpos', OrderStorage::for(new Post)->name());
     }
 
+    /**
+     * @group TC-105
+     */
+    #[Group('TC-105')]
     public function test_config_posts_overrides_the_option(): void
     {
         $this->option('woocommerce_custom_orders_table_enabled', 'yes');
@@ -203,6 +228,10 @@ class OrderStorageTest extends TestCase
         $this->assertSame('posts', OrderStorage::for(new Post)->name());
     }
 
+    /**
+     * @group TC-105
+     */
+    #[Group('TC-105')]
     public function test_config_auto_and_null_read_the_option(): void
     {
         $this->option('woocommerce_custom_orders_table_enabled', 'yes');
@@ -228,10 +257,13 @@ class OrderStorageTest extends TestCase
     }
 
     /**
+     * @group TC-105
+     *
      * @dataProvider invalidSettings
      *
      * @param  mixed  $value
      */
+    #[Group('TC-105')]
     #[DataProvider('invalidSettings')]
     public function test_an_invalid_setting_throws_naming_it($value): void
     {
@@ -243,23 +275,31 @@ class OrderStorageTest extends TestCase
         OrderStorage::for(new Post);
     }
 
-    public function test_use_sets_the_storage_without_laravel_config_and_wins_over_it(): void
+    /**
+     * @group TC-105
+     */
+    #[Group('TC-105')]
+    public function test_use_storage_sets_the_storage_without_laravel_config_and_wins_over_it(): void
     {
         $this->option('woocommerce_custom_orders_table_enabled', 'yes');
         $this->configure(['order_storage' => 'hpos']);
 
-        OrderStorage::use('posts');
+        OrderStorage::useStorage('posts');
         $this->assertSame('posts', OrderStorage::for(new Post)->name());
 
-        OrderStorage::use(null);
+        OrderStorage::useStorage(null);
         $this->assertSame('hpos', OrderStorage::for(new Post)->name());
     }
 
-    public function test_use_rejects_an_unknown_storage(): void
+    /**
+     * @group TC-105
+     */
+    #[Group('TC-105')]
+    public function test_use_storage_rejects_an_unknown_storage(): void
     {
         $this->expectException(InvalidArgumentException::class);
 
-        OrderStorage::use('mixed');
+        OrderStorage::useStorage('mixed');
     }
 
     public function test_the_answer_is_cached_for_the_ttl(): void
@@ -308,9 +348,13 @@ class OrderStorageTest extends TestCase
         $this->assertSame('posts', OrderStorage::for(new Post)->name());
     }
 
-    public function test_flush_keeps_the_use_override_and_reset_clears_it(): void
+    /**
+     * @group TC-105
+     */
+    #[Group('TC-105')]
+    public function test_flush_keeps_the_use_storage_override_and_reset_clears_it(): void
     {
-        OrderStorage::use('hpos');
+        OrderStorage::useStorage('hpos');
         OrderStorage::flush();
         $this->assertSame('hpos', OrderStorage::for(new Post)->name());
 
@@ -318,14 +362,24 @@ class OrderStorageTest extends TestCase
         $this->assertSame('posts', OrderStorage::for(new Post)->name());
     }
 
+    /**
+     * @group TC-105
+     */
+    #[Group('TC-105')]
     public function test_an_override_still_reads_the_price_decimals(): void
     {
         $this->option('woocommerce_price_num_decimals', '3');
-        OrderStorage::use('hpos');
+        OrderStorage::useStorage('hpos');
 
         $this->assertSame(3, OrderStorage::for(new Post)->priceDecimals());
     }
 
+    /**
+     * @group TC-103
+     * @group TC-104
+     */
+    #[Group('TC-103')]
+    #[Group('TC-104')]
     public function test_a_multisite_prefix_reads_its_own_site(): void
     {
         $pdo = $this->db()->getPdo();
@@ -436,7 +490,7 @@ class OrderStorageTest extends TestCase
         // The stored value carries its own expiry; an expired copy is ignored.
         $stored = $this->firstStored($cache);
         $this->assertIsArray($stored);
-        $stored[2] = time() - 1;
+        $stored[3] = time() - 1;
         $this->putFirst($cache, $stored);
 
         OrderStorage::flush();
@@ -491,6 +545,10 @@ class OrderStorageTest extends TestCase
         $store->put((string) array_key_first($items), $value, 3600);
     }
 
+    /**
+     * @group TC-104
+     */
+    #[Group('TC-104')]
     public function test_the_posts_store_describes_shop_order_posts(): void
     {
         $store = new PostsStore(2);
@@ -505,6 +563,10 @@ class OrderStorageTest extends TestCase
         $this->assertSame(2, $store->priceDecimals());
     }
 
+    /**
+     * @group TC-103
+     */
+    #[Group('TC-103')]
     public function test_the_hpos_store_describes_the_orders_table(): void
     {
         $store = new HposStore(3);
@@ -519,6 +581,10 @@ class OrderStorageTest extends TestCase
         $this->assertSame(3, $store->priceDecimals());
     }
 
+    /**
+     * @group TC-104
+     */
+    #[Group('TC-104')]
     public function test_the_posts_type_constraint_keeps_only_orders(): void
     {
         foreach ([1 => 'shop_order', 2 => 'shop_order_placehold', 3 => 'shop_order_refund', 4 => 'post', 5 => 'shop_order'] as $id => $type) {
@@ -531,6 +597,10 @@ class OrderStorageTest extends TestCase
         $this->assertSame([1, 5], $query->orderBy('ID')->pluck('ID')->map(fn ($id): int => (int) $id)->all());
     }
 
+    /**
+     * @group TC-103
+     */
+    #[Group('TC-103')]
     public function test_the_hpos_type_constraint_keeps_only_orders(): void
     {
         foreach ([1 => 'shop_order', 2 => 'shop_order_refund', 3 => 'shop_order'] as $id => $type) {
@@ -574,11 +644,16 @@ class OrderStorageTest extends TestCase
     }
 
     /**
+     * @group TC-103
+     * @group TC-104
+     *
      * @dataProvider fieldMap
      *
      * @param  array{string, string, string|null, string|null, string|null}  $posts
      * @param  array{string, string, string|null, string|null, string|null}  $hpos
      */
+    #[Group('TC-103')]
+    #[Group('TC-104')]
     #[DataProvider('fieldMap')]
     public function test_each_field_maps_to_its_location_on_both_stores(string $field, array $posts, array $hpos): void
     {
@@ -586,6 +661,12 @@ class OrderStorageTest extends TestCase
         $this->assertSame($hpos, self::describe((new HposStore(2))->field($field)));
     }
 
+    /**
+     * @group TC-103
+     * @group TC-104
+     */
+    #[Group('TC-103')]
+    #[Group('TC-104')]
     public function test_the_field_list_matches_the_map(): void
     {
         $this->assertSame(array_keys(self::fieldMap()), OrderStore::FIELDS);
@@ -642,5 +723,91 @@ class OrderStorageTest extends TestCase
         $value = (new OrderMeta)->setTablePrefix('wp_2_')->newQuery()->value('meta_value');
 
         $this->assertSame('two', $value);
+    }
+
+    /**
+     * @return array<string, array{string|null, string|null, string}>
+     */
+    public static function timezones(): array
+    {
+        return [
+            'named zone' => ['Asia/Karachi', null, 'Asia/Karachi'],
+            'named zone wins over the offset' => ['Europe/London', '5', 'Europe/London'],
+            'fractional offset' => [null, '5.5', '+05:30'],
+            'empty zone falls back to the offset' => ['', '5.5', '+05:30'],
+            'invalid zone falls back to the offset' => ['Not/AZone', '-3.75', '-03:45'],
+            'whole negative offset' => ['', '-5', '-05:00'],
+            'zero offset' => ['', '0', 'UTC'],
+            'nothing set' => [null, null, 'UTC'],
+            'offset not numeric' => ['', 'abc', 'UTC'],
+            'offset out of range' => ['', '30', 'UTC'],
+        ];
+    }
+
+    /**
+     * @dataProvider timezones
+     */
+    #[DataProvider('timezones')]
+    public function test_the_site_timezone_comes_from_its_options(?string $zone, ?string $offset, string $expected): void
+    {
+        if ($zone !== null) {
+            $this->option('timezone_string', $zone);
+        }
+
+        if ($offset !== null) {
+            $this->option('gmt_offset', $offset);
+        }
+
+        $timezone = OrderStorage::for(new Post)->timezone();
+
+        $this->assertInstanceOf(DateTimeZone::class, $timezone);
+        $this->assertSame($expected, $timezone->getName());
+    }
+
+    public function test_the_timezone_is_read_in_the_same_query_and_cached(): void
+    {
+        $this->option('timezone_string', 'Asia/Karachi');
+
+        $this->assertSame(1, $this->queries(function (): void {
+            $this->assertSame('Asia/Karachi', OrderStorage::for(new Post)->timezone()->getName());
+        }));
+
+        $this->option('timezone_string', 'Europe/Paris');
+        $this->assertSame('Asia/Karachi', OrderStorage::for(new Post)->timezone()->getName());
+
+        $this->now += OrderStorage::TTL + 1;
+        $this->assertSame('Europe/Paris', OrderStorage::for(new Post)->timezone()->getName());
+    }
+
+    public function test_the_app_cache_store_keeps_the_timezone(): void
+    {
+        $cache = new CacheRepository(new ArrayStore);
+        Container::getInstance()->instance(CacheContract::class, $cache);
+        $this->option('gmt_offset', '5.5');
+        OrderStorage::for(new Post);
+
+        OrderStorage::flush();
+        $this->option('gmt_offset', '0');
+
+        $this->assertSame('+05:30', OrderStorage::for(new Post)->timezone()->getName());
+    }
+
+    public function test_a_store_without_a_timezone_uses_utc(): void
+    {
+        $this->assertSame('UTC', (new PostsStore(2))->timezone()->getName());
+        $this->assertSame('UTC', (new HposStore(2))->timezone()->getName());
+    }
+
+    public function test_the_stores_give_qualified_columns_for_joins(): void
+    {
+        $posts = new PostsStore(2);
+        $hpos = new HposStore(2);
+
+        $this->assertSame('posts.ID', $posts->qualifiedKeyName());
+        $this->assertSame('posts.post_status', $posts->qualifiedStatusColumn());
+        $this->assertSame('posts.post_date_gmt', $posts->qualifiedDateCreatedColumn());
+        $this->assertSame('wc_orders.id', $hpos->qualifiedKeyName());
+        $this->assertSame('wc_orders.status', $hpos->qualifiedStatusColumn());
+        $this->assertSame('wc_orders.date_created_gmt', $hpos->qualifiedDateCreatedColumn());
     }
 }

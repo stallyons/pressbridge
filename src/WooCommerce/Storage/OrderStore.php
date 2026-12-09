@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Stallyons\PressBridge\WooCommerce\Storage;
 
+use DateTimeZone;
 use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use InvalidArgumentException;
@@ -54,6 +55,11 @@ interface OrderStore
     public function keyName(): string;
 
     /**
+     * keyName() with the table, for queries that join other tables.
+     */
+    public function qualifiedKeyName(): string;
+
+    /**
      * Limits a query on table() to orders: no refunds, placeholders or
      * other rows.
      *
@@ -70,6 +76,16 @@ interface OrderStore
      * The column holding the creation date, in UTC.
      */
     public function dateCreatedColumn(): string;
+
+    /**
+     * statusColumn() with the table, for queries that join other tables.
+     */
+    public function qualifiedStatusColumn(): string;
+
+    /**
+     * dateCreatedColumn() with the table, for queries that join other tables.
+     */
+    public function qualifiedDateCreatedColumn(): string;
 
     /**
      * @return class-string<Meta>
@@ -92,4 +108,10 @@ interface OrderStore
      * The number of decimals the site shows prices with.
      */
     public function priceDecimals(): int;
+
+    /**
+     * The site's timezone, which site-time dates are stored in: its named
+     * zone, else its UTC offset, else UTC.
+     */
+    public function timezone(): DateTimeZone;
 }

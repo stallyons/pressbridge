@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Stallyons\PressBridge\WooCommerce\Storage;
 
+use DateTimeZone;
 use Illuminate\Container\Container;
 use Illuminate\Contracts\Cache\Repository as CacheRepository;
 use InvalidArgumentException;
@@ -16,12 +17,13 @@ use Throwable;
  * Decides where a site keeps its WooCommerce orders: in its own order
  * tables ("hpos") or as posts ("posts").
  *
- * The setting pressbridge.woocommerce.order_storage (or use()) can name the
+ * The setting pressbridge.woocommerce.order_storage (or useStorage()) can name the
  * storage. Otherwise ("auto") the site's option
  * woocommerce_custom_orders_table_enabled decides: "yes" means hpos, any
  * other value or no option means posts.
  *
- * What a site's options showed (the storage and its price decimals) is
+ * What a site's options showed (the storage, its price decimals and its
+ * timezone) is
  * remembered per connection, database and table prefix for TTL seconds, in
  * this process and, when the app has a cache store, in that store too. A
  * site that switches storage is noticed within that time.
@@ -41,6 +43,13 @@ final class OrderStorage
 
     private const DECIMALS_OPTION = 'woocommerce_price_num_decimals';
 
+    private const TIMEZONE_OPTION = 'timezone_string';
+
+    private const OFFSET_OPTION = 'gmt_offset';
+
+    /** The largest UTC offset, in minutes, a site timezone can have. */
+    private const MAX_OFFSET_MINUTES = 14 * 60;
+
     /** Shown when the option is missing or not a whole number. */
     private const DEFAULT_DECIMALS = 2;
 
@@ -49,9 +58,10 @@ final class OrderStorage
 
     /**
      * Per connection, database and prefix: the storage the options name,
-     * the price decimals, and the clock time the answer expires.
+     * the price decimals, the timezone name, and the clock time the answer
+     * expires.
      *
-     * @var array<string, array{string, int, float}>
+     * @var array<string, array{string, int, string, float}>
      */
     private static array $sites = [];
 
@@ -67,27 +77,28 @@ final class OrderStorage
     public static function for(Model $context): OrderStore
     {
         $configured = self::$override ?? self::fromConfig();
-        [$detected, $decimals] = self::site($context);
+        [$detected, $decimals, $timezone] = self::site($context);
+        $timezone = new DateTimeZone($timezone);
 
         return ($configured ?? $detected) === self::HPOS
-            ? new HposStore($decimals)
-            : new PostsStore($decimals);
+            ? new HposStore($decimals, $timezone)
+            : new PostsStore($decimals, $timezone);
     }
 
     /**
      * Names the storage without Laravel config ("hpos" or "posts"; "auto"
      * or null goes back to the setting). Wins over the setting.
      */
-    public static function use(?string $storage): void
+    public static function useStorage(?string $storage): void
     {
-        $storage = $storage === null ? 'auto' : self::normalize($storage, 'OrderStorage::use()');
+        $storage = $storage === null ? 'auto' : self::normalize($storage, 'OrderStorage::useStorage()');
 
         self::$override = $storage === 'auto' ? null : $storage;
     }
 
     /**
      * Forgets what this process learned from the sites' options. The app's
-     * cache store and use() are left alone; see forget() and reset().
+     * cache store and useStorage() are left alone; see forget() and reset().
      */
     public static function flush(): void
     {
@@ -95,7 +106,7 @@ final class OrderStorage
     }
 
     /**
-     * flush(), and drops the storage named with use().
+     * flush(), and drops the storage named with useStorage().
      */
     public static function reset(): void
     {
@@ -186,9 +197,10 @@ final class OrderStorage
     }
 
     /**
-     * The storage the site's options name, and its price decimals.
+     * The storage the site's options name, its price decimals and its
+     * timezone name.
      *
-     * @return array{string, int}
+     * @return array{string, int, string}
      */
     private static function site(Model $context): array
     {
@@ -199,10 +211,11 @@ final class OrderStorage
             return $cached;
         }
 
-        $options = SiteOptions::many($context, [self::STORAGE_OPTION, self::DECIMALS_OPTION]);
+        $options = SiteOptions::many($context, [self::STORAGE_OPTION, self::DECIMALS_OPTION, self::TIMEZONE_OPTION, self::OFFSET_OPTION]);
         $answer = [
             ($options[self::STORAGE_OPTION] ?? null) === 'yes' ? self::HPOS : self::POSTS,
             self::decimals($options[self::DECIMALS_OPTION] ?? null),
+            self::timezone($options[self::TIMEZONE_OPTION] ?? null, $options[self::OFFSET_OPTION] ?? null),
         ];
         self::remember($key, $answer);
 
@@ -216,6 +229,38 @@ final class OrderStorage
         return ctype_digit($value) ? (int) $value : self::DEFAULT_DECIMALS;
     }
 
+    /**
+     * The site's timezone name: a valid named zone, else the UTC offset in
+     * hours (fractions allowed: 5.5 is "+05:30"), else "UTC".
+     */
+    private static function timezone(?string $zone, ?string $offset): string
+    {
+        $zone = $zone === null ? '' : trim($zone);
+
+        if ($zone !== '' && self::isZoneName($zone)) {
+            return $zone;
+        }
+
+        $offset = $offset === null ? '' : trim($offset);
+
+        if (! is_numeric($offset)) {
+            return 'UTC';
+        }
+
+        $minutes = (int) round((float) $offset * 60);
+
+        if ($minutes === 0 || abs($minutes) > self::MAX_OFFSET_MINUTES) {
+            return 'UTC';
+        }
+
+        return sprintf('%s%02d:%02d', $minutes < 0 ? '-' : '+', intdiv(abs($minutes), 60), abs($minutes) % 60);
+    }
+
+    private static function isZoneName(string $zone): bool
+    {
+        return in_array($zone, DateTimeZone::listIdentifiers(DateTimeZone::ALL_WITH_BC), true);
+    }
+
     private static function siteKey(Model $context): string
     {
         $connection = $context->getConnection();
@@ -227,15 +272,15 @@ final class OrderStorage
      * The remembered answer: from this process first, then from the app's
      * cache store (copied into this process). Null when neither has one.
      *
-     * @return array{string, int}|null
+     * @return array{string, int, string}|null
      */
     private static function cached(string $key): ?array
     {
         if (isset(self::$sites[$key])) {
-            [$storage, $decimals, $until] = self::$sites[$key];
+            [$storage, $decimals, $timezone, $until] = self::$sites[$key];
 
             if (self::now() < $until) {
-                return [$storage, $decimals];
+                return [$storage, $decimals, $timezone];
             }
 
             unset(self::$sites[$key]);
@@ -259,24 +304,34 @@ final class OrderStorage
 
         $storage = $stored[0] ?? null;
         $decimals = $stored[1] ?? null;
-        $until = $stored[2] ?? null;
+        $timezone = $stored[2] ?? null;
+        $until = $stored[3] ?? null;
 
-        // The stored answer carries its expiry, so a copy never outlives the original.
-        if (($storage !== self::HPOS && $storage !== self::POSTS) || ! is_int($decimals) || $decimals < 0 || ! is_int($until) || $until <= time()) {
+        if (($storage !== self::HPOS && $storage !== self::POSTS) || ! is_int($decimals) || $decimals < 0) {
             return null;
         }
 
-        self::$sites[$key] = [$storage, $decimals, self::now() + ($until - time())];
+        // Only a name timezone() could have produced: DateTimeZone accepts it.
+        if (! is_string($timezone) || ! (self::isZoneName($timezone) || preg_match('/^[+-][0-9]{2}:[0-9]{2}$/', $timezone) === 1)) {
+            return null;
+        }
 
-        return [$storage, $decimals];
+        // The stored answer carries its expiry, so a copy never outlives the original.
+        if (! is_int($until) || $until <= time()) {
+            return null;
+        }
+
+        self::$sites[$key] = [$storage, $decimals, $timezone, self::now() + ($until - time())];
+
+        return [$storage, $decimals, $timezone];
     }
 
     /**
-     * @param  array{string, int}  $answer
+     * @param  array{string, int, string}  $answer
      */
     private static function remember(string $key, array $answer): void
     {
-        self::$sites[$key] = [$answer[0], $answer[1], self::now() + self::TTL];
+        self::$sites[$key] = [$answer[0], $answer[1], $answer[2], self::now() + self::TTL];
 
         $store = self::store();
 
@@ -285,7 +340,7 @@ final class OrderStorage
         }
 
         try {
-            $store->put(self::storeKey($key), [$answer[0], $answer[1], time() + self::TTL], self::TTL);
+            $store->put(self::storeKey($key), [$answer[0], $answer[1], $answer[2], time() + self::TTL], self::TTL);
         } catch (Throwable $e) {
             // The store is unavailable: this process still remembers the answer.
         }

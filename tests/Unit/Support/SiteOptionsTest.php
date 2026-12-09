@@ -68,4 +68,23 @@ class SiteOptionsTest extends TestCase
         $this->assertSame(['a' => 'one', 'b' => '2'], $options);
         $this->assertSame(1, $count);
     }
+
+    public function test_many_reads_the_options_of_a_prefixed_site(): void
+    {
+        $pdo = $this->capsule->getConnection('wordpress')->getPdo();
+        WordPressSchema::create($pdo, 'wp_2_');
+        $pdo->exec("INSERT INTO wp_options (option_name, option_value) VALUES ('a', 'main')");
+        $pdo->exec("INSERT INTO wp_2_options (option_name, option_value) VALUES ('a', 'two')");
+
+        $this->assertSame(['a' => 'two'], SiteOptions::many((new Post)->setTablePrefix('wp_2_'), ['a']));
+        $this->assertSame(['a' => 'main'], SiteOptions::many(new Post, ['a']));
+    }
+
+    public function test_many_with_no_names_returns_nothing(): void
+    {
+        $this->capsule->getConnection('wordpress')->getPdo()
+            ->exec("INSERT INTO wp_options (option_name, option_value) VALUES ('a', 'one')");
+
+        $this->assertSame([], SiteOptions::many(new Post, []));
+    }
 }
