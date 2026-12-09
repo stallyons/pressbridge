@@ -1094,7 +1094,79 @@ Laravel 9 and 10 no longer get upstream security fixes either, and recent Compos
 
 ## Coming from Corcel?
 
-Read **[Moving from Corcel](docs/moving-from-corcel.md)**. It's mostly a find-and-replace of `Corcel\` with `Stallyons\PressBridge\`, or you can turn on `compat.corcel_aliases` and change nothing.
+Read **[Moving from Corcel](docs/moving-from-corcel.md)**. It's mostly a find-and-replace of `Corcel\` with `Stallyons\PressBridge\`, or you can turn on the Corcel aliases and change nothing.
+
+### Moving from Corcel without code changes
+
+With the Corcel aliases on, your existing `Corcel\...` class names keep working: `new \Corcel\Model\Post` gives a `Stallyons\PressBridge\Model\Post`, and `use \Corcel\Traits\HasMetaFields;` in your own models uses PressBridge's meta trait.
+
+In Laravel, turn on the switch in `config/pressbridge.php`:
+
+```php
+'compat' => [
+    'corcel_aliases' => true,
+],
+```
+
+This also keeps the `corcel` auth driver in `config/auth.php` working.
+
+Without Laravel, register the aliases yourself, once, after Composer's autoloader:
+
+```php
+use Stallyons\PressBridge\Compat\CorcelAliases;
+
+CorcelAliases::register();
+```
+
+How the aliases behave:
+
+- **Loaded only when used.** A `Corcel\...` class is aliased the first time your code asks for it, so the aliases cost nothing at boot.
+- **Classes and traits.** `Corcel\Model\...`, `Corcel\WooCommerce\...`, `Corcel\Laravel\...`, `Corcel\Database`, `Corcel\Shortcode` and `Corcel\Corcel` (now `Stallyons\PressBridge\PressBridge`) map to the same names under `Stallyons\PressBridge\`. The traits map to PressBridge's concerns: `AliasesTrait` to `Concerns\Aliases`, `HasMetaFields` to `Concerns\MetaFields`, `OrderedTrait` to `Concerns\OrderScopes` and `ShortcodesTrait` to `Concerns\Shortcodes`. `Corcel\Model\Collection\MetaCollection` maps to `Model\Meta\MetaCollection`.
+- **Off while Corcel is installed.** If `corcel/corcel` is still in your `vendor/` folder, nothing is aliased, so the two packages never fight over a class name. Artisan commands log a warning that tells you to remove Corcel or turn the switch off.
+- **Not aliased yet.** Corcel's ACF classes and `HasAcfFields`, `Corcel\Traits\TimestampsTrait`, and the WooCommerce `AddressesTrait` have no PressBridge counterpart yet. Code that uses them gets the usual "class not found" error until they arrive.
+
+Treat the aliases as a bridge: move your code to the `Stallyons\PressBridge\` names when you can. They may be removed in a future major release.
+
+## Doctor
+
+`pressbridge:doctor` checks your setup and prints a table you can paste into a bug report:
+
+```bash
+php artisan pressbridge:doctor
+php artisan pressbridge:doctor --connection=wordpress_shop
+```
+
+Without `--connection`, it checks the connection PressBridge models use. It reports:
+
+| Check | What it shows |
+|---|---|
+| Connection | The connection name, its driver and how long `select 1` took |
+| Table prefix | The prefix, and on a multisite sub-site (`wp_2_`) the base prefix its users and network tables use |
+| Core tables | Which of the 12 core WordPress tables are missing (a missing one fails) |
+| Multisite | Whether the database holds a network, and which network tables it has |
+| WordPress | The `db_version` option, whether any WordPress 6.8+ `$wp$` hashes exist, and `auth.wordpress_version` |
+| ACF | How many ACF field groups the site has |
+| WooCommerce | The WooCommerce version, the order storage the store uses (`hpos` or `posts`), `woocommerce.order_storage`, and whether order sync is on |
+| Password hashes | How many users have each hash format; it warns about legacy MD5 hashes and unknown formats |
+| Corcel aliases | Whether `compat.corcel_aliases` is on; it warns when Corcel is still installed |
+
+The doctor only reads. It never prints password hashes, email addresses, option values (other than version numbers and yes/no settings), hosts, user names, passwords or error messages. When something fails, it shows the error type and code only, for example `QueryException (code 1045): could not connect`. The hash formats are counted inside the database, so no hash ever leaves it.
+
+**Exit codes:** `0` when no check fails (warnings are fine), `1` when at least one does. You can use it in a deploy script.
+
+Without Laravel, run the same checks in PHP:
+
+```php
+use Stallyons\PressBridge\Diagnostics\Doctor;
+
+$report = (new Doctor)->run(); // or ->run('shop')
+
+foreach ($report->checks() as $check) {
+    echo $check->name(), ': ', $check->status(), ', ', $check->detail(), PHP_EOL;
+}
+
+exit($report->passed() ? 0 : 1);
+```
 
 ## Roadmap
 
