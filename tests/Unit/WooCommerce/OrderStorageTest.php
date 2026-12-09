@@ -745,8 +745,13 @@ class OrderStorageTest extends TestCase
     }
 
     /**
+     * @group TC-103
+     * @group TC-104
+     *
      * @dataProvider timezones
      */
+    #[Group('TC-103')]
+    #[Group('TC-104')]
     #[DataProvider('timezones')]
     public function test_the_site_timezone_comes_from_its_options(?string $zone, ?string $offset, string $expected): void
     {
@@ -764,6 +769,12 @@ class OrderStorageTest extends TestCase
         $this->assertSame($expected, $timezone->getName());
     }
 
+    /**
+     * @group TC-103
+     * @group TC-104
+     */
+    #[Group('TC-103')]
+    #[Group('TC-104')]
     public function test_the_timezone_is_read_in_the_same_query_and_cached(): void
     {
         $this->option('timezone_string', 'Asia/Karachi');
@@ -779,6 +790,12 @@ class OrderStorageTest extends TestCase
         $this->assertSame('Europe/Paris', OrderStorage::for(new Post)->timezone()->getName());
     }
 
+    /**
+     * @group TC-103
+     * @group TC-104
+     */
+    #[Group('TC-103')]
+    #[Group('TC-104')]
     public function test_the_app_cache_store_keeps_the_timezone(): void
     {
         $cache = new CacheRepository(new ArrayStore);
@@ -792,6 +809,12 @@ class OrderStorageTest extends TestCase
         $this->assertSame('+05:30', OrderStorage::for(new Post)->timezone()->getName());
     }
 
+    /**
+     * @group TC-103
+     * @group TC-104
+     */
+    #[Group('TC-103')]
+    #[Group('TC-104')]
     public function test_a_store_without_a_timezone_uses_utc(): void
     {
         $this->assertSame('UTC', (new PostsStore(2))->timezone()->getName());

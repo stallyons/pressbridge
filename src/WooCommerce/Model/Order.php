@@ -1,0 +1,475 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Stallyons\PressBridge\WooCommerce\Model;
+
+use DateTimeImmutable;
+use DateTimeZone;
+use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Database\Query\Builder as QueryBuilder;
+use Illuminate\Support\Carbon;
+use Stallyons\PressBridge\Concerns\MetaFields;
+use Stallyons\PressBridge\Model;
+use Stallyons\PressBridge\Model\Meta\Meta;
+use Stallyons\PressBridge\Model\Option;
+use Stallyons\PressBridge\Model\User;
+use Stallyons\PressBridge\WooCommerce\Model\Builder\OrderBuilder;
+use Stallyons\PressBridge\WooCommerce\Storage\OrderStorage;
+use Stallyons\PressBridge\WooCommerce\Storage\OrderStore;
+use Stallyons\PressBridge\WooCommerce\Support\Money;
+use Stallyons\PressBridge\WooCommerce\Support\Payment;
+
+/**
+ * A WooCommerce order, read from the store's own order tables or from
+ * "shop_order" posts, whichever the site uses (see OrderStorage). The
+ * accessors, scopes and relations are the same on both.
+ *
+ * Unlike Corcel's Order, this is not a Post: on stores that keep orders in
+ * their own tables there is no post to extend. Fields other than the
+ * accessors below are read with getMeta().
+ *
+ * - Amounts are decimal strings with the site's price decimals ("57.00"),
+ *   rounded half up; null when missing or not a number.
+ * - Dates are Carbon instances in UTC; null when missing or zero.
+ * - Refunds and placeholder rows are never returned.
+ *
+ * Filter by customer with Order::query()->customer($userId);
+ * Order::customer() is the relation.
+ *
+ * Portions adapted from Corcel (MIT), see THIRD_PARTY_NOTICES.md
+ *
+ * @property-read string $storage "hpos" or "posts"
+ * @property-read string $status The status without its "wc-" prefix ("completed").
+ * @property-read string|null $currency
+ * @property-read string|null $total
+ * @property-read string|null $tax
+ * @property-read string|null $shipping
+ * @property-read string|null $shipping_tax
+ * @property-read string|null $discount_total
+ * @property-read int|null $customer_id Null for a guest order.
+ * @property-read string|null $billing_email
+ * @property-read int|null $parent_id Null when the order has no parent.
+ * @property-read string|null $customer_note
+ * @property-read Carbon|null $date_created
+ * @property-read Carbon|null $date_paid
+ * @property-read Carbon|null $date_completed
+ * @property-read Payment $payment
+ * @property-read User|null $customer
+ *
+ * @method static OrderBuilder<static> query()
+ * @method static OrderBuilder<static> status(string|array<array-key, string> $status)
+ * @method static OrderBuilder<static> cancelled()
+ * @method static OrderBuilder<static> completed()
+ * @method static OrderBuilder<static> failed()
+ * @method static OrderBuilder<static> onHold()
+ * @method static OrderBuilder<static> pending()
+ * @method static OrderBuilder<static> processing()
+ * @method static OrderBuilder<static> refunded()
+ * @method static OrderBuilder<static> withDetails()
+ */
+class Order extends Model
+{
+    use MetaFields {
+        getRelationValue as private metaRelationValue;
+    }
+
+    public $timestamps = false;
+
+    /**
+     * The fields toArray() adds (Corcel's list).
+     *
+     * @var list<string>
+     */
+    protected $appends = [
+        'currency',
+        'total',
+        'shipping',
+        'tax',
+        'shipping_tax',
+        'status',
+        'date_completed',
+        'date_paid',
+        'payment',
+    ];
+
+    /** @var list<string> */
+    protected $hidden = ['operationalData'];
+
+    /** The order storage of this order's site, once worked out. Never serialized. */
+    private ?OrderStore $store = null;
+
+    protected static function booted(): void
+    {
+        // Only orders: never refunds or placeholder rows.
+        static::addGlobalScope('order_type', static function (EloquentBuilder $query): void {
+            $query->getModel()->orderStore()->typeConstraint($query);
+        });
+    }
+
+    /**
+     * Where this order's site keeps its orders. Worked out on first use from
+     * the order's connection and table prefix, then kept on the instance
+     * and shared with the orders it loads.
+     *
+     * @internal
+     */
+    public function orderStore(): OrderStore
+    {
+        if ($this->store === null) {
+            // A plain model of the same site reads the options, so working
+            // out the store never needs this model's own table.
+            $context = new Option;
+            $context->setConnection($this->getConnectionName());
+            $context->setTablePrefix($this->tablePrefix);
+            $this->store = OrderStorage::for($context);
+        }
+
+        return $this->store;
+    }
+
+    /**
+     * @return string
+     */
+    public function getTable()
+    {
+        return $this->orderStore()->table();
+    }
+
+    /**
+     * @return string
+     */
+    public function getKeyName()
+    {
+        return $this->orderStore()->keyName();
+    }
+
+    /**
+     * @param  \UnitEnum|string|null  $name
+     * @return $this
+     */
+    public function setConnection($name)
+    {
+        parent::setConnection($name);
+        $this->store = null;
+
+        return $this;
+    }
+
+    /**
+     * @return $this
+     */
+    public function setTablePrefix(?string $prefix): static
+    {
+        parent::setTablePrefix($prefix);
+        $this->store = null;
+
+        return $this;
+    }
+
+    /**
+     * @param  array<string, mixed>  $attributes
+     * @param  bool  $exists
+     * @return static
+     */
+    public function newInstance($attributes = [], $exists = false)
+    {
+        $model = parent::newInstance($attributes, $exists);
+        $model->store = $this->store;
+
+        return $model;
+    }
+
+    /**
+     * Orders loaded by a query share the query's store.
+     *
+     * @param  array<string, mixed>  $attributes
+     * @param  \UnitEnum|string|null  $connection
+     * @return static
+     */
+    public function newFromBuilder($attributes = [], $connection = null)
+    {
+        $model = parent::newFromBuilder($attributes, $connection);
+        $model->store = $this->store;
+
+        return $model;
+    }
+
+    /**
+     * The store is worked out again after unserializing.
+     *
+     * @return array<int, string>
+     */
+    public function __sleep()
+    {
+        return array_values(array_diff(parent::__sleep(), ['store']));
+    }
+
+    /**
+     * @param  QueryBuilder  $query
+     * @return OrderBuilder<static>
+     */
+    public function newEloquentBuilder($query)
+    {
+        /** @var OrderBuilder<static> $builder */
+        $builder = new OrderBuilder($query);
+
+        return $builder;
+    }
+
+    /**
+     * The customer who placed the order (null for a guest order).
+     *
+     * @return BelongsTo<User, $this>
+     */
+    public function customer(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'customer_id', 'ID');
+    }
+
+    /**
+     * The order's row of operational data, where the store keeps orders in
+     * its own tables. Loaded by withDetails().
+     *
+     * @internal
+     *
+     * @return HasOne<OrderOperationalData, $this>
+     */
+    public function operationalData(): HasOne
+    {
+        return $this->hasOne(OrderOperationalData::class, 'order_id', $this->getKeyName());
+    }
+
+    /**
+     * A guest order's customer is null without a query.
+     *
+     * @param  string  $key
+     * @return mixed
+     */
+    public function getRelationValue($key)
+    {
+        if ($key === 'customer' && ! $this->relationLoaded('customer') && $this->getCustomerIdAttribute() === null) {
+            return null;
+        }
+
+        return $this->metaRelationValue($key);
+    }
+
+    public function getStorageAttribute(): string
+    {
+        return $this->orderStore()->name();
+    }
+
+    /**
+     * The status without its "wc-" prefix ("completed", "on-hold").
+     */
+    public function getStatusAttribute(): string
+    {
+        $status = $this->fieldText('status') ?? '';
+
+        return str_starts_with($status, 'wc-') ? substr($status, 3) : $status;
+    }
+
+    public function getCurrencyAttribute(): ?string
+    {
+        return $this->fieldText('currency');
+    }
+
+    public function getTotalAttribute(): ?string
+    {
+        return $this->amount('total');
+    }
+
+    public function getTaxAttribute(): ?string
+    {
+        return $this->amount('tax');
+    }
+
+    public function getShippingAttribute(): ?string
+    {
+        return $this->amount('shipping');
+    }
+
+    public function getShippingTaxAttribute(): ?string
+    {
+        return $this->amount('shipping_tax');
+    }
+
+    public function getDiscountTotalAttribute(): ?string
+    {
+        return $this->amount('discount_total');
+    }
+
+    /**
+     * The customer's user ID, or null for a guest order.
+     */
+    public function getCustomerIdAttribute(): ?int
+    {
+        return self::id($this->field('customer_id'));
+    }
+
+    public function getBillingEmailAttribute(): ?string
+    {
+        return $this->fieldText('billing_email');
+    }
+
+    /**
+     * The parent order's ID, or null.
+     */
+    public function getParentIdAttribute(): ?int
+    {
+        return self::id($this->field('parent_id'));
+    }
+
+    public function getCustomerNoteAttribute(): ?string
+    {
+        return $this->fieldText('customer_note');
+    }
+
+    public function getDateCreatedAttribute(): ?Carbon
+    {
+        return $this->date('date_created');
+    }
+
+    public function getDatePaidAttribute(): ?Carbon
+    {
+        return $this->date('date_paid');
+    }
+
+    public function getDateCompletedAttribute(): ?Carbon
+    {
+        return $this->date('date_completed');
+    }
+
+    public function getPaymentAttribute(): Payment
+    {
+        return new Payment($this);
+    }
+
+    /**
+     * A field's value as text, or null when it is missing or empty.
+     *
+     * @internal
+     */
+    public function fieldText(string $field): ?string
+    {
+        $value = $this->field($field);
+
+        if (! is_string($value) && ! is_int($value) && ! is_float($value)) {
+            return null;
+        }
+
+        $value = (string) $value;
+
+        return $value === '' ? null : $value;
+    }
+
+    /**
+     * @return class-string<Meta>
+     */
+    protected function metaClass(): string
+    {
+        return $this->orderStore()->metaModel();
+    }
+
+    protected function metaForeignKey(): string
+    {
+        return $this->orderStore()->metaForeignKey();
+    }
+
+    /**
+     * A field's stored value, wherever the store keeps it.
+     */
+    private function field(string $name): mixed
+    {
+        $location = $this->orderStore()->field($name);
+
+        if ($location->isColumn()) {
+            return $this->getAttributeFromArray($location->name());
+        }
+
+        if ($location->isSideColumn()) {
+            $row = $this->getRelationValue('operationalData');
+
+            return $row instanceof OrderOperationalData ? $row->getAttribute($location->name()) : null;
+        }
+
+        return $this->getRawMeta($location->name());
+    }
+
+    private function amount(string $field): ?string
+    {
+        return Money::format($this->field($field), $this->orderStore()->priceDecimals());
+    }
+
+    /**
+     * A date field in UTC. Columns hold UTC; a meta date holds a Unix
+     * timestamp, or else (older orders) a site-time string under its
+     * fallback key.
+     */
+    private function date(string $name): ?Carbon
+    {
+        $store = $this->orderStore();
+        $location = $store->field($name);
+        $utc = new DateTimeZone('UTC');
+
+        if (! $location->isMeta()) {
+            return self::parseDate($this->field($name), $utc);
+        }
+
+        $timestamp = $this->getRawMeta($location->name());
+
+        if (is_int($timestamp) || is_string($timestamp)) {
+            $timestamp = trim((string) $timestamp);
+
+            if ($timestamp !== '' && ctype_digit($timestamp) && (int) $timestamp > 0) {
+                return Carbon::createFromTimestamp((int) $timestamp, $utc);
+            }
+        }
+
+        $fallback = $location->fallback();
+
+        return $fallback === null ? null : self::parseDate($this->getRawMeta($fallback), $store->timezone());
+    }
+
+    /**
+     * A "Y-m-d H:i:s" date in the given zone, in UTC; null when missing,
+     * zero or not a valid date.
+     */
+    private static function parseDate(mixed $value, DateTimeZone $zone): ?Carbon
+    {
+        if (! is_string($value)) {
+            return null;
+        }
+
+        $value = trim($value);
+
+        if ($value === '' || str_starts_with($value, '0000-00-00')) {
+            return null;
+        }
+
+        $date = DateTimeImmutable::createFromFormat('!Y-m-d H:i:s', $value, $zone);
+        $errors = DateTimeImmutable::getLastErrors();
+
+        if ($date === false || ($errors !== false && ($errors['warning_count'] > 0 || $errors['error_count'] > 0))) {
+            return null;
+        }
+
+        return Carbon::instance($date)->setTimezone('UTC');
+    }
+
+    /**
+     * A positive ID, or null for 0, empty or anything else.
+     */
+    private static function id(mixed $value): ?int
+    {
+        if (is_string($value)) {
+            $value = trim($value);
+            $value = $value !== '' && ctype_digit($value) ? (int) $value : null;
+        }
+
+        return is_int($value) && $value > 0 ? $value : null;
+    }
+}
