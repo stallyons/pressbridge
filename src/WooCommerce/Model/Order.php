@@ -400,7 +400,7 @@ class Order extends Model implements AddressSource
     /**
      * What the customer paid, taxes and shipping included, as a decimal string
      * rounded to the store's price decimals, or null when missing or not a
-     * number. The same on both storages.
+     * number. Formatted the same way on both storages.
      */
     public function getTotalAttribute(): ?string
     {
@@ -408,9 +408,11 @@ class Order extends Model implements AddressSource
     }
 
     /**
-     * The tax on the items (shipping tax not included), as a decimal string
+     * The order's tax amount as stored: the _order_tax meta on posts
+     * storage, the tax_amount column of wc_orders on HPOS. A decimal string
      * rounded to the store's price decimals, or null when missing or not a
-     * number. The same on both storages.
+     * number. The tax on shipping is also available on its own as
+     * shipping_tax.
      */
     public function getTaxAttribute(): ?string
     {
@@ -420,7 +422,7 @@ class Order extends Model implements AddressSource
     /**
      * The shipping cost, without tax, as a decimal string
      * rounded to the store's price decimals, or null when missing or not a
-     * number. The same on both storages.
+     * number. Formatted the same way on both storages.
      */
     public function getShippingAttribute(): ?string
     {
@@ -428,9 +430,9 @@ class Order extends Model implements AddressSource
     }
 
     /**
-     * The tax on shipping, as a decimal string
-     * rounded to the store's price decimals, or null when missing or not a
-     * number. The same on both storages.
+     * The tax on shipping, as a decimal string rounded to the store's price
+     * decimals, or null when missing or not a number. Formatted the same
+     * way on both storages.
      */
     public function getShippingTaxAttribute(): ?string
     {
@@ -440,7 +442,7 @@ class Order extends Model implements AddressSource
     /**
      * The coupon discount, without tax, as a decimal string
      * rounded to the store's price decimals, or null when missing or not a
-     * number. The same on both storages.
+     * number. Formatted the same way on both storages.
      */
     public function getDiscountTotalAttribute(): ?string
     {

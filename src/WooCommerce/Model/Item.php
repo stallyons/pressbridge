@@ -182,7 +182,8 @@ class Item extends Model
     }
 
     /**
-     * The line before discounts, without tax (meta _line_subtotal), rounded to the store's price decimals, or null when missing or not a
+     * The line before discounts, without tax (meta _line_subtotal),
+     * rounded to the store's price decimals, or null when missing or not a
      * number.
      */
     public function getLineSubtotalAttribute(): ?string
@@ -201,8 +202,8 @@ class Item extends Model
     }
 
     /**
-     * The line after discounts, without tax (meta _line_total), rounded to the store's price decimals, or null when missing or not a
-     * number.
+     * The line after discounts, without tax (meta _line_total), rounded to
+     * the store's price decimals, or null when missing or not a number.
      */
     public function getLineTotalAttribute(): ?string
     {
@@ -210,8 +211,8 @@ class Item extends Model
     }
 
     /**
-     * The tax on the line after discounts (meta _line_tax), rounded to the store's price decimals, or null when missing or not a
-     * number.
+     * The tax on the line after discounts (meta _line_tax), rounded to the
+     * store's price decimals, or null when missing or not a number.
      */
     public function getLineTaxAttribute(): ?string
     {
