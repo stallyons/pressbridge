@@ -86,11 +86,19 @@ jobs:
           else
             composer test
           fi
-          # Query and hashing budgets: one cell only (the newest PHP and
-          # Laravel on MySQL 8.4), so timings come from one runner type.
-          if [ "${{ matrix.php }}" = "8.4" ] && [ "${{ matrix.laravel }}" = "13" ] && [ "${{ matrix.db }}" = "mysql:8.4" ]; then
-            PRESSBRIDGE_BENCHMARKS=1 php tests/tools/phpunit.php --testsuite Benchmarks
-          fi
+      - name: Run benchmarks
+        # Query and hashing budgets: one cell only (the newest PHP and
+        # Laravel on MySQL 8.4), so timings come from one runner type.
+        if: matrix.php == '8.4' && matrix.laravel == '13' && matrix.db == 'mysql:8.4'
+        env:
+          DB_HOST: 127.0.0.1
+          DB_PORT: 3306
+          DB_DATABASE: pressbridge
+          DB_USERNAME: root
+          DB_PASSWORD: root
+          PRESSBRIDGE_REQUIRE_DB: 1
+          PRESSBRIDGE_BENCHMARKS: 1
+        run: php tests/tools/phpunit.php --testsuite Benchmarks
 
   roundtrip:
     # PressBridge writes to a fixture database; real WordPress (WP-CLI in its
