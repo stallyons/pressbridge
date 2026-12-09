@@ -22,6 +22,8 @@ class QueryBudgetTest extends BenchmarkTestCase
      * Queries for withDetails() plus items and the customer's meta, whatever the
      * number of orders (measured on the committed fixtures). HPOS reads two
      * more tables than posts storage: operational data and addresses.
+     * Measured on the MySQL 8.4 / Laravel 13 cell; measure again before
+     * running the benchmarks on more cells.
      */
     private const ORDER_QUERIES = [
         'woo-hpos' => 8,

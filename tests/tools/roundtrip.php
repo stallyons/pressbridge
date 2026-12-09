@@ -34,7 +34,11 @@ const RT_CONTAINER = 'pressbridge-roundtrip';
 const RT_WP_ROOT = '/var/www/html';
 const RT_DB_PASSWORD = 'root';
 
-/** Host port of each local database service (tests/docker/compose.yml). */
+/**
+ * Host port of each local database service (tests/docker/compose.yml), keyed
+ * by the service names BuildPlan::dbService() returns: a service added there
+ * needs its port here too.
+ */
 const RT_HOST_PORTS = ['mysql84' => '13306', 'mysql57' => '13307'];
 
 /**
