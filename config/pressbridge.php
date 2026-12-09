@@ -40,7 +40,8 @@ return [
         'wordpress_version' => null,
 
         // Upgrade old password hashes to this site's format after a successful
-        // login. On Laravel 11+ also turn on hashing.rehash_on_login.
+        // login. Works on every Laravel version; Laravel's own
+        // hashing.rehash_on_login is not needed.
         'rehash_on_login' => false,
 
         'application_passwords' => [

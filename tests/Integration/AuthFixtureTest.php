@@ -222,6 +222,7 @@ class AuthFixtureTest extends Orchestra
     {
         $this->open('7.1');
 
+        $this->assertStringStartsWith('$wp$2y$', $this->storedHash('editor1'));
         $this->assertTrue($this->attempt('email', 'editor1@pressbridge.test', 'pb-editor1-pass'));
         Auth::guard()->logout();
         $this->assertTrue($this->attempt('username', 'editor1', 'pb-editor1-pass'));
@@ -268,8 +269,21 @@ class AuthFixtureTest extends Orchestra
             'display_name' => 'At Login',
         ]);
 
+        $this->wp()->table('users')->insert([
+            'user_login' => 'other-login',
+            'user_pass' => (new WordPressHasher)->make('pb-other-pass'),
+            'user_nicename' => 'other-login',
+            'user_email' => 'a@b.test',
+            'user_url' => '',
+            'user_registered' => '2026-01-01 00:00:00',
+            'user_activation_key' => '',
+            'user_status' => 0,
+            'display_name' => 'Email Owner',
+        ]);
+
         $this->assertTrue($this->attempt('username', 'a@b.test', 'pb-at-pass'));
         Auth::guard()->logout();
+        $this->assertFalse($this->attempt('username', 'a@b.test', 'pb-other-pass'), 'the login-name match wins over the email match');
         $this->assertTrue($this->attempt('username', 'someone-else@pressbridge.test', 'pb-at-pass'), 'an email typed as the username falls back to user_email');
         Auth::guard()->logout();
         $this->assertFalse($this->attempt('username', 'a@b.test', 'pb-at-wrong'));
@@ -367,7 +381,7 @@ class AuthFixtureTest extends Orchestra
         $this->open('7.1');
         $this->setPhpassHash('editor1', 'pb-editor1-pass');
         $this->app['config']->set('pressbridge.auth.rehash_on_login', true);
-        $this->app['config']->set('hashing.rehash_on_login', true);
+        $this->app['config']->set('hashing.rehash_on_login', false);
 
         $this->assertTrue($this->attempt('username', 'editor1', 'pb-editor1-pass'));
 
@@ -419,6 +433,8 @@ class AuthFixtureTest extends Orchestra
         $provider = Auth::guard()->getProvider();
 
         foreach (['spammer1', 'deleted1'] as $login) {
+            $this->assertGreaterThan(0, $this->userId($login));
+            $this->assertTrue((new WordPressHasher)->check('pb-'.$login.'-pass', $this->storedHash($login)));
             $this->assertFalse($this->attempt('username', $login, 'pb-'.$login.'-pass'), $login.' must be refused');
             $this->assertFalse(Auth::guard()->check());
             $this->assertNull($provider->retrieveById($this->userId($login)));
