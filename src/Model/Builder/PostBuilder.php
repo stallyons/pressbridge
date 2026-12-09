@@ -6,8 +6,10 @@ namespace Stallyons\PressBridge\Model\Builder;
 
 use Closure;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Carbon;
+use InvalidArgumentException;
 use Stallyons\PressBridge\Model\Taxonomy;
 
 /**
@@ -327,5 +329,73 @@ class PostBuilder extends Builder
                     ->orWhere('post_content', 'like', $like);
             }
         });
+    }
+
+    /**
+     * Posts whose ACF field (the meta key $name; a group's sub-field is
+     * "group_sub") matches. With two arguments the operator is "=".
+     *
+     * "contains" finds an ID in a serialized list (relationship, taxonomy,
+     * multiple post objects or users): the value is an ID (an int, a string
+     * of digits, or a model, whose key is used), matched in its string form
+     * s:N:"42"; and its integer form i:42;, so 42 never matches 142.
+     *
+     * Every other operator is hasMeta()'s, with its semantics: for example
+     * "!=" matches posts that have the field with another value, not posts
+     * without the field. An unknown operator throws InvalidArgumentException.
+     *
+     * @return $this
+     */
+    public function whereAcf(string $name, mixed $operatorOrValue, mixed $value = null): static
+    {
+        if (func_num_args() < 3) {
+            $this->hasMeta($name, $operatorOrValue);
+
+            return $this;
+        }
+
+        if (! is_string($operatorOrValue)) {
+            throw new InvalidArgumentException('The whereAcf() operator must be a string.');
+        }
+
+        if (strtolower(trim($operatorOrValue)) !== 'contains') {
+            $this->hasMeta($name, $value, $operatorOrValue);
+
+            return $this;
+        }
+
+        $id = $this->acfId($value);
+
+        // The ID is digits only, so the patterns hold no LIKE wildcards or escapes.
+        return $this->whereHas('meta', static function (Builder $meta) use ($name, $id): void {
+            $column = $meta->qualifyColumn('meta_value');
+            $meta->where($meta->qualifyColumn('meta_key'), $name)
+                ->where(static function (Builder $query) use ($column, $id): void {
+                    $query->where($column, 'like', '%s:'.strlen($id).':"'.$id.'";%')
+                        ->orWhere($column, 'like', '%i:'.$id.';%');
+                });
+        });
+    }
+
+    /**
+     * The ID a whereAcf() "contains" looks for, as a string of digits.
+     */
+    private function acfId(mixed $value): string
+    {
+        if ($value instanceof Model) {
+            $value = $value->getKey();
+        }
+
+        if (is_int($value) && $value >= 0) {
+            return (string) $value;
+        }
+
+        if (is_string($value) && preg_match('/^[0-9]+$/', $value) === 1) {
+            $id = ltrim($value, '0');
+
+            return $id === '' ? '0' : $id;
+        }
+
+        throw new InvalidArgumentException('whereAcf() "contains" needs an ID: an integer, a string of digits or a model.');
     }
 }
