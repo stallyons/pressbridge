@@ -35,7 +35,7 @@ return [
         // 'auto', 'wp-bcrypt' or 'phpass': the format used for new password hashes.
         'hash_format' => 'auto',
 
-        // The WordPress version that shares your users table, e.g. '6.8'.
+        // The WordPress version that shares your users table, as a string: '6.8'.
         // Lets 'auto' pick the hash format that version writes.
         'wordpress_version' => null,
 

@@ -521,6 +521,31 @@ $hash = $service->makeHash('secret');
 $service->check('secret', $hash);
 ```
 
+Which format a `User` writes is chosen for you (`pressbridge.auth.hash_format`, default `auto`). A `$wp$2y$` hash locks users out of WordPress before 6.8, so `auto` picks it only when the site is known to run 6.8 or later. In order:
+
+1. `hash_format` set to `phpass` or `wp-bcrypt`: that format.
+2. `wordpress_version` (a string such as `'6.8'`, never a number: `6.10` would read as `6.1`) of 6.8 or later: `wp-bcrypt`; an earlier version: `phpass`.
+3. Any `$wp$2y$` hash in the users table: `wp-bcrypt`.
+4. Otherwise `phpass`.
+
+```php
+// config/pressbridge.php
+'auth' => [
+    'hash_format' => 'auto',           // 'auto', 'wp-bcrypt' or 'phpass'
+    'wordpress_version' => '6.8',      // optional, as a string
+],
+```
+
+```php
+$user = User::create(['user_login' => 'jane', 'user_email' => 'jane@example.com', 'user_pass' => 'secret']); // hashed
+$user->password = 'new-secret';           // always hashed
+$user->user_pass = $existingHash;         // a well-formed hash is kept as it is, so imports work
+$user->checkPassword('secret');           // true or false, any WordPress format
+$user->passwordNeedsRehash();             // true when the stored hash is not in this site's format
+```
+
+WordPress 6.8 and later upgrade phpass hashes to `$wp$2y$` at the user's next login.
+
 - `make()` trims surrounding whitespace, as WordPress does. `check()` does not, so pass what the user typed after trimming it yourself if you want the same behaviour.
 - Passwords are limited to 4,096 bytes: `make()` throws an `InvalidArgumentException`, and `check()` returns `false` for a longer value in every format.
 - The `$options` argument of `make()` is ignored. The bcrypt cost is PHP's default, as in WordPress.
