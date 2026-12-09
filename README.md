@@ -1215,7 +1215,7 @@ composer roundtrip 7.1                     # needs Docker; starts the database a
 composer roundtrip 7.1 -- --db=mysql:8.4   # another local database service
 ```
 
-Both run in CI on every push to `develop`.
+Benchmarks run on one CI cell; the round-trip runs as its own job (4.4, 5.9, 6.8, 7.1) on every push to `develop` and on manual runs.
 
 ## Contributing
 
