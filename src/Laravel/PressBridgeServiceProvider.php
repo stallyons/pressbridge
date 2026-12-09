@@ -16,7 +16,7 @@ use Stallyons\PressBridge\Laravel\Console\DoctorCommand;
 
 class PressBridgeServiceProvider extends ServiceProvider
 {
-    public const CORCEL_INSTALLED_WARNING = 'PressBridge: Corcel is installed, so Corcel class aliases were not registered. Remove corcel/corcel or turn compat.corcel_aliases off.';
+    public const CORCEL_INSTALLED_WARNING = 'PressBridge: Corcel is installed, so Corcel class aliases were not registered. Remove jgrossi/corcel or turn compat.corcel_aliases off.';
 
     private bool $usingCorcelConfig = false;
 

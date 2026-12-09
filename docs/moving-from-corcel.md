@@ -7,7 +7,7 @@ PressBridge keeps Corcel's class names, method names, scopes and config keys. Fo
 ## 1. Swap the package
 
 ```bash
-composer remove corcel/corcel corcel/acf corcel/woocommerce
+composer remove jgrossi/corcel corcel/acf corcel/woocommerce
 composer require stallyons/pressbridge
 php artisan vendor:publish --tag=pressbridge-config
 ```
@@ -43,7 +43,7 @@ ACF and WooCommerce support are built in, so there are no extra packages to inst
   - `Corcel\WooCommerce\Traits\AddressesTrait` and `Corcel\WooCommerce\Traits\HasRelationsThroughMeta`.
 - **Service provider listed by hand:** if `config/app.php` or `bootstrap/providers.php` lists `Corcel\Laravel\CorcelServiceProvider`, delete that line. Laravel builds its provider list before any provider runs, so the aliases can't cover it, and the app fails with "class not found" once Corcel is removed. The PressBridge provider is auto-discovered, so nothing replaces it.
 - **Morph maps:** polymorphic rows stored with the type `Corcel\Model\Post` (or another Corcel class) won't match the PressBridge class. Register a morph map for those names.
-- **Off while Corcel is installed:** if `corcel/corcel` is still in `vendor/`, nothing is aliased and the `corcel` auth driver is not added. Every console boot logs a warning, including `schedule:run` and each queue worker start. Remove Corcel first.
+- **Off while Corcel is installed:** if `jgrossi/corcel` is still in `vendor/`, nothing is aliased and the `corcel` auth driver is not added. Every console boot logs a warning, including `schedule:run` and each queue worker start. Remove Corcel first.
 
 If you have no `config/pressbridge.php` yet, PressBridge reads your old `config/corcel.php` automatically. If your `config/corcel.php` names no connection, models use your app's default connection, as they did with Corcel. Without either file, PressBridge uses the connection named `wordpress`.
 

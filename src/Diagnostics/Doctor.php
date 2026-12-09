@@ -292,7 +292,7 @@ final class Doctor
         }
 
         if (CorcelAliases::corcelInstalled()) {
-            return new Check('Corcel aliases', Check::WARN, 'on, but corcel/corcel is installed');
+            return new Check('Corcel aliases', Check::WARN, 'on, but jgrossi/corcel is installed');
         }
 
         return new Check('Corcel aliases', Check::OK, 'on');

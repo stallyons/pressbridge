@@ -1124,7 +1124,7 @@ How the aliases behave:
 
 - **Loaded only when used.** A `Corcel\...` class is aliased the first time your code asks for it, so the aliases cost nothing at boot.
 - **Classes and traits.** `Corcel\Model\...`, `Corcel\WooCommerce\...`, `Corcel\Laravel\...`, `Corcel\Concerns\...`, `Corcel\Database`, `Corcel\Shortcode` and `Corcel\Corcel` (now `Stallyons\PressBridge\PressBridge`) map to the same names under `Stallyons\PressBridge\`. So Corcel 7+'s `Corcel\Concerns\Aliases`, `MetaFields`, `OrderScopes` and `Shortcodes` work as they are. The older trait names from before Corcel 7 work too: `Corcel\Traits\AliasesTrait`, `HasMetaFields`, `OrderedTrait` and `ShortcodesTrait`. `Corcel\Model\Collection\MetaCollection` maps to `Model\Meta\MetaCollection`.
-- **Off while Corcel is installed.** If `corcel/corcel` is still in your `vendor/` folder, nothing is aliased, so the two packages never fight over a class name. Every console boot logs a warning that tells you to remove Corcel or turn the switch off. That includes `schedule:run` and each queue worker start.
+- **Off while Corcel is installed.** If `jgrossi/corcel` is still in your `vendor/` folder, nothing is aliased, so the two packages never fight over a class name. Every console boot logs a warning that tells you to remove Corcel or turn the switch off. That includes `schedule:run` and each queue worker start.
 - **Not aliased yet.** These have no PressBridge counterpart yet, so code that uses them gets the usual "class not found" error until they arrive:
   - Corcel's ACF classes and `Corcel\Concerns\AdvancedCustomFields` (formerly `Corcel\Traits\HasAcfFields`);
   - `Corcel\Concerns\CustomTimestamps` (formerly `Corcel\Traits\TimestampsTrait`);
