@@ -719,6 +719,75 @@ On Laravel 9 and 10, return `null` for `api/*` requests from `redirectTo()` in `
 Route::middleware(['throttle:60,1', 'auth:api'])->group(function () { /* ... */ });
 ```
 
+### WooCommerce products
+
+Products are read from the posts and postmeta tables, as every WooCommerce version stores them (HPOS moves orders only).
+
+```php
+use Stallyons\PressBridge\WooCommerce\Model\Product;
+
+$product = Product::with('meta')->find(42);
+
+$product->type;           // "simple", "variable", "grouped" or "external" (the product type term)
+$product->price;          // "15.00": _price, as stored (string or null)
+$product->regular_price;  // "20.00"
+$product->sale_price;     // "15.00"
+$product->on_sale;        // true (see the rule below)
+$product->sku;            // "PB-SIMPLE"
+$product->stock;          // "48", or null when stock isn't managed
+$product->stock_status;   // "instock", "outofstock" or "onbackorder"
+$product->in_stock;       // true
+$product->weight;         // also length, width, height, tax_status, is_taxable, is_virtual, is_downloadable
+
+$product->categories;     // ProductCategory models (product_cat)
+$product->tags;           // ProductTag models (product_tag)
+$product->gallery;        // the featured image, then the gallery images, as Attachment models
+$product->upsells;        // Product models, in stored order; crosssells too
+$product->groupedProducts(); // a grouped product's products, in stored order (empty for other types)
+$product->product_url;    // an external product's link; button_text is its button label
+```
+
+**Models:** `Product`, `ProductVariation`, `ProductAttribute`, and the taxonomies `ProductCategory`, `ProductTag` and `ProductType`, all in `Stallyons\PressBridge\WooCommerce\Model`.
+
+**Filtering by product type:** `productType('variable')` and `productTypeIn(['simple', 'external'])`. `type()` and `typeIn()` stay the post type filters they are on every post.
+
+```php
+$variable = Product::published()->productType('variable')->with('variations')->paginate(10);
+```
+
+**Variations:** `$product->variations` lists a variable product's `ProductVariation` models (every status, by `menu_order`, then ID). A variation has the same price, stock and `on_sale` fields, `$variation->product` (the parent), `type` (always `"variation"`), and `variation_attributes`, the chosen values keyed by attribute (`['pa_color' => 'red']`; an empty value means "any").
+
+**Attributes:** `$product->attributes` is a collection of `ProductAttribute` entries, in stored order, keyed as Corcel keyed them:
+- a global attribute (one set up under Products → Attributes) by its name without `pa_`: `color`. Its `terms` are the product's terms and its `options` their slugs; `name` is the label (`Color`) and `taxonomy()` returns `pa_color`;
+- a custom attribute (typed into the product) by its stored name: `Size`. Its `options` are its values, `terms` is empty and `taxonomy()` returns null;
+- when a custom attribute has the same key as a global one, the global one wins. Keys are compared case-sensitively, so `color` and `Color` are two entries.
+
+Every entry also has `position`, `is_visible`, `is_variation` and `is_taxonomy`. The global attribute definitions are read with one query when you read `attributes`, never when a product is loaded.
+
+**On sale:** `on_sale` follows the rule WooCommerce applied in our tests (WooCommerce 3.9 and 11.3):
+- `_sale_price` and `_regular_price` are both numbers, and the sale price is the lower one (compared as numbers, so `"9"` is below `"10"`);
+- the sale has no start date, or now is at or after it;
+- the sale has no end date, or now is at or before it;
+- a variable product is on sale when any of its published variations is.
+
+Sale dates are stored as Unix timestamps and compared exactly as stored, so the store's time zone does not matter. Dates set through WooCommerce's own setters are stored at midnight UTC on our test sites: a sale "until 2099-12-31" ends at 2099-12-31 00:00:00 UTC. Dates saved from the admin screen may be stored differently (for example the end of the day); PressBridge doesn't adjust them. A date that isn't a number means the product is not on sale; this case isn't covered by evidence from WooCommerce.
+
+**Serializing lists:** `toArray()` and JSON add Corcel's fields (`price`, `regular_price`, `sale_price`, `on_sale`, `sku`, `tax_status`, `weight`, `length`, `width`, `height`, `is_virtual`, `is_downloadable`, `stock`, `in_stock`). `type`, `stock_status`, `product_url` and `button_text` are not added; use `append()`. To serialize many products without a query per product, eager-load what those fields read:
+
+```php
+Product::published()->with(['meta', 'productTypes', 'variations.meta'])->get()->toJson();
+```
+
+**`Post` queries:** products are not registered as a post type class, so `Post::all()` still returns product rows as `Post`. To get `Product` models from `Post` queries, register it:
+
+```php
+use Stallyons\PressBridge\Model\Post;
+
+Post::registerPostType('product', Product::class);
+```
+
+Products are read-only for now: writing them is planned for 2.2. Don't write `$product->type`: as on any post, it sets the `post_type` column. The product type is a term.
+
 ### WooCommerce orders (HPOS or classic storage, same code)
 
 ```php
