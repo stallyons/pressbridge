@@ -18,6 +18,9 @@
         <testsuite name="Benchmarks">
             <directory>tests/Benchmarks</directory>
         </testsuite>
+        <testsuite name="RoundTrip">
+            <directory>tests/RoundTrip</directory>
+        </testsuite>
     </testsuites>
     <source>
         <include>
