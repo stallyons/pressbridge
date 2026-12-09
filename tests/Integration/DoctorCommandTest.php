@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\Artisan;
 use Orchestra\Testbench\TestCase;
 use PHPUnit\Framework\Attributes\Group;
 use Stallyons\PressBridge\Laravel\PressBridgeServiceProvider;
+use Stallyons\PressBridge\Tests\Support\LaravelGlobals;
 use Stallyons\PressBridge\Tests\Support\UsesTestDatabase;
 
 /**
@@ -48,6 +49,8 @@ class DoctorCommandTest extends TestCase
         }
 
         parent::tearDown();
+
+        LaravelGlobals::forgetPaginationResolvers();
     }
 
     protected function getPackageProviders($app)
