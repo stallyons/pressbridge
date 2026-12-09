@@ -45,7 +45,9 @@ return [
         'rehash_on_login' => false,
 
         'application_passwords' => [
-            // Record last_used and last_ip when an application password is used.
+            // Record last_used and last_ip (at most once a day) when the
+            // pressbridge-app-password guard accepts an application password.
+            // Off by default: it writes to the WordPress usermeta table.
             'update_last_used' => false,
         ],
     ],

@@ -1,0 +1,236 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Stallyons\PressBridge\Laravel\Auth;
+
+use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Contracts\Auth\Guard;
+use Illuminate\Http\Request;
+use Stallyons\PressBridge\Hashing\FastHash;
+use Stallyons\PressBridge\Model\User;
+
+/**
+ * A stateless guard for API routes: reads "Authorization: Basic" credentials
+ * from the request and accepts a WordPress application password for that
+ * user (login name, or email). The account password is not accepted, and
+ * multisite spam or deleted users are refused. No session, no cookie: each
+ * request carries its own credentials.
+ *
+ * The matched application password is available from applicationPassword(),
+ * without its hash.
+ *
+ * @phpstan-import-type ApplicationPasswordItem from User
+ */
+class ApplicationPasswordGuard implements Guard
+{
+    /**
+     * A "$generic$" hash checked when no user matched, so a miss does the
+     * same hashing as a wrong password for a 6.8+ application password.
+     */
+    private const DUMMY_HASH = '$generic$FaQQMi5MYiibd0_H7B8hB5NOd8AazudsIH38l7Fq';
+
+    private AuthUserProvider $provider;
+
+    private ?Request $request;
+
+    private ?Authenticatable $user = null;
+
+    /** @var ApplicationPasswordItem|null */
+    private ?array $applicationPassword = null;
+
+    /** Whether the current request's credentials were already checked. */
+    private bool $resolved = false;
+
+    public function __construct(AuthUserProvider $provider, ?Request $request = null)
+    {
+        $this->provider = $provider;
+        $this->request = $request;
+    }
+
+    /**
+     * The user the request's application password belongs to, or null.
+     * Checked once per request.
+     */
+    public function user(): ?Authenticatable
+    {
+        if ($this->resolved) {
+            return $this->user;
+        }
+
+        $this->resolved = true;
+        $request = $this->request;
+        $credentials = $request === null ? null : $this->basicCredentials($request);
+
+        if ($request === null || $credentials === null) {
+            return null;
+        }
+
+        $match = $this->attempt($credentials[0], $credentials[1], $request->ip());
+
+        if ($match !== null) {
+            [$this->user, $this->applicationPassword] = $match;
+        }
+
+        return $this->user;
+    }
+
+    public function check(): bool
+    {
+        return $this->user() !== null;
+    }
+
+    public function guest(): bool
+    {
+        return ! $this->check();
+    }
+
+    /**
+     * @return int|string|null
+     */
+    public function id()
+    {
+        $user = $this->user();
+
+        if ($user === null) {
+            return null;
+        }
+
+        $id = $user->getAuthIdentifier();
+
+        return is_int($id) || is_string($id) ? $id : null;
+    }
+
+    /**
+     * Whether "username" (login name or email) and "password" (an
+     * application password) match. Sets no user and records no use.
+     *
+     * @param  array<array-key, mixed>  $credentials
+     */
+    public function validate(#[\SensitiveParameter] array $credentials = []): bool
+    {
+        $login = $credentials['username'] ?? null;
+        $password = $credentials['password'] ?? null;
+
+        if (! is_string($login) || $login === '' || ! is_string($password)) {
+            return false;
+        }
+
+        return $this->attempt($login, $password, null) !== null;
+    }
+
+    public function hasUser(): bool
+    {
+        return $this->user !== null;
+    }
+
+    /**
+     * @return $this
+     */
+    public function setUser(Authenticatable $user)
+    {
+        $this->user = $user;
+        $this->applicationPassword = null;
+        $this->resolved = true;
+
+        return $this;
+    }
+
+    /**
+     * Switches to another request; the user is checked again from its
+     * credentials.
+     */
+    public function setRequest(Request $request): static
+    {
+        $this->request = $request;
+        $this->user = null;
+        $this->applicationPassword = null;
+        $this->resolved = false;
+
+        return $this;
+    }
+
+    /**
+     * The application password the current request used (uuid, app_id,
+     * name, created, last_used, last_ip; never the hash), or null.
+     *
+     * @return ApplicationPasswordItem|null
+     */
+    public function applicationPassword(): ?array
+    {
+        $this->user();
+
+        return $this->applicationPassword;
+    }
+
+    public function getProvider(): AuthUserProvider
+    {
+        return $this->provider;
+    }
+
+    /**
+     * The work a wrong application password costs, for a login that matched
+     * no user. Protected so tests can observe it.
+     */
+    protected function checkWithoutUser(#[\SensitiveParameter] string $password): void
+    {
+        FastHash::check((string) preg_replace('/[^A-Za-z0-9]/', '', $password), self::DUMMY_HASH);
+    }
+
+    /**
+     * The user and the matched item, or null.
+     *
+     * @return array{0: User, 1: ApplicationPasswordItem}|null
+     */
+    private function attempt(string $login, #[\SensitiveParameter] string $password, ?string $ip): ?array
+    {
+        // No password key: the provider's account password check never runs.
+        $user = $this->provider->retrieveByCredentials(['username' => $login]);
+
+        if ($user === null) {
+            $this->checkWithoutUser($password);
+
+            return null;
+        }
+
+        // A refused user's password is still checked (same timing), but its use is never recorded.
+        $refused = $user->isRefusedLogin();
+        $item = $user->checkApplicationPassword($password, $refused ? null : $ip);
+
+        if ($item === null || $refused) {
+            return null;
+        }
+
+        return [$user, $item];
+    }
+
+    /**
+     * The user and password from an "Authorization: Basic" header, or null
+     * when the header is missing or malformed, or either part is empty.
+     *
+     * @return array{0: string, 1: string}|null
+     */
+    private function basicCredentials(Request $request): ?array
+    {
+        // Symfony also builds this header from PHP_AUTH_USER / PHP_AUTH_PW.
+        $header = $request->headers->get('Authorization');
+
+        if (! is_string($header) || preg_match('/^Basic +([A-Za-z0-9+\/=]+) *$/i', $header, $m) !== 1) {
+            return null;
+        }
+
+        $decoded = base64_decode($m[1], true);
+
+        if ($decoded === false || ! str_contains($decoded, ':')) {
+            return null;
+        }
+
+        [$login, $password] = explode(':', $decoded, 2);
+
+        if ($login === '' || $password === '') {
+            return null;
+        }
+
+        return [$login, $password];
+    }
+}
