@@ -63,6 +63,15 @@ class Item extends Model
     protected $with = ['meta'];
 
     /**
+     * Some drivers return integer columns as strings.
+     *
+     * @var array<string, string>
+     */
+    protected $casts = [
+        'order_id' => 'integer',
+    ];
+
+    /**
      * The fields toArray() adds (Corcel's list).
      *
      * @var list<string>
