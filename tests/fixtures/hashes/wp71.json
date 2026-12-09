@@ -20,7 +20,7 @@
         },
         {
             "accepts": true,
-            "hash": "$P$BkjkAjk.MEgZ3P8qgUcKxdUUcWCeVg.",
+            "hash": "$P$BQdEZCg67e.rRQ66ETbTS7hJtJsMQ/1",
             "label": "legacy-phpass",
             "plain": "PBfixtureAppPassword0001"
         }
@@ -28,112 +28,112 @@
     "checks": [
         {
             "accepts": true,
-            "hash": "$wp$2y$12$2VG/9fkModiS52DuBVtULepYYHxyhqUBdC1R2efTdGnSdKT8uS8VG",
+            "hash": "$wp$2y$12$gRw5zCgHupaivaj9ymXIu.5y4RtgHO8akC4Z0pgt6qBo3MoumgkcS",
             "label": "ascii-correct",
             "needs_rehash": false,
             "plain": "pb-vector-ascii"
         },
         {
             "accepts": false,
-            "hash": "$wp$2y$12$2VG/9fkModiS52DuBVtULepYYHxyhqUBdC1R2efTdGnSdKT8uS8VG",
+            "hash": "$wp$2y$12$gRw5zCgHupaivaj9ymXIu.5y4RtgHO8akC4Z0pgt6qBo3MoumgkcS",
             "label": "ascii-wrong",
             "needs_rehash": false,
             "plain": "xpb-vector-ascii"
         },
         {
             "accepts": false,
-            "hash": "$wp$2y$12$uzPCPis.VC3Im07nLgae6.epw4bjZy16gFOUOe1wJTWfljKOQdk2.",
+            "hash": "$wp$2y$12$wzYhmt6TYI3UP5j0R9.uM.Z9owcSqrVlmG.BpCPvEwAoN3uF2Uowy",
             "label": "spaces-correct",
             "needs_rehash": false,
             "plain": "  pb vector spaces  "
         },
         {
             "accepts": false,
-            "hash": "$wp$2y$12$uzPCPis.VC3Im07nLgae6.epw4bjZy16gFOUOe1wJTWfljKOQdk2.",
+            "hash": "$wp$2y$12$wzYhmt6TYI3UP5j0R9.uM.Z9owcSqrVlmG.BpCPvEwAoN3uF2Uowy",
             "label": "spaces-wrong",
             "needs_rehash": false,
             "plain": "x  pb vector spaces  "
         },
         {
             "accepts": true,
-            "hash": "$wp$2y$12$uzPCPis.VC3Im07nLgae6.epw4bjZy16gFOUOe1wJTWfljKOQdk2.",
+            "hash": "$wp$2y$12$wzYhmt6TYI3UP5j0R9.uM.Z9owcSqrVlmG.BpCPvEwAoN3uF2Uowy",
             "label": "spaces-trimmed",
             "needs_rehash": false,
             "plain": "pb vector spaces"
         },
         {
             "accepts": true,
-            "hash": "$wp$2y$12$8vqu9RFagPhADoWBLwWQuOfrLg5lhQZKGbtY3AqMtVW/rUTV/dDZi",
+            "hash": "$wp$2y$12$Q6fChleZjcU5yeODlyTvX.ga1Xd7oOJxC99pYFUhhJVMG1grdp42q",
             "label": "quotes-backslash-correct",
             "needs_rehash": false,
             "plain": "pb-'\"\\-vector"
         },
         {
             "accepts": false,
-            "hash": "$wp$2y$12$8vqu9RFagPhADoWBLwWQuOfrLg5lhQZKGbtY3AqMtVW/rUTV/dDZi",
+            "hash": "$wp$2y$12$Q6fChleZjcU5yeODlyTvX.ga1Xd7oOJxC99pYFUhhJVMG1grdp42q",
             "label": "quotes-backslash-wrong",
             "needs_rehash": false,
             "plain": "xpb-'\"\\-vector"
         },
         {
             "accepts": true,
-            "hash": "$wp$2y$12$KiA9oE.5uM/7dUwWrtS94etnyAVi62JuxC14o.YrAaU9TOQMyoDjC",
+            "hash": "$wp$2y$12$LsG5uCrSYXtqqq/Ij/DclOAfZTn9lve.gBI3y41kV19dx3yn6W/Z2",
             "label": "unicode-correct",
             "needs_rehash": false,
             "plain": "pb-vectör-ünïcødé-😀"
         },
         {
             "accepts": false,
-            "hash": "$wp$2y$12$KiA9oE.5uM/7dUwWrtS94etnyAVi62JuxC14o.YrAaU9TOQMyoDjC",
+            "hash": "$wp$2y$12$LsG5uCrSYXtqqq/Ij/DclOAfZTn9lve.gBI3y41kV19dx3yn6W/Z2",
             "label": "unicode-wrong",
             "needs_rehash": false,
             "plain": "xpb-vectör-ünïcødé-😀"
         },
         {
             "accepts": true,
-            "hash": "$wp$2y$12$qsu2jrko/HO/OBq3W/.Xs.VM.qmb1VvDSrJviADasEFBQRvQggP1e",
+            "hash": "$wp$2y$12$ZNVtU/PEUKeY9/..iTAGYe0IWwYDKTPIZYbGdSTLBBqnKR33jdWdS",
             "label": "long-72-correct",
             "needs_rehash": false,
             "plain": "pb-long-72-pb-long-72-pb-long-72-pb-long-72-pb-long-72-pb-long-72-pb-lon"
         },
         {
             "accepts": false,
-            "hash": "$wp$2y$12$qsu2jrko/HO/OBq3W/.Xs.VM.qmb1VvDSrJviADasEFBQRvQggP1e",
+            "hash": "$wp$2y$12$ZNVtU/PEUKeY9/..iTAGYe0IWwYDKTPIZYbGdSTLBBqnKR33jdWdS",
             "label": "long-72-wrong",
             "needs_rehash": false,
             "plain": "xpb-long-72-pb-long-72-pb-long-72-pb-long-72-pb-long-72-pb-long-72-pb-lon"
         },
         {
             "accepts": true,
-            "hash": "$wp$2y$12$gnWpYle04Vck1PJ3POhPy.sLAC3G3Xs0q0pRLvDg7CcSvU7A/03UC",
+            "hash": "$wp$2y$12$k/IdkmZyKYRfhkssPFXbV.yZ9kMSv5pR0W.JFpBiu91by9C.BWp3.",
             "label": "long-100-correct",
             "needs_rehash": false,
             "plain": "pb-long-100-pb-long-100-pb-long-100-pb-long-100-pb-long-100-pb-long-100-pb-long-100-pb-long-100-pb-l"
         },
         {
             "accepts": false,
-            "hash": "$wp$2y$12$gnWpYle04Vck1PJ3POhPy.sLAC3G3Xs0q0pRLvDg7CcSvU7A/03UC",
+            "hash": "$wp$2y$12$k/IdkmZyKYRfhkssPFXbV.yZ9kMSv5pR0W.JFpBiu91by9C.BWp3.",
             "label": "long-100-wrong",
             "needs_rehash": false,
             "plain": "xpb-long-100-pb-long-100-pb-long-100-pb-long-100-pb-long-100-pb-long-100-pb-long-100-pb-long-100-pb-l"
         },
         {
             "accepts": false,
-            "hash": "$wp$2y$12$gnWpYle04Vck1PJ3POhPy.sLAC3G3Xs0q0pRLvDg7CcSvU7A/03UC",
+            "hash": "$wp$2y$12$k/IdkmZyKYRfhkssPFXbV.yZ9kMSv5pR0W.JFpBiu91by9C.BWp3.",
             "label": "long-100-tail",
             "needs_rehash": false,
             "plain": "pb-long-100-pb-long-100-pb-long-100-pb-long-100-pb-long-100-pb-long-100-pb-long-100-pb-long-100-pb-z"
         },
         {
             "accepts": true,
-            "hash": "$wp$2y$12$BrVubNd6Kwwx/ZwSqDlfFu7U2Vvg25tLXdW1iboYcRt7Glq33H7Mq",
+            "hash": "$wp$2y$12$g8e3G/Mb./d3oK3QjR5d8uCmEblZuAlGO/VIGchfcccBHzJ6pci9G",
             "label": "empty-correct",
             "needs_rehash": false,
             "plain": ""
         },
         {
             "accepts": false,
-            "hash": "$wp$2y$12$BrVubNd6Kwwx/ZwSqDlfFu7U2Vvg25tLXdW1iboYcRt7Glq33H7Mq",
+            "hash": "$wp$2y$12$g8e3G/Mb./d3oK3QjR5d8uCmEblZuAlGO/VIGchfcccBHzJ6pci9G",
             "label": "empty-wrong",
             "needs_rehash": false,
             "plain": "x"
@@ -168,77 +168,77 @@
         },
         {
             "accepts": true,
-            "hash": "$2y$12$zYJkddl9McxQ7uHZP7.Wq.WLdKtelZleEOPGc3b/f796hfmWpEEAm",
+            "hash": "$2y$12$HAn38VIpCTYqK9qIb3cLJucYn/kZzqzVzSvHfrZEwbeC8NvQy0Mcy",
             "label": "bcrypt-correct",
             "needs_rehash": true,
             "plain": "pb-vector-ascii"
         },
         {
             "accepts": false,
-            "hash": "$2y$12$zYJkddl9McxQ7uHZP7.Wq.WLdKtelZleEOPGc3b/f796hfmWpEEAm",
+            "hash": "$2y$12$HAn38VIpCTYqK9qIb3cLJucYn/kZzqzVzSvHfrZEwbeC8NvQy0Mcy",
             "label": "bcrypt-wrong",
             "needs_rehash": true,
             "plain": "xpb-vector-ascii"
         },
         {
             "accepts": true,
-            "hash": "$argon2id$v=19$m=65536,t=4,p=1$LjRvb3hMdy5oRVRpZHo2ZQ$0LSXTjp+l9WVcY9e/hh2OSXCnwVbEFjZBzWX5bxZS8s",
+            "hash": "$argon2id$v=19$m=65536,t=4,p=1$WDA1ZjlQUnAxU3hJNU13bg$838OHoDCzsupz85Xqh+6UgjlJKv0UviudPDFxa/OrJI",
             "label": "argon2id-correct",
             "needs_rehash": true,
             "plain": "pb-vector-ascii"
         },
         {
             "accepts": false,
-            "hash": "$argon2id$v=19$m=65536,t=4,p=1$LjRvb3hMdy5oRVRpZHo2ZQ$0LSXTjp+l9WVcY9e/hh2OSXCnwVbEFjZBzWX5bxZS8s",
+            "hash": "$argon2id$v=19$m=65536,t=4,p=1$WDA1ZjlQUnAxU3hJNU13bg$838OHoDCzsupz85Xqh+6UgjlJKv0UviudPDFxa/OrJI",
             "label": "argon2id-wrong",
             "needs_rehash": true,
             "plain": "xpb-vector-ascii"
         },
         {
             "accepts": true,
-            "hash": "$2y$12$ZXrIJOuBGvz4y6FYFsJ7V.TZdOJL45bPFIsaoZO3f.I1cPUSvlTLu",
+            "hash": "$2y$12$hhhg4MIexE55qYNqGYdsU.T8OzHAxW.IXuruKzlu12ebyRG5pO3py",
             "label": "bcrypt-long-100",
             "needs_rehash": true,
             "plain": "pb-long-100-pb-long-100-pb-long-100-pb-long-100-pb-long-100-pb-long-100-pb-long-100-pb-long-100-pb-l"
         },
         {
             "accepts": true,
-            "hash": "$2y$12$ZXrIJOuBGvz4y6FYFsJ7V.TZdOJL45bPFIsaoZO3f.I1cPUSvlTLu",
+            "hash": "$2y$12$hhhg4MIexE55qYNqGYdsU.T8OzHAxW.IXuruKzlu12ebyRG5pO3py",
             "label": "bcrypt-long-100-tail",
             "needs_rehash": true,
             "plain": "pb-long-100-pb-long-100-pb-long-100-pb-long-100-pb-long-100-pb-long-100-pb-long-100-pb-long-100-pb-z"
         },
         {
             "accepts": true,
-            "hash": "$P$BDcN46CCw5Odo5Ltj5sKiCNgINAwCX0",
+            "hash": "$P$BJgtnXrL6f2Hx7zA140QDNTILzqZQf/",
             "label": "phpass-correct",
             "needs_rehash": true,
             "plain": "pb-vector-ascii"
         },
         {
             "accepts": false,
-            "hash": "$P$BDcN46CCw5Odo5Ltj5sKiCNgINAwCX0",
+            "hash": "$P$BJgtnXrL6f2Hx7zA140QDNTILzqZQf/",
             "label": "phpass-wrong",
             "needs_rehash": true,
             "plain": "xpb-vector-ascii"
         },
         {
             "accepts": true,
-            "hash": "$wp$2y$12$2VG/9fkModiS52DuBVtULepYYHxyhqUBdC1R2efTdGnSdKT8uS8VG",
+            "hash": "$wp$2y$12$gRw5zCgHupaivaj9ymXIu.5y4RtgHO8akC4Z0pgt6qBo3MoumgkcS",
             "label": "wp-bcrypt-correct",
             "needs_rehash": false,
             "plain": "pb-vector-ascii"
         },
         {
             "accepts": false,
-            "hash": "$wp$2y$12$2VG/9fkModiS52DuBVtULepYYHxyhqUBdC1R2efTdGnSdKT8uS8VG",
+            "hash": "$wp$2y$12$gRw5zCgHupaivaj9ymXIu.5y4RtgHO8akC4Z0pgt6qBo3MoumgkcS",
             "label": "wp-bcrypt-wrong",
             "needs_rehash": false,
             "plain": "xpb-vector-ascii"
         },
         {
             "accepts": true,
-            "hash": "$wp$2y$10$Sx9VYxE52dIJ4Tu3piA5y.WYc6yIsFsbkIchmFW8arjb/TVjnBo5O",
+            "hash": "$wp$2y$10$DdvvYMCJuaz9LTiK03mSJeUcU1Df4fwFQWCNhMgKFV.W1c5uLYgMK",
             "label": "wp-bcrypt-cost-other",
             "needs_rehash": true,
             "plain": "pb-vector-ascii"
@@ -246,37 +246,37 @@
     ],
     "generated": [
         {
-            "hash": "$wp$2y$12$2VG/9fkModiS52DuBVtULepYYHxyhqUBdC1R2efTdGnSdKT8uS8VG",
+            "hash": "$wp$2y$12$gRw5zCgHupaivaj9ymXIu.5y4RtgHO8akC4Z0pgt6qBo3MoumgkcS",
             "label": "ascii",
             "plain": "pb-vector-ascii"
         },
         {
-            "hash": "$wp$2y$12$uzPCPis.VC3Im07nLgae6.epw4bjZy16gFOUOe1wJTWfljKOQdk2.",
+            "hash": "$wp$2y$12$wzYhmt6TYI3UP5j0R9.uM.Z9owcSqrVlmG.BpCPvEwAoN3uF2Uowy",
             "label": "spaces",
             "plain": "  pb vector spaces  "
         },
         {
-            "hash": "$wp$2y$12$8vqu9RFagPhADoWBLwWQuOfrLg5lhQZKGbtY3AqMtVW/rUTV/dDZi",
+            "hash": "$wp$2y$12$Q6fChleZjcU5yeODlyTvX.ga1Xd7oOJxC99pYFUhhJVMG1grdp42q",
             "label": "quotes-backslash",
             "plain": "pb-'\"\\-vector"
         },
         {
-            "hash": "$wp$2y$12$KiA9oE.5uM/7dUwWrtS94etnyAVi62JuxC14o.YrAaU9TOQMyoDjC",
+            "hash": "$wp$2y$12$LsG5uCrSYXtqqq/Ij/DclOAfZTn9lve.gBI3y41kV19dx3yn6W/Z2",
             "label": "unicode",
             "plain": "pb-vectör-ünïcødé-😀"
         },
         {
-            "hash": "$wp$2y$12$qsu2jrko/HO/OBq3W/.Xs.VM.qmb1VvDSrJviADasEFBQRvQggP1e",
+            "hash": "$wp$2y$12$ZNVtU/PEUKeY9/..iTAGYe0IWwYDKTPIZYbGdSTLBBqnKR33jdWdS",
             "label": "long-72",
             "plain": "pb-long-72-pb-long-72-pb-long-72-pb-long-72-pb-long-72-pb-long-72-pb-lon"
         },
         {
-            "hash": "$wp$2y$12$gnWpYle04Vck1PJ3POhPy.sLAC3G3Xs0q0pRLvDg7CcSvU7A/03UC",
+            "hash": "$wp$2y$12$k/IdkmZyKYRfhkssPFXbV.yZ9kMSv5pR0W.JFpBiu91by9C.BWp3.",
             "label": "long-100",
             "plain": "pb-long-100-pb-long-100-pb-long-100-pb-long-100-pb-long-100-pb-long-100-pb-long-100-pb-long-100-pb-l"
         },
         {
-            "hash": "$wp$2y$12$BrVubNd6Kwwx/ZwSqDlfFu7U2Vvg25tLXdW1iboYcRt7Glq33H7Mq",
+            "hash": "$wp$2y$12$g8e3G/Mb./d3oK3QjR5d8uCmEblZuAlGO/VIGchfcccBHzJ6pci9G",
             "label": "empty",
             "plain": ""
         },
@@ -287,6 +287,64 @@
         }
     ],
     "php": "8.4",
+    "pressbridge": [
+        {
+            "accepts": true,
+            "format": "phpass",
+            "hash": "$P$Bh48Z2Rnj.2vR3Va2RdOD/ChbQLvYW/",
+            "label": "phpass-ascii",
+            "plain": "pb-vector-ascii"
+        },
+        {
+            "accepts": true,
+            "format": "phpass",
+            "hash": "$P$BPe15Ks4WnzumYeDDm4Y6gizncSDLj1",
+            "label": "phpass-unicode",
+            "plain": "pb-vectör-ünïcødé-😀"
+        },
+        {
+            "accepts": true,
+            "format": "phpass",
+            "hash": "$P$BkQRlHYLqLdNG0zp.UlP6ABo0Ekj8E1",
+            "label": "phpass-empty",
+            "plain": ""
+        },
+        {
+            "accepts": true,
+            "format": "phpass",
+            "hash": "$P$Bmyjht28Ys8OnRPty.QVPOwIA//nXc1",
+            "label": "phpass-long-100",
+            "plain": "pb-long-100-pb-long-100-pb-long-100-pb-long-100-pb-long-100-pb-long-100-pb-long-100-pb-long-100-pb-l"
+        },
+        {
+            "accepts": true,
+            "format": "wp-bcrypt",
+            "hash": "$wp$2y$10$/OQSm8Lr6dCzIhgGVHMKU.wuTkJjI8MrMSGoa3xCu23wmSUq4da1G",
+            "label": "wp-bcrypt-ascii",
+            "plain": "pb-vector-ascii"
+        },
+        {
+            "accepts": true,
+            "format": "wp-bcrypt",
+            "hash": "$wp$2y$10$cVLHaHedvArmoe4Gagu6w.mdus8Rz0sjIR/D3oWRNnVDD0mjMSEAq",
+            "label": "wp-bcrypt-unicode",
+            "plain": "pb-vectör-ünïcødé-😀"
+        },
+        {
+            "accepts": true,
+            "format": "wp-bcrypt",
+            "hash": "$wp$2y$10$U4.JiVB.k8Xhz.vNT5d7pOmUlaUfLhoUHOK9y3wdlrtrW2Zt9yl7y",
+            "label": "wp-bcrypt-empty",
+            "plain": ""
+        },
+        {
+            "accepts": true,
+            "format": "wp-bcrypt",
+            "hash": "$wp$2y$10$4pnTT/pry9QhBluULlr2b.byYXS/rZyyWNS1IIxxJkFl542SR5xNW",
+            "label": "wp-bcrypt-long-100",
+            "plain": "pb-long-100-pb-long-100-pb-long-100-pb-long-100-pb-long-100-pb-long-100-pb-long-100-pb-long-100-pb-l"
+        }
+    ],
     "salts": {
         "AUTH_KEY": "pressbridge-fixture-auth-key",
         "AUTH_SALT": "pressbridge-fixture-auth-salt",

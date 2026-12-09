@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace Stallyons\PressBridge;
 
-use Illuminate\Container\Container;
 use Illuminate\Contracts\Config\Repository;
 use Illuminate\Database\Connection;
 use Illuminate\Database\Eloquent\Model as Eloquent;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use InvalidArgumentException;
 use Stallyons\PressBridge\Exceptions\ConnectionNotConfigured;
+use Stallyons\PressBridge\Support\ContainerConfig;
 use Stallyons\PressBridge\Support\PrefixedConnections;
 
 /**
@@ -162,15 +162,6 @@ abstract class Model extends Eloquent
 
     protected static function config(): ?Repository
     {
-        $container = Container::getInstance();
-
-        if (! $container->bound('config')) {
-            return null;
-        }
-
-        /** @var mixed $config Laravel's config repository, or a Fluent under Capsule */
-        $config = $container->make('config');
-
-        return $config instanceof Repository ? $config : null;
+        return ContainerConfig::repository();
     }
 }

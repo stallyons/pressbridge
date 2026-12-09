@@ -1,0 +1,52 @@
+{
+    "rows": [
+        {
+            "format": "phpass",
+            "hash": "$P$Bh48Z2Rnj.2vR3Va2RdOD/ChbQLvYW/",
+            "label": "phpass-ascii",
+            "plain": "pb-vector-ascii"
+        },
+        {
+            "format": "phpass",
+            "hash": "$P$BPe15Ks4WnzumYeDDm4Y6gizncSDLj1",
+            "label": "phpass-unicode",
+            "plain": "pb-vectör-ünïcødé-😀"
+        },
+        {
+            "format": "phpass",
+            "hash": "$P$BkQRlHYLqLdNG0zp.UlP6ABo0Ekj8E1",
+            "label": "phpass-empty",
+            "plain": ""
+        },
+        {
+            "format": "phpass",
+            "hash": "$P$Bmyjht28Ys8OnRPty.QVPOwIA//nXc1",
+            "label": "phpass-long-100",
+            "plain": "pb-long-100-pb-long-100-pb-long-100-pb-long-100-pb-long-100-pb-long-100-pb-long-100-pb-long-100-pb-l"
+        },
+        {
+            "format": "wp-bcrypt",
+            "hash": "$wp$2y$10$/OQSm8Lr6dCzIhgGVHMKU.wuTkJjI8MrMSGoa3xCu23wmSUq4da1G",
+            "label": "wp-bcrypt-ascii",
+            "plain": "pb-vector-ascii"
+        },
+        {
+            "format": "wp-bcrypt",
+            "hash": "$wp$2y$10$cVLHaHedvArmoe4Gagu6w.mdus8Rz0sjIR/D3oWRNnVDD0mjMSEAq",
+            "label": "wp-bcrypt-unicode",
+            "plain": "pb-vectör-ünïcødé-😀"
+        },
+        {
+            "format": "wp-bcrypt",
+            "hash": "$wp$2y$10$U4.JiVB.k8Xhz.vNT5d7pOmUlaUfLhoUHOK9y3wdlrtrW2Zt9yl7y",
+            "label": "wp-bcrypt-empty",
+            "plain": ""
+        },
+        {
+            "format": "wp-bcrypt",
+            "hash": "$wp$2y$10$4pnTT/pry9QhBluULlr2b.byYXS/rZyyWNS1IIxxJkFl542SR5xNW",
+            "label": "wp-bcrypt-long-100",
+            "plain": "pb-long-100-pb-long-100-pb-long-100-pb-long-100-pb-long-100-pb-long-100-pb-long-100-pb-long-100-pb-l"
+        }
+    ]
+}

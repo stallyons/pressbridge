@@ -117,6 +117,18 @@ final class BuildPlan
         return $order;
     }
 
+    /**
+     * The wp eval-file arguments for hashes.php: the output file, then the
+     * 6.8 $wp$ source file or '' when the version writes $wp$ itself, then the
+     * PressBridge hash rows (tests/fixtures/build is mounted at /pressbridge).
+     *
+     * @return list<string>
+     */
+    public static function hashArgs(?string $wpSourcePath): array
+    {
+        return ['eval-file', '/pressbridge/hashes.php', '/tmp/hashes.json', $wpSourcePath ?? '', '/pressbridge/pressbridge-hashes.json'];
+    }
+
     public static function validatePrefix(string $prefix): void
     {
         if (preg_match('/^[a-z0-9_]+_$/', $prefix) !== 1) {

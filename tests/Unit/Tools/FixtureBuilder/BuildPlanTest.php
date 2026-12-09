@@ -208,6 +208,22 @@ class BuildPlanTest extends TestCase
         BuildPlan::buildAllOrder(['4.4', '7.1']);
     }
 
+    public function test_hash_args_without_wp_source_pass_an_empty_second_argument(): void
+    {
+        $this->assertSame(
+            ['eval-file', '/pressbridge/hashes.php', '/tmp/hashes.json', '', '/pressbridge/pressbridge-hashes.json'],
+            BuildPlan::hashArgs(null)
+        );
+    }
+
+    public function test_hash_args_with_wp_source_pass_it_second_and_the_pressbridge_file_third(): void
+    {
+        $this->assertSame(
+            ['eval-file', '/pressbridge/hashes.php', '/tmp/hashes.json', '/tmp/wp-source.json', '/pressbridge/pressbridge-hashes.json'],
+            BuildPlan::hashArgs('/tmp/wp-source.json')
+        );
+    }
+
     public function test_salts_are_the_eight_fixed_wp_config_constants(): void
     {
         $this->assertSame([

@@ -20,6 +20,15 @@ use Throwable;
  */
 final class WordPressHasher implements Hasher
 {
+    /** A complete bcrypt hash: 53 characters after the cost. */
+    private const BCRYPT_SHAPE = '/^\$2[aby]\$\d\d\$[.\/0-9A-Za-z]{53}$/D';
+
+    /** The parts of an Argon2 hash: parameters, salt and digest. */
+    private const ARGON_SHAPE = '/^\$argon2id?\$(v=\d+\$)?m=\d+,t=\d+,p=\d+\$[A-Za-z0-9+\/]+\$[A-Za-z0-9+\/]+$/D';
+
+    /** A complete phpass hash: 34 characters. */
+    private const PHPASS_SHAPE = '/^\$[PH]\$[.\/0-9A-Za-z]{31}$/D';
+
     public const FORMAT_WP_BCRYPT = 'wp-bcrypt';
 
     public const FORMAT_PHPASS = 'phpass';
@@ -53,23 +62,22 @@ final class WordPressHasher implements Hasher
         }
 
         try {
-            if (strpos($hashedValue, self::WP_PREFIX) === 0) {
+            if (strpos($hashedValue, self::WP_PREFIX) === 0 && preg_match(self::BCRYPT_SHAPE, substr($hashedValue, 3)) === 1) {
                 return ['algo' => 'wp-bcrypt', 'algoName' => 'wp-bcrypt', 'options' => $this->bcryptOptions(substr($hashedValue, 3))];
             }
 
-            if (preg_match('/^\$2[yab]\$/', $hashedValue) === 1) {
+            if (preg_match(self::BCRYPT_SHAPE, $hashedValue) === 1) {
                 return ['algo' => 'bcrypt', 'algoName' => 'bcrypt', 'options' => $this->bcryptOptions($hashedValue)];
             }
 
-            if (strpos($hashedValue, '$argon2id$') === 0) {
-                return ['algo' => 'argon2id', 'algoName' => 'argon2id', 'options' => $this->argonOptions($hashedValue)];
+            foreach (['argon2id', 'argon2i'] as $argon) {
+                if (strpos($hashedValue, '$'.$argon.'$') === 0 && preg_match(self::ARGON_SHAPE, $hashedValue) === 1
+                    && password_get_info($hashedValue)['algoName'] === $argon) {
+                    return ['algo' => $argon, 'algoName' => $argon, 'options' => $this->argonOptions($hashedValue)];
+                }
             }
 
-            if (strpos($hashedValue, '$argon2i$') === 0) {
-                return ['algo' => 'argon2i', 'algoName' => 'argon2i', 'options' => $this->argonOptions($hashedValue)];
-            }
-
-            if (strpos($hashedValue, '$P$') === 0 || strpos($hashedValue, '$H$') === 0) {
+            if (preg_match(self::PHPASS_SHAPE, $hashedValue) === 1) {
                 return ['algo' => 'phpass', 'algoName' => 'phpass', 'options' => []];
             }
 

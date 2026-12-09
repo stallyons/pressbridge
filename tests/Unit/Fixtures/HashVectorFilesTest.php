@@ -149,6 +149,37 @@ class HashVectorFilesTest extends TestCase
     }
 
     /**
+     * The "pressbridge" list appears once the fixtures are rebuilt with
+     * tests/fixtures/build/pressbridge-hashes.json; until then it is absent.
+     *
+     * @dataProvider branches
+     */
+    #[DataProvider('branches')]
+    public function test_pressbridge_rows_are_well_formed_when_present(string $branch): void
+    {
+        $data = $this->vectors($branch);
+
+        if (! array_key_exists('pressbridge', $data)) {
+            $this->addToAssertionCount(1);
+
+            return;
+        }
+
+        $labels = [];
+
+        foreach ($this->rows($branch, 'pressbridge') as $row) {
+            $this->assertIsString($row['format'] ?? null, "{$branch}/{$row['label']}: format");
+            $this->assertContains($row['format'], ['phpass', 'wp-bcrypt'], "{$branch}/{$row['label']}: format");
+            $this->assertIsString($row['plain'] ?? null, "{$branch}/{$row['label']}: plain");
+            $this->assertIsString($row['hash'] ?? null, "{$branch}/{$row['label']}: hash");
+            $this->assertIsBool($row['accepts'] ?? null, "{$branch}/{$row['label']}: accepts");
+            $labels[] = $row['label'];
+        }
+
+        $this->assertSame(array_values(array_unique($labels)), $labels, "{$branch}: duplicate label in pressbridge");
+    }
+
+    /**
      * @dataProvider branches
      */
     #[DataProvider('branches')]

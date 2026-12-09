@@ -664,17 +664,15 @@ function proseCheck(string $root, string $service, array $tables, string $prefix
  */
 function hashVectors(string $container, string $scratch, ?array $source): bool
 {
-    $args = ['eval-file', '/pressbridge/hashes.php', '/tmp/hashes.json'];
-
     if ($source !== null) {
         file_put_contents($scratch.'/wp-source.json', json_encode($source, JSON_THROW_ON_ERROR));
 
         if (run(['docker', 'cp', $scratch.'/wp-source.json', $container.':/tmp/wp-source.json']) !== 0) {
             return false;
         }
-
-        $args[] = '/tmp/wp-source.json';
     }
+
+    $args = BuildPlan::hashArgs($source === null ? null : '/tmp/wp-source.json');
 
     return wp($container, $args)
         && run(['docker', 'cp', $container.':/tmp/hashes.json', $scratch.'/hashes.json']) === 0;
