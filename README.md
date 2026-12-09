@@ -1,6 +1,8 @@
 <h1 align="center">PressBridge</h1>
 
-<p align="center"><strong>Eloquent models for WordPress databases, in Laravel 9 to 13 and plain PHP.</strong><br>
+<p align="center"><strong>Use WordPress as the backend of your Laravel or PHP app.</strong></p>
+
+<p align="center">Eloquent models for WordPress databases, in Laravel 9 to 13 and plain PHP. The maintained, Corcel-compatible successor.<br>
 Posts, pages, meta, taxonomies, users, comments, menus and WooCommerce (including HPOS orders). Your WordPress users can log in to Laravel with every password format WordPress has ever used, including WordPress 6.8+ bcrypt.</p>
 
 <p align="center">
