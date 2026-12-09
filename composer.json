@@ -1,7 +1,7 @@
 {
     "name": "stallyons/pressbridge",
-    "description": "Eloquent models for WordPress databases in Laravel and plain PHP: posts, meta, taxonomies, users, menus, ACF, WooCommerce (HPOS) and WordPress 6.8+ password logins. A maintained, Corcel-compatible successor.",
-    "keywords": ["laravel", "wordpress", "eloquent", "corcel", "woocommerce", "hpos", "acf", "headless", "wp-password", "bcrypt", "stallyons"],
+    "description": "Eloquent models for WordPress databases in Laravel and plain PHP: posts, meta, taxonomies, users, menus, WooCommerce (HPOS) and WordPress 6.8+ password logins. A maintained, Corcel-compatible successor.",
+    "keywords": ["laravel", "wordpress", "eloquent", "corcel", "woocommerce", "hpos", "headless", "wp-password", "bcrypt", "stallyons"],
     "homepage": "https://github.com/stallyons/pressbridge",
     "license": "MIT",
     "authors": [
