@@ -126,7 +126,7 @@ class DocCoverageTest extends TestCase
 
     /**
      * The files the mention check reads: the landing README, the migration
-     * guide and the guide pages. Never the local planning documents.
+     * guide and the guide pages.
      *
      * @return list<string>
      */
