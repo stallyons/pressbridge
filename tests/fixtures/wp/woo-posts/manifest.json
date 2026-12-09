@@ -1,0 +1,1282 @@
+{
+    "application_passwords": {
+        "editor1": [
+            {
+                "name": "PressBridge fixture",
+                "password": "PBfixtureAppPassword0001",
+                "uuid": "0b1c5e2a-7f3d-4c1e-9a2b-5d6e7f8a9b0c"
+            }
+        ]
+    },
+    "attachments": {
+        "pb-media-draft": 32,
+        "pb-media-published": 31,
+        "pb-pixel": 11
+    },
+    "counts": {
+        "posts_by_type_status": {
+            "attachment": {
+                "inherit": 3
+            },
+            "book": {
+                "publish": 3
+            },
+            "nav_menu_item": {
+                "draft": 1,
+                "publish": 10
+            },
+            "page": {
+                "publish": 2,
+                "trash": 1
+            },
+            "post": {
+                "draft": 1,
+                "future": 1,
+                "private": 1,
+                "publish": 7,
+                "trash": 1
+            },
+            "product": {
+                "draft": 1,
+                "publish": 11
+            },
+            "product_variation": {
+                "publish": 4
+            },
+            "revision": {
+                "inherit": 3
+            },
+            "shop_coupon": {
+                "publish": 1
+            },
+            "shop_order": {
+                "wc-completed": 1,
+                "wc-on-hold": 1,
+                "wc-pending": 1,
+                "wc-processing": 2
+            }
+        }
+    },
+    "features": [
+        "blocks",
+        "application_passwords"
+    ],
+    "menu_locations": {
+        "header": 24
+    },
+    "menus": {
+        "Main": {
+            "all_items": [
+                {
+                    "id": 27,
+                    "object": "page",
+                    "object_id": 22,
+                    "order": 1,
+                    "parent": 0,
+                    "status": "publish",
+                    "title": "",
+                    "type": "post_type"
+                },
+                {
+                    "id": 28,
+                    "object": "post",
+                    "object_id": 12,
+                    "order": 2,
+                    "parent": 27,
+                    "status": "publish",
+                    "title": "",
+                    "type": "post_type"
+                },
+                {
+                    "id": 29,
+                    "object": "category",
+                    "object_id": 16,
+                    "order": 3,
+                    "parent": 0,
+                    "status": "publish",
+                    "title": "",
+                    "type": "taxonomy"
+                },
+                {
+                    "id": 30,
+                    "object": "custom",
+                    "object_id": 30,
+                    "order": 4,
+                    "parent": 0,
+                    "status": "publish",
+                    "title": "PB Link",
+                    "type": "custom"
+                },
+                {
+                    "id": 33,
+                    "object": "custom",
+                    "object_id": 33,
+                    "order": 5,
+                    "parent": 0,
+                    "status": "draft",
+                    "title": "PB Draft Item",
+                    "type": "custom"
+                },
+                {
+                    "id": 36,
+                    "object": "custom",
+                    "object_id": 36,
+                    "order": 6,
+                    "parent": 28,
+                    "status": "publish",
+                    "title": "PB Grandchild Link",
+                    "type": "custom"
+                },
+                {
+                    "id": 37,
+                    "object": "page",
+                    "object_id": 23,
+                    "order": 7,
+                    "parent": 0,
+                    "status": "publish",
+                    "title": "PB Custom Label",
+                    "type": "post_type"
+                },
+                {
+                    "id": 38,
+                    "object": "genre",
+                    "object_id": 21,
+                    "order": 8,
+                    "parent": 0,
+                    "status": "publish",
+                    "title": "",
+                    "type": "taxonomy"
+                },
+                {
+                    "id": 39,
+                    "object": "post",
+                    "object_id": 17,
+                    "order": 9,
+                    "parent": 0,
+                    "status": "publish",
+                    "title": "",
+                    "type": "post_type"
+                },
+                {
+                    "id": 42,
+                    "object": "page",
+                    "object_id": 40,
+                    "order": 10,
+                    "parent": 0,
+                    "status": "publish",
+                    "title": "",
+                    "type": "post_type"
+                },
+                {
+                    "id": 64,
+                    "object": "product_cat",
+                    "object_id": 34,
+                    "order": 11,
+                    "parent": 0,
+                    "status": "publish",
+                    "title": "",
+                    "type": "taxonomy"
+                }
+            ],
+            "items": [
+                {
+                    "id": 27,
+                    "object": "page",
+                    "object_id": 22,
+                    "order": 1,
+                    "parent": 0,
+                    "status": "publish",
+                    "title": "PB Parent Page",
+                    "type": "post_type",
+                    "url": "http://pressbridge.test/?page_id=22"
+                },
+                {
+                    "id": 28,
+                    "object": "post",
+                    "object_id": 12,
+                    "order": 2,
+                    "parent": 27,
+                    "status": "publish",
+                    "title": "PB Sticky Post",
+                    "type": "post_type",
+                    "url": "http://pressbridge.test/?p=12"
+                },
+                {
+                    "id": 29,
+                    "object": "category",
+                    "object_id": 16,
+                    "order": 3,
+                    "parent": 0,
+                    "status": "publish",
+                    "title": "PB News",
+                    "type": "taxonomy",
+                    "url": "http://pressbridge.test/?cat=16"
+                },
+                {
+                    "id": 30,
+                    "object": "custom",
+                    "object_id": 30,
+                    "order": 4,
+                    "parent": 0,
+                    "status": "publish",
+                    "title": "PB Link",
+                    "type": "custom",
+                    "url": "https://example.com/pressbridge"
+                },
+                {
+                    "id": 36,
+                    "object": "custom",
+                    "object_id": 36,
+                    "order": 5,
+                    "parent": 28,
+                    "status": "publish",
+                    "title": "PB Grandchild Link",
+                    "type": "custom",
+                    "url": "https://example.com/pressbridge-grandchild"
+                },
+                {
+                    "id": 37,
+                    "object": "page",
+                    "object_id": 23,
+                    "order": 6,
+                    "parent": 0,
+                    "status": "publish",
+                    "title": "PB Custom Label",
+                    "type": "post_type",
+                    "url": "http://pressbridge.test/?page_id=23"
+                },
+                {
+                    "id": 38,
+                    "object": "genre",
+                    "object_id": 21,
+                    "order": 7,
+                    "parent": 0,
+                    "status": "publish",
+                    "title": "PB Fiction",
+                    "type": "taxonomy",
+                    "url": "http://pressbridge.test/?genre=pb-fiction"
+                },
+                {
+                    "id": 39,
+                    "object": "post",
+                    "object_id": 17,
+                    "order": 8,
+                    "parent": 0,
+                    "status": "publish",
+                    "title": "PB Draft Post",
+                    "type": "post_type",
+                    "url": "http://pressbridge.test/?p=17"
+                },
+                {
+                    "id": 64,
+                    "object": "product_cat",
+                    "object_id": 34,
+                    "order": 9,
+                    "parent": 0,
+                    "status": "publish",
+                    "title": "PB Shop Clothing",
+                    "type": "taxonomy",
+                    "url": "http://pressbridge.test/?product_cat=pb-shop-clothing"
+                }
+            ],
+            "term_id": 24
+        }
+    },
+    "options": {
+        "pb_array_option": {
+            "count": 3,
+            "enabled": true,
+            "items": [
+                "one",
+                "two"
+            ]
+        },
+        "pb_scalar_option": "pb option value"
+    },
+    "php": "8.4.28",
+    "posts": {
+        "order-january-1-2026-1059-am": {
+            "id": 59,
+            "status": "wc-completed",
+            "type": "shop_order"
+        },
+        "order-january-1-2026-1100-am": {
+            "id": 60,
+            "status": "wc-processing",
+            "type": "shop_order"
+        },
+        "order-january-1-2026-1101-am": {
+            "id": 61,
+            "status": "wc-on-hold",
+            "type": "shop_order"
+        },
+        "order-january-1-2026-1102-am": {
+            "id": 62,
+            "status": "wc-pending",
+            "type": "shop_order"
+        },
+        "order-january-1-2026-1105-am": {
+            "id": 65,
+            "status": "wc-processing",
+            "type": "shop_order"
+        },
+        "pb-book-one": {
+            "id": 24,
+            "status": "publish",
+            "type": "book"
+        },
+        "pb-book-three": {
+            "id": 26,
+            "status": "publish",
+            "type": "book"
+        },
+        "pb-book-two": {
+            "id": 25,
+            "status": "publish",
+            "type": "book"
+        },
+        "pb-child-page": {
+            "id": 23,
+            "status": "publish",
+            "type": "page"
+        },
+        "pb-comment-evidence": {
+            "id": 34,
+            "status": "publish",
+            "type": "post"
+        },
+        "pb-comment-evidence-twin": {
+            "id": 35,
+            "status": "publish",
+            "type": "post"
+        },
+        "pb-draft-post": {
+            "id": 17,
+            "status": "draft",
+            "type": "post"
+        },
+        "pb-draft-product": {
+            "id": 63,
+            "status": "draft",
+            "type": "product"
+        },
+        "pb-external-jacket": {
+            "id": 50,
+            "status": "publish",
+            "type": "product"
+        },
+        "pb-future-post": {
+            "id": 18,
+            "status": "future",
+            "type": "post"
+        },
+        "pb-future-sale-scarf": {
+            "id": 53,
+            "status": "publish",
+            "type": "product"
+        },
+        "pb-grouped-child-one": {
+            "id": 47,
+            "status": "publish",
+            "type": "product"
+        },
+        "pb-grouped-child-two": {
+            "id": 48,
+            "status": "publish",
+            "type": "product"
+        },
+        "pb-grouped-set": {
+            "id": 49,
+            "status": "publish",
+            "type": "product"
+        },
+        "pb-menu-trashed-target__trashed": {
+            "id": 40,
+            "status": "trash",
+            "type": "page"
+        },
+        "pb-open-sale-scarf": {
+            "id": 54,
+            "status": "publish",
+            "type": "product"
+        },
+        "pb-parent-page": {
+            "id": 22,
+            "status": "publish",
+            "type": "page"
+        },
+        "pb-past-sale-scarf": {
+            "id": 52,
+            "status": "publish",
+            "type": "product"
+        },
+        "pb-post-blocks": {
+            "id": 16,
+            "status": "publish",
+            "type": "post"
+        },
+        "pb-post-featured": {
+            "id": 10,
+            "status": "publish",
+            "type": "post"
+        },
+        "pb-post-revised": {
+            "id": 13,
+            "status": "publish",
+            "type": "post"
+        },
+        "pb-post-shortcodes": {
+            "id": 15,
+            "status": "publish",
+            "type": "post"
+        },
+        "pb-post-sticky": {
+            "id": 12,
+            "status": "publish",
+            "type": "post"
+        },
+        "pb-private-post": {
+            "id": 19,
+            "status": "private",
+            "type": "post"
+        },
+        "pb-simple-shirt": {
+            "id": 43,
+            "status": "publish",
+            "type": "product"
+        },
+        "pb-sold-out-cap": {
+            "id": 51,
+            "status": "publish",
+            "type": "product"
+        },
+        "pb-trashed-post__trashed": {
+            "id": 20,
+            "status": "trash",
+            "type": "post"
+        },
+        "pb-variable-sale-shirt": {
+            "id": 55,
+            "status": "publish",
+            "type": "product"
+        },
+        "pb-variable-sale-shirt-blue": {
+            "id": 57,
+            "status": "publish",
+            "type": "product_variation"
+        },
+        "pb-variable-sale-shirt-red": {
+            "id": 56,
+            "status": "publish",
+            "type": "product_variation"
+        },
+        "pb-variable-shirt": {
+            "id": 44,
+            "status": "publish",
+            "type": "product"
+        },
+        "pb-variable-shirt-blue": {
+            "id": 46,
+            "status": "publish",
+            "type": "product_variation"
+        },
+        "pb-variable-shirt-red": {
+            "id": 45,
+            "status": "publish",
+            "type": "product_variation"
+        },
+        "pbsave10": {
+            "id": 58,
+            "status": "publish",
+            "type": "shop_coupon"
+        }
+    },
+    "prefix": "wp_",
+    "terms": {
+        "category/pb-%d8%ae%d8%a8%d8%b1": {
+            "parent": 0,
+            "term_id": 27,
+            "term_taxonomy_id": 27
+        },
+        "category/pb-arts-crafts-bold": {
+            "parent": 0,
+            "term_id": 25,
+            "term_taxonomy_id": 25
+        },
+        "category/pb-cafe-creme": {
+            "parent": 0,
+            "term_id": 28,
+            "term_taxonomy_id": 28
+        },
+        "category/pb-email-work": {
+            "parent": 0,
+            "term_id": 26,
+            "term_taxonomy_id": 26
+        },
+        "category/pb-local-news": {
+            "parent": 16,
+            "term_id": 17,
+            "term_taxonomy_id": 17
+        },
+        "category/pb-news": {
+            "parent": 0,
+            "term_id": 16,
+            "term_taxonomy_id": 16
+        },
+        "category/pb-quoted-name": {
+            "parent": 0,
+            "term_id": 29,
+            "term_taxonomy_id": 29
+        },
+        "category/pb-tree-child": {
+            "parent": 32,
+            "term_id": 33,
+            "term_taxonomy_id": 32
+        },
+        "category/pb-tree-parent": {
+            "parent": 0,
+            "term_id": 32,
+            "term_taxonomy_id": 31
+        },
+        "category/uncategorized": {
+            "parent": 0,
+            "term_id": 1,
+            "term_taxonomy_id": 1
+        },
+        "genre/pb-fantasy": {
+            "parent": 21,
+            "term_id": 22,
+            "term_taxonomy_id": 22
+        },
+        "genre/pb-fiction": {
+            "parent": 0,
+            "term_id": 21,
+            "term_taxonomy_id": 21
+        },
+        "genre/pb-non-fiction": {
+            "parent": 0,
+            "term_id": 23,
+            "term_taxonomy_id": 23
+        },
+        "nav_menu/main": {
+            "parent": 0,
+            "term_id": 24,
+            "term_taxonomy_id": 24
+        },
+        "pa_color/blue": {
+            "parent": 0,
+            "term_id": 38,
+            "term_taxonomy_id": 37
+        },
+        "pa_color/red": {
+            "parent": 0,
+            "term_id": 37,
+            "term_taxonomy_id": 36
+        },
+        "post_tag/pb-media-tag": {
+            "parent": 0,
+            "term_id": 30,
+            "term_taxonomy_id": 30
+        },
+        "post_tag/pb-tag-one": {
+            "parent": 0,
+            "term_id": 18,
+            "term_taxonomy_id": 18
+        },
+        "post_tag/pb-tag-three": {
+            "parent": 0,
+            "term_id": 20,
+            "term_taxonomy_id": 20
+        },
+        "post_tag/pb-tag-two": {
+            "parent": 0,
+            "term_id": 19,
+            "term_taxonomy_id": 19
+        },
+        "product_cat/pb-shop-clothing": {
+            "parent": 0,
+            "term_id": 34,
+            "term_taxonomy_id": 33
+        },
+        "product_cat/pb-shop-shirts": {
+            "parent": 34,
+            "term_id": 35,
+            "term_taxonomy_id": 34
+        },
+        "product_cat/uncategorized": {
+            "parent": 0,
+            "term_id": 15,
+            "term_taxonomy_id": 15
+        },
+        "product_tag/pb-shop-sale": {
+            "parent": 0,
+            "term_id": 36,
+            "term_taxonomy_id": 35
+        },
+        "product_type/external": {
+            "parent": 0,
+            "term_id": 5,
+            "term_taxonomy_id": 5
+        },
+        "product_type/grouped": {
+            "parent": 0,
+            "term_id": 3,
+            "term_taxonomy_id": 3
+        },
+        "product_type/simple": {
+            "parent": 0,
+            "term_id": 2,
+            "term_taxonomy_id": 2
+        },
+        "product_type/variable": {
+            "parent": 0,
+            "term_id": 4,
+            "term_taxonomy_id": 4
+        },
+        "product_visibility/exclude-from-catalog": {
+            "parent": 0,
+            "term_id": 7,
+            "term_taxonomy_id": 7
+        },
+        "product_visibility/exclude-from-search": {
+            "parent": 0,
+            "term_id": 6,
+            "term_taxonomy_id": 6
+        },
+        "product_visibility/featured": {
+            "parent": 0,
+            "term_id": 8,
+            "term_taxonomy_id": 8
+        },
+        "product_visibility/outofstock": {
+            "parent": 0,
+            "term_id": 9,
+            "term_taxonomy_id": 9
+        },
+        "product_visibility/rated-1": {
+            "parent": 0,
+            "term_id": 10,
+            "term_taxonomy_id": 10
+        },
+        "product_visibility/rated-2": {
+            "parent": 0,
+            "term_id": 11,
+            "term_taxonomy_id": 11
+        },
+        "product_visibility/rated-3": {
+            "parent": 0,
+            "term_id": 12,
+            "term_taxonomy_id": 12
+        },
+        "product_visibility/rated-4": {
+            "parent": 0,
+            "term_id": 13,
+            "term_taxonomy_id": 13
+        },
+        "product_visibility/rated-5": {
+            "parent": 0,
+            "term_id": 14,
+            "term_taxonomy_id": 14
+        }
+    },
+    "users": {
+        "admin": {
+            "id": 1,
+            "password": "pb-admin-pass",
+            "roles": [
+                "administrator"
+            ]
+        },
+        "author1": {
+            "id": 3,
+            "password": "pb-author1-pass",
+            "roles": [
+                "author"
+            ]
+        },
+        "customer1": {
+            "id": 16,
+            "password": "pb-customer1-pass",
+            "roles": [
+                "customer"
+            ]
+        },
+        "editor1": {
+            "id": 2,
+            "password": "pb-editor1-pass",
+            "roles": [
+                "editor"
+            ]
+        },
+        "multi": {
+            "id": 5,
+            "password": "pb-multi-pass",
+            "roles": [
+                "editor",
+                "author"
+            ]
+        },
+        "pbassign": {
+            "id": 9,
+            "password": "pb-pbassign-pass",
+            "roles": [
+                "subscriber",
+                "author"
+            ]
+        },
+        "pbassign_twin": {
+            "id": 10,
+            "password": "pb-pbassign_twin-pass",
+            "roles": [
+                "subscriber"
+            ]
+        },
+        "pbcaps": {
+            "id": 6,
+            "password": "pb-pbcaps-pass",
+            "roles": [
+                "subscriber"
+            ]
+        },
+        "pbcustom": {
+            "id": 7,
+            "password": "pb-pbcustom-pass",
+            "roles": [
+                "pb_role"
+            ]
+        },
+        "pbgone": {
+            "id": 8,
+            "password": "pb-pbgone-pass",
+            "roles": []
+        },
+        "pblevel": {
+            "id": 13,
+            "password": "pb-pblevel-pass",
+            "roles": [
+                "subscriber",
+                "author"
+            ]
+        },
+        "pblevel_twin": {
+            "id": 14,
+            "password": "pb-pblevel_twin-pass",
+            "roles": [
+                "subscriber"
+            ]
+        },
+        "pbremove": {
+            "id": 11,
+            "password": "pb-pbremove-pass",
+            "roles": [
+                "author"
+            ]
+        },
+        "pbremove_twin": {
+            "id": 12,
+            "password": "pb-pbremove_twin-pass",
+            "roles": [
+                "editor",
+                "author"
+            ]
+        },
+        "pbsiteadmin": {
+            "id": 15,
+            "password": "pb-pbsiteadmin-pass",
+            "roles": [
+                "administrator"
+            ]
+        },
+        "subscriber1": {
+            "id": 4,
+            "password": "pb-subscriber1-pass",
+            "roles": [
+                "subscriber"
+            ]
+        }
+    },
+    "woocommerce": {
+        "build_notes": [
+            "WooCommerce pages and placeholder image deleted; their *_page_id options and woocommerce_placeholder_image zeroed.",
+            "Orders created through the PHP API from WP-CLI (created_via admin, user agent WP CLI), with fixed dates and order keys.",
+            "WooCommerce default texts in options (privacy texts, e-mail footer, payment gateway descriptions) replaced with PB placeholder text.",
+            "Action Scheduler, session and admin note tables truncated after the queue was drained."
+        ],
+        "coupons": {
+            "pbsave10": {
+                "amount": "10.00",
+                "discount_type": "percent",
+                "id": 58,
+                "usage_count": 1
+            }
+        },
+        "customers": {
+            "customer1": {
+                "billing_city": "San Francisco",
+                "email": "customer1@pressbridge.test",
+                "id": 16,
+                "shipping_city": "San Francisco"
+            }
+        },
+        "hpos_tables": [
+            "wc_orders",
+            "wc_order_addresses",
+            "wc_order_operational_data",
+            "wc_orders_meta"
+        ],
+        "lookup": {
+            "wc_category_lookup": 3,
+            "wc_customer_lookup": 2,
+            "wc_order_coupon_lookup": 1,
+            "wc_order_product_lookup": 6,
+            "wc_order_stats": 5,
+            "wc_order_tax_lookup": 1,
+            "wc_product_attributes_lookup": 4,
+            "wc_product_meta_lookup": 16
+        },
+        "orders": [
+            {
+                "billing_email": "customer1@pressbridge.test",
+                "cart_tax": "0.00",
+                "coupons": [
+                    "pbsave10"
+                ],
+                "currency": "USD",
+                "customer_id": 16,
+                "date_completed": "2026-01-01 11:59:00",
+                "date_created": "2026-01-01 10:59:00",
+                "date_paid": "2026-01-01 11:29:00",
+                "discount_total": "5.50",
+                "id": 59,
+                "items": [
+                    {
+                        "id": 1,
+                        "name": "PB Simple Shirt",
+                        "product_id": 43,
+                        "quantity": 2,
+                        "total": "27.00",
+                        "type": "line_item",
+                        "variation_id": 0
+                    },
+                    {
+                        "id": 2,
+                        "name": "PB Variable Shirt - Red",
+                        "product_id": 44,
+                        "quantity": 1,
+                        "total": "22.50",
+                        "type": "line_item",
+                        "variation_id": 45
+                    },
+                    {
+                        "id": 3,
+                        "name": "Flat rate",
+                        "total": "5.00",
+                        "type": "shipping"
+                    },
+                    {
+                        "id": 4,
+                        "name": "PB handling fee",
+                        "total": "2.50",
+                        "type": "fee"
+                    },
+                    {
+                        "discount": "5.50",
+                        "id": 5,
+                        "name": "pbsave10",
+                        "type": "coupon"
+                    }
+                ],
+                "notes": 7,
+                "shipping_tax": "0.00",
+                "shipping_total": "5.00",
+                "status": "completed",
+                "total": "57.00",
+                "total_tax": "0.00"
+            },
+            {
+                "billing_email": "customer1@pressbridge.test",
+                "cart_tax": "0.00",
+                "coupons": [],
+                "currency": "USD",
+                "customer_id": 16,
+                "date_completed": null,
+                "date_created": "2026-01-01 11:00:00",
+                "date_paid": "2026-01-01 11:30:00",
+                "discount_total": "0.00",
+                "id": 60,
+                "items": [
+                    {
+                        "id": 6,
+                        "name": "PB Grouped Child One",
+                        "product_id": 47,
+                        "quantity": 1,
+                        "total": "10.00",
+                        "type": "line_item",
+                        "variation_id": 0
+                    }
+                ],
+                "notes": 3,
+                "shipping_tax": "0.00",
+                "shipping_total": "0.00",
+                "status": "processing",
+                "total": "10.00",
+                "total_tax": "0.00"
+            },
+            {
+                "billing_email": "customer1@pressbridge.test",
+                "cart_tax": "0.00",
+                "coupons": [],
+                "currency": "USD",
+                "customer_id": 16,
+                "date_completed": null,
+                "date_created": "2026-01-01 11:01:00",
+                "date_paid": null,
+                "discount_total": "0.00",
+                "id": 61,
+                "items": [
+                    {
+                        "id": 7,
+                        "name": "PB Variable Shirt - Blue",
+                        "product_id": 44,
+                        "quantity": 1,
+                        "total": "27.00",
+                        "type": "line_item",
+                        "variation_id": 46
+                    }
+                ],
+                "notes": 4,
+                "shipping_tax": "0.00",
+                "shipping_total": "0.00",
+                "status": "on-hold",
+                "total": "27.00",
+                "total_tax": "0.00"
+            },
+            {
+                "billing_email": "guest@pressbridge.test",
+                "cart_tax": "0.00",
+                "coupons": [],
+                "currency": "USD",
+                "customer_id": 0,
+                "date_completed": null,
+                "date_created": "2026-01-01 11:02:00",
+                "date_paid": null,
+                "discount_total": "0.00",
+                "id": 62,
+                "items": [
+                    {
+                        "id": 8,
+                        "name": "PB Grouped Child Two",
+                        "product_id": 48,
+                        "quantity": 3,
+                        "total": "36.00",
+                        "type": "line_item",
+                        "variation_id": 0
+                    }
+                ],
+                "notes": 0,
+                "shipping_tax": "0.00",
+                "shipping_total": "0.00",
+                "status": "pending",
+                "total": "36.00",
+                "total_tax": "0.00"
+            },
+            {
+                "billing_email": "customer1@pressbridge.test",
+                "cart_tax": "1.50",
+                "coupons": [],
+                "currency": "USD",
+                "customer_id": 16,
+                "date_completed": null,
+                "date_created": "2026-01-01 11:05:00",
+                "date_paid": "2026-01-01 11:35:00",
+                "discount_total": "0.00",
+                "id": 65,
+                "items": [
+                    {
+                        "id": 9,
+                        "name": "PB Simple Shirt",
+                        "product_id": 43,
+                        "quantity": 1,
+                        "total": "15.00",
+                        "type": "line_item",
+                        "variation_id": 0
+                    },
+                    {
+                        "id": 10,
+                        "name": "Flat rate",
+                        "total": "5.00",
+                        "type": "shipping"
+                    }
+                ],
+                "notes": 4,
+                "shipping_tax": "0.50",
+                "shipping_total": "5.00",
+                "status": "processing",
+                "total": "22.00",
+                "total_tax": "2.00"
+            }
+        ],
+        "placeholder_posts": 0,
+        "products": {
+            "PB-CHILD-1": {
+                "attributes": {},
+                "children": [],
+                "id": 47,
+                "on_sale": false,
+                "parent": 0,
+                "price": "10.00",
+                "regular_price": "10.00",
+                "sale_from": null,
+                "sale_price": "",
+                "sale_to": null,
+                "stock": null,
+                "stock_status": "instock",
+                "type": "simple"
+            },
+            "PB-CHILD-2": {
+                "attributes": {},
+                "children": [],
+                "id": 48,
+                "on_sale": false,
+                "parent": 0,
+                "price": "12.00",
+                "regular_price": "12.00",
+                "sale_from": null,
+                "sale_price": "",
+                "sale_to": null,
+                "stock": null,
+                "stock_status": "instock",
+                "type": "simple"
+            },
+            "PB-EXTERNAL": {
+                "attributes": {},
+                "children": [],
+                "id": 50,
+                "on_sale": false,
+                "parent": 0,
+                "price": "30.00",
+                "regular_price": "30.00",
+                "sale_from": null,
+                "sale_price": "",
+                "sale_to": null,
+                "stock": null,
+                "stock_status": "instock",
+                "type": "external"
+            },
+            "PB-GROUPED": {
+                "attributes": {},
+                "children": [
+                    47,
+                    48
+                ],
+                "id": 49,
+                "on_sale": false,
+                "parent": 0,
+                "price": "10.00",
+                "regular_price": "",
+                "sale_from": null,
+                "sale_price": "",
+                "sale_to": null,
+                "stock": null,
+                "stock_status": "instock",
+                "type": "grouped"
+            },
+            "PB-OOS": {
+                "attributes": {},
+                "children": [],
+                "id": 51,
+                "on_sale": false,
+                "parent": 0,
+                "price": "8.00",
+                "regular_price": "8.00",
+                "sale_from": null,
+                "sale_price": "",
+                "sale_to": null,
+                "stock": 0,
+                "stock_status": "outofstock",
+                "type": "simple"
+            },
+            "PB-SALE-FUTURE": {
+                "attributes": {},
+                "children": [],
+                "id": 53,
+                "on_sale": false,
+                "parent": 0,
+                "price": "40.00",
+                "regular_price": "40.00",
+                "sale_from": "4070908800",
+                "sale_price": "30.00",
+                "sale_to": "4070995200",
+                "stock": null,
+                "stock_status": "instock",
+                "type": "simple"
+            },
+            "PB-SALE-OPEN": {
+                "attributes": {},
+                "children": [],
+                "id": 54,
+                "on_sale": true,
+                "parent": 0,
+                "price": "30.00",
+                "regular_price": "40.00",
+                "sale_from": null,
+                "sale_price": "30.00",
+                "sale_to": "4102358400",
+                "stock": null,
+                "stock_status": "instock",
+                "type": "simple"
+            },
+            "PB-SALE-PAST": {
+                "attributes": {},
+                "children": [],
+                "id": 52,
+                "on_sale": false,
+                "parent": 0,
+                "price": "40.00",
+                "regular_price": "40.00",
+                "sale_from": "946684800",
+                "sale_price": "30.00",
+                "sale_to": "946771200",
+                "stock": null,
+                "stock_status": "instock",
+                "type": "simple"
+            },
+            "PB-SIMPLE": {
+                "attributes": {},
+                "children": [],
+                "id": 43,
+                "on_sale": true,
+                "parent": 0,
+                "price": "15.00",
+                "regular_price": "20.00",
+                "sale_from": null,
+                "sale_price": "15.00",
+                "sale_to": null,
+                "stock": 47,
+                "stock_status": "instock",
+                "type": "simple"
+            },
+            "PB-VARIABLE": {
+                "attributes": {
+                    "pa_color": [
+                        "blue",
+                        "red"
+                    ]
+                },
+                "children": [],
+                "id": 44,
+                "on_sale": false,
+                "parent": 0,
+                "price": "25.00",
+                "regular_price": "",
+                "sale_from": null,
+                "sale_price": "",
+                "sale_to": null,
+                "stock": null,
+                "stock_status": "instock",
+                "type": "variable"
+            },
+            "PB-VARIABLE-BLUE": {
+                "attributes": {
+                    "pa_color": [
+                        "blue"
+                    ]
+                },
+                "children": [],
+                "id": 46,
+                "on_sale": false,
+                "parent": 44,
+                "price": "27.00",
+                "regular_price": "27.00",
+                "sale_from": null,
+                "sale_price": "",
+                "sale_to": null,
+                "stock": 4,
+                "stock_status": "instock",
+                "type": "variation"
+            },
+            "PB-VARIABLE-RED": {
+                "attributes": {
+                    "pa_color": [
+                        "red"
+                    ]
+                },
+                "children": [],
+                "id": 45,
+                "on_sale": false,
+                "parent": 44,
+                "price": "25.00",
+                "regular_price": "25.00",
+                "sale_from": null,
+                "sale_price": "",
+                "sale_to": null,
+                "stock": 9,
+                "stock_status": "instock",
+                "type": "variation"
+            },
+            "PB-VARIABLE-SALE": {
+                "attributes": {
+                    "pa_color": [
+                        "blue",
+                        "red"
+                    ]
+                },
+                "children": [],
+                "id": 55,
+                "on_sale": true,
+                "parent": 0,
+                "price": "45.00",
+                "regular_price": "",
+                "sale_from": null,
+                "sale_price": "",
+                "sale_to": null,
+                "stock": null,
+                "stock_status": "instock",
+                "type": "variable"
+            },
+            "PB-VARIABLE-SALE-BLUE": {
+                "attributes": {
+                    "pa_color": [
+                        "blue"
+                    ]
+                },
+                "children": [],
+                "id": 57,
+                "on_sale": false,
+                "parent": 55,
+                "price": "50.00",
+                "regular_price": "50.00",
+                "sale_from": null,
+                "sale_price": "",
+                "sale_to": null,
+                "stock": null,
+                "stock_status": "instock",
+                "type": "variation"
+            },
+            "PB-VARIABLE-SALE-RED": {
+                "attributes": {
+                    "pa_color": [
+                        "red"
+                    ]
+                },
+                "children": [],
+                "id": 56,
+                "on_sale": true,
+                "parent": 55,
+                "price": "45.00",
+                "regular_price": "50.00",
+                "sale_from": null,
+                "sale_price": "45.00",
+                "sale_to": null,
+                "stock": null,
+                "stock_status": "instock",
+                "type": "variation"
+            }
+        },
+        "storage": "posts",
+        "sync": false,
+        "version": "11.3.1"
+    },
+    "wordpress": "7.1.5",
+    "wp_cli": "3.0.1"
+}

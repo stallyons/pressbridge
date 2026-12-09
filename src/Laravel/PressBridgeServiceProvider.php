@@ -1,0 +1,142 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Stallyons\PressBridge\Laravel;
+
+use Illuminate\Console\Command;
+use Illuminate\Contracts\Config\Repository;
+use Illuminate\Contracts\Container\Container;
+use Illuminate\Contracts\Foundation\CachesConfiguration;
+use Illuminate\Support\ServiceProvider;
+use Stallyons\PressBridge\Compat\CorcelAliases;
+use Stallyons\PressBridge\Laravel\Auth\ApplicationPasswordGuard;
+use Stallyons\PressBridge\Laravel\Auth\AuthUserProvider;
+use Stallyons\PressBridge\Laravel\Console\DoctorCommand;
+
+/**
+ * Wires PressBridge into Laravel; auto-discovered, so apps never list it.
+ * It merges config/pressbridge.php over the package defaults (or reads
+ * config/corcel.php when that is the only file), adds the "pressbridge" auth
+ * provider driver and the "pressbridge-app-password" guard, registers the
+ * Corcel aliases when compat.corcel_aliases is on, and, in the console, the
+ * pressbridge:doctor command and the pressbridge-config publish tag.
+ */
+class PressBridgeServiceProvider extends ServiceProvider
+{
+    public const CORCEL_INSTALLED_WARNING = 'PressBridge: Corcel is installed, so Corcel class aliases were not registered. Remove jgrossi/corcel or turn compat.corcel_aliases off.';
+
+    private bool $usingCorcelConfig = false;
+
+    private bool $corcelAliasesSkipped = false;
+
+    /**
+     * Registers the Corcel aliases and auth drivers, then merges the config
+     * over the package defaults. With a cached config, the merge is skipped.
+     */
+    public function register(): void
+    {
+        // Before the cached-config return: the aliases are needed either way.
+        $this->registerCorcelAliases();
+        $this->registerAuthDrivers();
+
+        if ($this->app instanceof CachesConfiguration && $this->app->configurationIsCached()) {
+            return;
+        }
+
+        $config = $this->app->make('config');
+        $this->usingCorcelConfig = CorcelConfigFallback::apply($config);
+
+        $user = $config->get('pressbridge', []);
+        $config->set('pressbridge', ConfigDefaults::merge(
+            require $this->configPath(),
+            is_array($user) ? $user : []
+        ));
+    }
+
+    /**
+     * In the console only: offers the config for publishing, adds the doctor
+     * command and logs the Corcel warnings.
+     */
+    public function boot(): void
+    {
+        if (! $this->app->runningInConsole()) {
+            return;
+        }
+
+        $this->publishes([
+            $this->configPath() => $this->app->configPath('pressbridge.php'),
+        ], 'pressbridge-config');
+
+        if (class_exists(Command::class)) {
+            $this->commands([DoctorCommand::class]);
+        }
+
+        // Console only, so web requests don't log it each time.
+        if ($this->corcelAliasesSkipped && $this->app->bound('log')) {
+            $this->app->make('log')->warning(self::CORCEL_INSTALLED_WARNING);
+        }
+
+        if ($this->usingCorcelConfig && $this->app->bound('log')) {
+            $this->app->make('log')->info(
+                'PressBridge is using config/corcel.php. Run "php artisan vendor:publish --tag=pressbridge-config" to switch to config/pressbridge.php.'
+            );
+        }
+    }
+
+    /**
+     * Registers the Corcel class aliases when compat.corcel_aliases is on.
+     * They are skipped when Corcel is installed, with a warning in boot()
+     * (console only).
+     */
+    private function registerCorcelAliases(): void
+    {
+        if (! self::corcelCompatEnabled($this->app)) {
+            return;
+        }
+
+        $this->corcelAliasesSkipped = ! CorcelAliases::register();
+    }
+
+    /**
+     * @param  mixed  $app
+     */
+    private static function corcelCompatEnabled($app): bool
+    {
+        $config = $app instanceof Container && $app->bound('config') ? $app->make('config') : null;
+
+        return $config instanceof Repository
+            && filter_var($config->get('pressbridge.compat.corcel_aliases'), FILTER_VALIDATE_BOOLEAN);
+    }
+
+    /**
+     * Adds the "pressbridge" user provider driver (and "corcel" with the
+     * compat switch on, unless Corcel itself is installed) once the app's
+     * auth manager is resolved. Auth itself is never resolved or bound here,
+     * so apps without it are unaffected.
+     */
+    private function registerAuthDrivers(): void
+    {
+        $this->callAfterResolving('auth', static function ($auth, $app): void {
+            if (! is_object($auth) || ! method_exists($auth, 'provider')) {
+                return;
+            }
+
+            $driver = static fn ($app, array $config): AuthUserProvider => new AuthUserProvider($config);
+            $auth->provider('pressbridge', $driver);
+
+            if (self::corcelCompatEnabled($app) && ! CorcelAliases::corcelInstalled()) {
+                $auth->provider('corcel', $driver);
+            }
+
+            if (method_exists($auth, 'extend') && method_exists($auth, 'createUserProvider')) {
+                $auth->extend('pressbridge-app-password', static fn ($app, string $name, array $config): ApplicationPasswordGuard => ApplicationPasswordGuard::fromAuthManager($auth, $app, $config));
+            }
+        });
+    }
+
+    private function configPath(): string
+    {
+        return dirname(__DIR__, 2).'/config/pressbridge.php';
+    }
+}
