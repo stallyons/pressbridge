@@ -4,7 +4,7 @@
 | Version | Supported |
 |---|---|
 | 2.x | ✅ |
-| 1.x | ✅ security fixes only (from 1.0.0) |
+| 1.x | Planned: security fixes once 1.0.0 is released |
 
 ## Reporting a vulnerability
 **Please don't open a public issue.** Use GitHub's private vulnerability reporting: **Security → Report a vulnerability** on https://github.com/stallyons/pressbridge.
@@ -16,4 +16,8 @@ We will:
 
 We credit reporters who wish to be named.
 
-Authentication, password hashing and application-password code (`src/Auth`, `src/Hashing`) are the most sensitive areas. Reports there get top priority.
+The most sensitive areas are authentication, password hashing and application passwords, so reports there get top priority:
+
+- `src/Hashing`;
+- `src/Laravel/Auth`;
+- the password, remember-token and application-password code in `src/Model/User.php`.

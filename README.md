@@ -528,6 +528,8 @@ Which format a `User` writes is chosen for you (`pressbridge.auth.hash_format`, 
 3. Any `$wp$` hash in the users table: `wp-bcrypt`.
 4. Otherwise `phpass`.
 
+Step 3 is remembered: a site found holding a `$wp$` hash stays `wp-bcrypt` for the life of the worker, and a site found without one is checked again after 5 minutes at the latest. Set `wordpress_version` after upgrading a site to 6.8 to have the change apply at once.
+
 ```php
 // config/pressbridge.php
 'auth' => [
@@ -539,12 +541,12 @@ Which format a `User` writes is chosen for you (`pressbridge.auth.hash_format`, 
 ```php
 $user = User::create(['user_login' => 'jane', 'user_email' => 'jane@example.com', 'password' => 'secret']); // hashed
 $user->password = 'new-secret';           // plaintext is hashed; a hash WordPress can read is kept
-$user->user_pass = $existingHash;         // for imports: a well-formed hash is kept as it is
+$user->user_pass = $existingHash;         // for imports: a hash this site's WordPress can read is kept as it is
 $user->checkPassword('secret');           // true or false, any WordPress format
 $user->passwordNeedsRehash();             // true when the stored hash is not in this site's format
 ```
 
-Pass user input through `password`, which hashes plaintext and keeps a hash WordPress can read (bcrypt and phpass always; `$wp$2y$` and Argon2 only on WordPress 6.8+ sites, otherwise an `InvalidArgumentException`); `user_pass` is not mass assignable and is meant for importing existing hashes. An invalid `hash_format` throws an `InvalidArgumentException`. A site downgraded below 6.8, or restored from an older backup, keeps `$wp$` rows that hold `auto` on wp-bcrypt: set `wordpress_version` or `hash_format` to `phpass` there.
+Pass user input through `password`, which hashes plaintext and keeps a hash WordPress can read (bcrypt and phpass always; `$wp$2y$` and Argon2 only on WordPress 6.8+ sites, otherwise an `InvalidArgumentException`); `user_pass` is not mass assignable and is meant for importing existing hashes. It follows the same rule: bcrypt and phpass hashes are always kept, but importing `$wp$2y$` or Argon2 hashes needs `pressbridge.auth.wordpress_version` set to `'6.8'` or later, or a site already detected as 6.8+ (a `$wp$` hash in its users table); otherwise the assignment throws an `InvalidArgumentException`, so a hash an older WordPress can't read never reaches its users table. An invalid `hash_format` throws an `InvalidArgumentException`. A site downgraded below 6.8, or restored from an older backup, keeps `$wp$` rows that hold `auto` on wp-bcrypt: set `wordpress_version` or `hash_format` to `phpass` there.
 
 WordPress 6.8 and later upgrade phpass hashes to `$wp$2y$` at the user's next login.
 
@@ -573,6 +575,10 @@ Auth::attempt(['username' => 'jane', 'password' => 'secret'], $remember);      /
 
 - Credential keys: `email` / `user_email`, `username` / `login` / `user_login`, `ID` / `id`, and a closure. Any other key throws an `InvalidArgumentException` (it is not silently dropped, so an `'active' => 1` constraint can't go missing).
 - Remember-me tokens are stored in the usermeta row `pressbridge_remember_token`, because the WordPress users table has no `remember_token` column. The users row is never touched.
+- Each remember-me token is bound to the user's password hash. When the password changes, in Laravel or in WordPress, the token stops working and the user logs in again, as after a Laravel password reset. Two consequences:
+  - With `rehash_on_login` on, the login that upgrades a user's hash also signs that user out of remember-me on their other devices (once per upgrade).
+  - Set `password` before `remember_token` in one `forceFill()` (Breeze's reset callback already does). The other way round, the token is bound to the old hash and doesn't work until the next login.
+- A user loaded without `user_pass` (a partial `select()`) has no usable token: reading it gives `null`, and setting one throws a `RuntimeException`.
 - Users that a multisite network marked as spam or deleted are refused, as WordPress refuses them, including on later requests.
 - Set `pressbridge.auth.rehash_on_login` to `true` to move a user's old hash to the site's format after a successful login. It works on every Laravel version and only this switch matters (Laravel's `hashing.rehash_on_login` is not needed); it defaults to `false` because the users table belongs to WordPress.
 - On a WordPress 6.8+ site whose users still hold older hashes, a failed login can take a different time for "no such user" than for "wrong password" for those users. Turning on `rehash_on_login` moves them to the new format as they log in.
@@ -629,6 +635,8 @@ curl -u editor1:'abcd efgh ijkl mnop qrst uvwx' -H 'Accept: application/json' ht
 - WordPress 6.8 and later store application passwords as `$generic$` hashes, which need `ext-sodium` or `paragonie/sodium_compat` (`composer require paragonie/sodium_compat`). Without either, those passwords are refused; the phpass hashes of older sites work regardless.
 - Failed requests get a 401 from Laravel's `auth` middleware when the client asks for JSON (`Accept: application/json`). Without that header Laravel redirects guests to the `login` route, or fails with "Route [login] not defined" when the app has none; the setup below answers those clients with a 401 too.
 - `validate(['username' => ..., 'password' => ...])` checks credentials without logging anyone in.
+- Plain HTTP requests are refused: Basic credentials travel in the clear, so the guard finds no user unless the request is HTTPS. WordPress makes the same exception for local sites only, and so does the guard: it accepts HTTP when the app environment is `local`, or when `pressbridge.auth.application_passwords.require_https` is `false`. Behind a proxy or load balancer that ends TLS, configure Laravel's `TrustProxies` middleware (trusted proxies and the `X-Forwarded-Proto` header) so `$request->isSecure()` reports HTTPS correctly. Otherwise every request is refused.
+- A password longer than 64 characters (after the spaces are removed) is refused before any hash is computed. WordPress's are 24.
 
 To record when and from where each password was last used, as WordPress shows it on the profile screen, turn on recording. It writes `last_used` and `last_ip` at most once a day per password, and never overwrites an item WordPress added or revoked in the meantime:
 
@@ -637,6 +645,7 @@ To record when and from where each password was last used, as WordPress shows it
 'auth' => [
     'application_passwords' => [
         'update_last_used' => true,   // default false: it writes to the WordPress usermeta table
+        'require_https' => true,      // default true: plain HTTP is refused outside the local environment
     ],
 ],
 ```
