@@ -12,6 +12,7 @@ use InvalidArgumentException;
 use Mockery;
 use Mockery\MockInterface;
 use PHPUnit\Framework\Attributes\Group;
+use PHPUnit\Framework\Attributes\PreserveGlobalState;
 use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use Stallyons\PressBridge\Compat\CorcelAliases;
 use Stallyons\PressBridge\Laravel\PressBridgeServiceProvider;
@@ -68,9 +69,12 @@ class CorcelAliasesProviderTest extends TestCase
      * @group TC-009
      *
      * @runInSeparateProcess
+     *
+     * @preserveGlobalState disabled
      */
     #[Group('TC-009')]
     #[RunInSeparateProcess]
+    #[PreserveGlobalState(false)]
     public function test_aliases_register_when_the_switch_is_on(): void
     {
         self::$aliases = true;
@@ -83,8 +87,11 @@ class CorcelAliasesProviderTest extends TestCase
 
     /**
      * @runInSeparateProcess
+     *
+     * @preserveGlobalState disabled
      */
     #[RunInSeparateProcess]
+    #[PreserveGlobalState(false)]
     public function test_aliases_are_not_registered_when_the_switch_is_off(): void
     {
         $this->refreshApplication();
@@ -96,9 +103,12 @@ class CorcelAliasesProviderTest extends TestCase
      * @group TC-009
      *
      * @runInSeparateProcess
+     *
+     * @preserveGlobalState disabled
      */
     #[Group('TC-009')]
     #[RunInSeparateProcess]
+    #[PreserveGlobalState(false)]
     public function test_aliases_register_with_cached_config(): void
     {
         $app = new class(sys_get_temp_dir()) extends Application
@@ -121,9 +131,12 @@ class CorcelAliasesProviderTest extends TestCase
      * @group TC-010
      *
      * @runInSeparateProcess
+     *
+     * @preserveGlobalState disabled
      */
     #[Group('TC-010')]
     #[RunInSeparateProcess]
+    #[PreserveGlobalState(false)]
     public function test_nothing_is_aliased_and_a_warning_is_logged_when_corcel_is_installed(): void
     {
         self::$aliases = true;
@@ -141,9 +154,12 @@ class CorcelAliasesProviderTest extends TestCase
      * @group TC-010
      *
      * @runInSeparateProcess
+     *
+     * @preserveGlobalState disabled
      */
     #[Group('TC-010')]
     #[RunInSeparateProcess]
+    #[PreserveGlobalState(false)]
     public function test_no_warning_outside_the_console(): void
     {
         $app = new class(sys_get_temp_dir()) extends Application
@@ -175,9 +191,12 @@ class CorcelAliasesProviderTest extends TestCase
      * @group TC-010
      *
      * @runInSeparateProcess
+     *
+     * @preserveGlobalState disabled
      */
     #[Group('TC-010')]
     #[RunInSeparateProcess]
+    #[PreserveGlobalState(false)]
     public function test_no_warning_when_the_switch_is_off(): void
     {
         self::$corcelInstalled = true;
