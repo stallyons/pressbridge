@@ -27,6 +27,22 @@ class DocCoverageTest extends TestCase
      * @group TC-116
      */
     #[Group('TC-116')]
+    public function test_every_src_file_declares_its_psr4_class(): void
+    {
+        $unmapped = [];
+        foreach (self::srcFiles() as $relative => $name) {
+            if (! self::declared($name)) {
+                $unmapped[] = 'src/'.$relative;
+            }
+        }
+
+        $this->assertSame([], $unmapped, "Files under src/ without a class, interface or trait of their PSR-4 name:\n".implode("\n", $unmapped));
+    }
+
+    /**
+     * @group TC-116
+     */
+    #[Group('TC-116')]
     public function test_every_public_class_has_a_docblock(): void
     {
         $missing = [];
@@ -134,25 +150,15 @@ class DocCoverageTest extends TestCase
      */
     private static function publicClasses(): array
     {
-        $src = self::root().'/src';
-        $files = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($src, \FilesystemIterator::SKIP_DOTS));
-
         $classes = [];
-        foreach ($files as $file) {
-            if (! $file instanceof \SplFileInfo || $file->getExtension() !== 'php') {
-                continue;
-            }
-
-            $relative = substr(str_replace('\\', '/', $file->getPathname()), strlen(str_replace('\\', '/', $src)) + 1);
-            $name = 'Stallyons\\PressBridge\\'.str_replace('/', '\\', substr($relative, 0, -4));
-
-            if (! class_exists($name) && ! interface_exists($name) && ! trait_exists($name)) {
-                continue;
+        foreach (self::srcFiles() as $name) {
+            if (! self::declared($name)) {
+                continue; // reported by test_every_src_file_declares_its_psr4_class
             }
 
             /** @var class-string $name */
             $class = new ReflectionClass($name);
-            if (strpos((string) $class->getDocComment(), '@internal') !== false) {
+            if (preg_match('/^\s*\*\s*@internal\b/m', (string) $class->getDocComment()) === 1) {
                 continue;
             }
 
@@ -162,6 +168,44 @@ class DocCoverageTest extends TestCase
         ksort($classes);
 
         return array_values($classes);
+    }
+
+    /**
+     * Every PHP file under src/, keyed by its path relative to src/, with
+     * the class name PSR-4 maps it to.
+     *
+     * @return array<string, string>
+     */
+    private static function srcFiles(): array
+    {
+        $src = str_replace('\\', '/', self::root().'/src');
+        $files = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($src, \FilesystemIterator::SKIP_DOTS));
+
+        $names = [];
+        foreach ($files as $file) {
+            if (! $file instanceof \SplFileInfo || $file->getExtension() !== 'php') {
+                continue;
+            }
+
+            $relative = substr(str_replace('\\', '/', $file->getPathname()), strlen($src) + 1);
+            $names[$relative] = 'Stallyons\\PressBridge\\'.str_replace('/', '\\', substr($relative, 0, -4));
+        }
+
+        ksort($names);
+
+        return $names;
+    }
+
+    /**
+     * Whether a class, interface or trait of this name exists. Each name is
+     * autoloaded once per run: Composer includes the file again on every
+     * miss, which would redeclare whatever a misnamed file holds.
+     */
+    private static function declared(string $name): bool
+    {
+        static $seen = [];
+
+        return $seen[$name] ??= class_exists($name) || interface_exists($name, false) || trait_exists($name, false);
     }
 
     /**
