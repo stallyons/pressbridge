@@ -11,6 +11,7 @@ use PHPUnit\Framework\Attributes\Group;
 use Stallyons\PressBridge\Model\Page;
 use Stallyons\PressBridge\Model\Post;
 use Stallyons\PressBridge\Tests\TestCase;
+use Stallyons\PressBridge\Tests\Unit\Concerns\Fixtures\CountingShortcode;
 use Stallyons\PressBridge\Tests\Unit\Concerns\Fixtures\NotAShortcode;
 use Stallyons\PressBridge\Tests\Unit\Concerns\Fixtures\NoteShortcode;
 use Thunder\Shortcode\Parser\RegularParser;
@@ -243,6 +244,22 @@ class ShortcodesTest extends TestCase
         $raw = "<p>a[1] and b[i] &amp; [ ] [/] [[x]] \u{00e9}</p>\r\n<!-- wp:list {\"ids\":[1,2]} -->";
 
         $this->assertSame($raw, $this->post($raw)->content);
+    }
+
+    /**
+     * @group TC-080
+     */
+    #[Group('TC-080')]
+    public function test_content_without_brackets_builds_no_handlers(): void
+    {
+        CountingShortcode::$instances = 0;
+        $this->configure(['shortcodes' => ['count' => CountingShortcode::class], 'shortcode_parser' => RegularParser::class]);
+
+        $this->assertSame('<p>No shortcodes here</p>', $this->post('<p>No shortcodes here</p>')->content);
+        $this->assertSame(0, CountingShortcode::$instances);
+
+        $this->assertSame('counted', $this->post('[count]')->content);
+        $this->assertSame(1, CountingShortcode::$instances);
     }
 
     /**

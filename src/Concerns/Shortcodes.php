@@ -64,9 +64,14 @@ trait Shortcodes
      */
     public function stripShortcodes(string $content): string
     {
+        // Content without a bracket has no shortcodes: build nothing.
+        if (! str_contains($content, '[')) {
+            return $content;
+        }
+
         $handlers = array_merge(self::configShortcodes(), self::$shortcodes);
 
-        if ($handlers === [] || ! str_contains($content, '[')) {
+        if ($handlers === []) {
             return $content;
         }
 
@@ -137,7 +142,7 @@ trait Shortcodes
     {
         $parser = ContainerConfig::repository()?->get('pressbridge.shortcode_parser');
 
-        if ($parser === null || $parser === '') {
+        if ($parser === null || $parser === '' || $parser === RegularParser::class) {
             return new RegularParser;
         }
 

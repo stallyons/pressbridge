@@ -549,14 +549,23 @@ class Post extends Model
 
     /**
      * The post content with its shortcodes processed. Wins over the
-     * "content" alias for reads; writing $post->content still sets
-     * post_content. Read post_content for the raw text.
+     * "content" alias for reads. Read post_content for the raw text.
      */
     public function getContentAttribute(): ?string
     {
         $content = $this->getAttribute('post_content');
 
         return $content === null ? null : $this->stripShortcodes((string) $content);
+    }
+
+    /**
+     * Writing $post->content sets the raw post_content column.
+     *
+     * @param  mixed  $value
+     */
+    public function setContentAttribute($value): void
+    {
+        $this->setAttribute('post_content', $value);
     }
 
     /**
