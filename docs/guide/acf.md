@@ -99,7 +99,7 @@ foreach ($posts as $post) {
 }
 ```
 
-Field definitions are read once per process (see below). Fields that point at other rows (image, file, post object, relationship, taxonomy, user) run one query per field value when read (one `whereIn` for a list).
+Field definitions are read once per process (see below). Fields that point at other rows (image, file, post object, relationship, taxonomy, user, page link) run one query each time they are read (one `whereIn` for a list), and none when they hold no ID. An image or file then runs a second query for its attachment's meta, and a page link that found its posts runs a second query for the `home` option.
 
 ## Linked posts are not filtered by status
 
