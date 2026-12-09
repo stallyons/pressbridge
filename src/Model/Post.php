@@ -20,6 +20,7 @@ use Stallyons\PressBridge\Casts\WordPressDate;
 use Stallyons\PressBridge\Concerns\Aliases;
 use Stallyons\PressBridge\Concerns\MetaFields;
 use Stallyons\PressBridge\Concerns\OrderScopes;
+use Stallyons\PressBridge\Concerns\Shortcodes;
 use Stallyons\PressBridge\Exceptions\TermNotFound;
 use Stallyons\PressBridge\Model;
 use Stallyons\PressBridge\Model\Builder\PostBuilder;
@@ -55,7 +56,7 @@ use Stallyons\PressBridge\Support\TermWriter;
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property string $title
- * @property string $content
+ * @property string|null $content Shortcodes processed; writes go to post_content
  * @property string $excerpt
  * @property string $slug
  * @property string $status
@@ -97,6 +98,7 @@ class Post extends Model
     use Aliases;
     use MetaFields;
     use OrderScopes;
+    use Shortcodes;
 
     public const CREATED_AT = 'post_date';
 
@@ -543,6 +545,18 @@ class Post extends Model
     public function thumbnail(): HasOne
     {
         return $this->hasOne(ThumbnailMeta::class, 'post_id')->where('meta_key', self::THUMBNAIL_KEY);
+    }
+
+    /**
+     * The post content with its shortcodes processed. Wins over the
+     * "content" alias for reads; writing $post->content still sets
+     * post_content. Read post_content for the raw text.
+     */
+    public function getContentAttribute(): ?string
+    {
+        $content = $this->getAttribute('post_content');
+
+        return $content === null ? null : $this->stripShortcodes((string) $content);
     }
 
     /**

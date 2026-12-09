@@ -84,7 +84,8 @@ trait Aliases
     public function setAttribute($key, $value)
     {
         if (! $this->hasSetMutator($key) && ! $this->hasAttributeSetMutator($key)) {
-            $column = $this->aliasedColumn($key);
+            // An accessor only changes how the alias reads: writes still go to the column.
+            $column = $this->aliasedColumn($key, false);
 
             if ($column !== null) {
                 return parent::setAttribute($column, $value);
@@ -112,9 +113,9 @@ trait Aliases
 
     /**
      * The column an alias stands for, when the key is not a real attribute
-     * and has no accessor of its own.
+     * and, for reads, has no accessor of its own.
      */
-    private function aliasedColumn(mixed $key): ?string
+    private function aliasedColumn(mixed $key, bool $reading = true): ?string
     {
         if (! is_string($key) || array_key_exists($key, $this->attributes)) {
             return null;
@@ -122,7 +123,11 @@ trait Aliases
 
         $column = static::getAliases()[$key] ?? null;
 
-        if ($column === null || $this->hasGetMutator($key) || $this->hasAttributeMutator($key)) {
+        if ($column === null) {
+            return null;
+        }
+
+        if ($reading && ($this->hasGetMutator($key) || $this->hasAttributeMutator($key))) {
             return null;
         }
 
