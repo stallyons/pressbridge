@@ -299,6 +299,42 @@ if ($pb_mode === 'seed') {
     $pb_product->set_stock_status('outofstock');
     $pb_ids['PB-OOS'] = $pb_save('PB-OOS', $pb_product);
 
+    // On-sale evidence, appended so the products above keep their ids:
+    // sales scheduled in the past, in the future and open-ended (an end
+    // date only), and a variable product with one variation on sale.
+    foreach ([
+        ['PB-SALE-PAST', 'PB Past Sale Scarf', '2000-01-01', '2000-01-02'],
+        ['PB-SALE-FUTURE', 'PB Future Sale Scarf', '2099-01-01', '2099-01-02'],
+        ['PB-SALE-OPEN', 'PB Open Sale Scarf', null, '2099-12-31'],
+    ] as $pb_row) {
+        $pb_product = new WC_Product_Simple();
+        $pb_describe($pb_product, $pb_row[1], $pb_row[0], [$pb_clothing]);
+        $pb_product->set_regular_price('40.00');
+        $pb_product->set_sale_price('30.00');
+        if ($pb_row[2] !== null) {
+            $pb_product->set_date_on_sale_from($pb_row[2]);
+        }
+        $pb_product->set_date_on_sale_to($pb_row[3]);
+        $pb_ids[$pb_row[0]] = $pb_save($pb_row[0], $pb_product);
+    }
+
+    $pb_product = new WC_Product_Variable();
+    $pb_describe($pb_product, 'PB Variable Sale Shirt', 'PB-VARIABLE-SALE', [$pb_shirts]);
+    $pb_product->set_attributes([clone $pb_attribute]);
+    $pb_ids['PB-VARIABLE-SALE'] = $pb_save('PB-VARIABLE-SALE', $pb_product);
+
+    foreach ([['PB-VARIABLE-SALE-RED', 'red', '45.00'], ['PB-VARIABLE-SALE-BLUE', 'blue', '']] as $pb_row) {
+        $pb_variation = new WC_Product_Variation();
+        $pb_variation->set_parent_id($pb_ids['PB-VARIABLE-SALE']);
+        $pb_variation->set_attributes([$pb_color => $pb_row[1]]);
+        $pb_variation->set_sku($pb_row[0]);
+        $pb_variation->set_status('publish');
+        $pb_variation->set_regular_price('50.00');
+        $pb_variation->set_sale_price($pb_row[2]);
+        $pb_ids[$pb_row[0]] = $pb_save($pb_row[0], $pb_variation);
+    }
+    WC_Product_Variable::sync($pb_ids['PB-VARIABLE-SALE']);
+
     // 5. Coupon.
     $pb_coupon = new WC_Coupon();
     $pb_coupon->set_code('PBSAVE10');
@@ -462,6 +498,30 @@ if ($pb_mode === 'seed') {
         WP_CLI::error('Could not read '.$args[1]);
     }
 
+    // The raw stored meta value, or null when the row does not exist.
+    $pb_raw_meta = function ($id, $key) {
+        return metadata_exists('post', $id, $key) ? (string) get_post_meta($id, $key, true) : null;
+    };
+    // Attribute name => list of options: term slugs for taxonomy
+    // attributes, the option names for custom ones, the chosen value for a
+    // variation. An object, also when empty.
+    $pb_attributes = function ($product) {
+        $attributes = [];
+        foreach ($product->get_attributes() as $name => $attribute) {
+            if (! is_object($attribute)) {
+                $attributes[$name] = [(string) $attribute];
+            } elseif ($attribute->is_taxonomy()) {
+                $attributes[$name] = array_map(function ($term_id) use ($attribute) {
+                    return (string) get_term_field('slug', (int) $term_id, $attribute->get_name());
+                }, $attribute->get_options());
+            } else {
+                $attributes[$name] = array_map('strval', $attribute->get_options());
+            }
+        }
+
+        return (object) $attributes;
+    };
+
     $pb_products = [];
     foreach ($wpdb->get_results("SELECT post_id, meta_value FROM {$wpdb->postmeta} WHERE meta_key = '_sku' AND meta_value LIKE 'PB-%' ORDER BY post_id") as $pb_row) {
         $pb_product = wc_get_product((int) $pb_row->post_id);
@@ -476,6 +536,10 @@ if ($pb_mode === 'seed') {
             'stock_status' => $pb_product->get_stock_status('edit'),
             'parent' => (int) $pb_product->get_parent_id(),
             'children' => array_map('intval', $pb_product->get_type() === 'grouped' ? $pb_product->get_children() : []),
+            'on_sale' => (bool) $pb_product->is_on_sale('edit'),
+            'sale_from' => $pb_raw_meta($pb_product->get_id(), '_sale_price_dates_from'),
+            'sale_to' => $pb_raw_meta($pb_product->get_id(), '_sale_price_dates_to'),
+            'attributes' => $pb_attributes($pb_product),
         ];
     }
 
@@ -565,7 +629,7 @@ if ($pb_mode === 'seed') {
         ],
     ];
 
-    if (count($pb_products) !== 9 || count($pb_orders) !== 4 || ! isset($pb_coupons['pbsave10'],$pb_customers['customer1'])) {
+    if (count($pb_products) !== 15 || count($pb_orders) !== 4 || ! isset($pb_coupons['pbsave10'],$pb_customers['customer1'])) {
         WP_CLI::error('The WooCommerce shop is not as seeded: '.count($pb_products).' products, '.count($pb_orders).' orders.');
     }
 
