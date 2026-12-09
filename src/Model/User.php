@@ -86,6 +86,13 @@ class User extends Model implements Authenticatable, CanResetPassword
     /** The usermeta key that holds the application passwords. */
     public const APPLICATION_PASSWORDS_KEY = '_application_passwords';
 
+    /**
+     * The longest application password checked, counted after stripping.
+     * WordPress makes them 24 characters; anything longer is refused before
+     * any hash runs.
+     */
+    public const APPLICATION_PASSWORD_MAX_LENGTH = 64;
+
     /** The setting that turns on recording of application password use. */
     private const RECORD_USE_KEY = 'pressbridge.auth.application_passwords.update_last_used';
 
@@ -484,7 +491,8 @@ class User extends Model implements Authenticatable, CanResetPassword
     /**
      * Checks an application password against every stored item. Characters
      * outside A-Z, a-z and 0-9 are removed first, so the grouped form
-     * WordPress shows ("abcd efgh ...") matches. Returns the matched item
+     * WordPress shows ("abcd efgh ...") matches; one longer than 64
+     * characters after that is refused unchecked. Returns the matched item
      * without its hash, or null. Never throws for bad input or bad meta.
      *
      * With pressbridge.auth.application_passwords.update_last_used on and an
@@ -498,7 +506,7 @@ class User extends Model implements Authenticatable, CanResetPassword
     {
         $plain = (string) preg_replace('/[^A-Za-z0-9]/', '', $plain);
 
-        if ($plain === '') {
+        if ($plain === '' || strlen($plain) > self::APPLICATION_PASSWORD_MAX_LENGTH) {
             return null;
         }
 
