@@ -68,9 +68,8 @@ class User extends Model
 
     /** @var list<string> */
     protected $fillable = [
-        'user_login', 'user_pass', 'user_nicename', 'user_email', 'user_url', 'user_registered',
-        'user_activation_key', 'user_status', 'display_name', 'password',
-        'login', 'email', 'slug', 'url', 'created_at',
+        'user_login', 'user_pass', 'user_nicename', 'user_email', 'user_url', 'display_name', 'password',
+        'login', 'email', 'slug', 'url',
     ];
 
     /** @var list<string> */
@@ -185,7 +184,7 @@ class User extends Model
             return false;
         }
 
-        return $this->passwordHasher()->check($plain, $hash);
+        return (new WordPressHasher)->check($plain, $hash);
     }
 
     /**
@@ -214,15 +213,13 @@ class User extends Model
      */
     public function setUserPassAttribute(#[\SensitiveParameter] $value): void
     {
-        $hasher = $this->passwordHasher();
-
-        if (is_string($value) && in_array($hasher->info($value)['algo'], self::KEPT_HASH_ALGOS, true)) {
+        if (is_string($value) && in_array((new WordPressHasher)->info($value)['algo'], self::KEPT_HASH_ALGOS, true)) {
             $this->attributes['user_pass'] = $value;
 
             return;
         }
 
-        $this->attributes['user_pass'] = $hasher->make($value);
+        $this->attributes['user_pass'] = $this->passwordHasher()->make($value);
     }
 
     private function stringMeta(string $key): ?string

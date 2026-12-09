@@ -30,6 +30,16 @@ class PasswordServiceTest extends TestCase
         parent::tearDown();
     }
 
+    public function test_check_needs_no_database(): void
+    {
+        Database::reset();
+        $service = new PasswordService;
+        $hash = (new WordPressHasher)->make('pb');
+
+        $this->assertTrue($service->check('pb', $hash));
+        $this->assertFalse($service->check('no', $hash));
+    }
+
     public function test_without_a_hasher_it_follows_the_resolved_format(): void
     {
         Database::reset();

@@ -20,6 +20,8 @@ use Stallyons\PressBridge\Tests\TestCase;
 
 class HashFormatTest extends TestCase
 {
+    private const WPB = '$wp$2y$10$Hi1ZVn8hOAeP3r.dp.h4ne3gx6fO8cIFezcV5teeflDBW2L0.9nr2';
+
     private Capsule $capsule;
 
     private ?Repository $config = null;
@@ -213,6 +215,21 @@ class HashFormatTest extends TestCase
 
         $other = new User;
         $other->setConnection('prefixed');
+
+        $this->assertSame(WordPressHasher::FORMAT_WP_BCRYPT, HashFormat::for($other));
+        $this->assertSame(WordPressHasher::FORMAT_PHPASS, HashFormat::for(new User));
+    }
+
+    public function test_the_models_own_table_prefix_is_used(): void
+    {
+        $connection = $this->capsule->getConnection('wordpress');
+        WordPressSchema::create($connection->getPdo(), 'other_');
+        $connection->getPdo()->exec("INSERT INTO other_users (ID, user_login, user_pass) VALUES (1, 'a', '".self::WPB."')");
+
+        $other = new class extends User
+        {
+            protected ?string $tablePrefix = 'other_';
+        };
 
         $this->assertSame(WordPressHasher::FORMAT_WP_BCRYPT, HashFormat::for($other));
         $this->assertSame(WordPressHasher::FORMAT_PHPASS, HashFormat::for(new User));

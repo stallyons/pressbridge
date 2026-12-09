@@ -45,6 +45,6 @@ final class PasswordService
      */
     public function check(#[\SensitiveParameter] $password, $hash): bool
     {
-        return $this->hasher()->check($password, $hash);
+        return ($this->hasher ?? new WordPressHasher)->check($password, $hash);
     }
 }

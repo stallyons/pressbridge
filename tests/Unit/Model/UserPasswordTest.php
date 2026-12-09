@@ -19,7 +19,7 @@ use Stallyons\PressBridge\Tests\TestCase;
 
 class UserPasswordTest extends TestCase
 {
-    private const WP_BCRYPT = '$wp$2y$10$abcdefghijklmnopqrstuuabcdefghijklmnopqrstuvwxyz01234';
+    private const WP_BCRYPT = '$wp$2y$10$Hi1ZVn8hOAeP3r.dp.h4ne3gx6fO8cIFezcV5teeflDBW2L0.9nr2';
 
     private Capsule $capsule;
 
@@ -113,10 +113,10 @@ class UserPasswordTest extends TestCase
     public function test_password_always_hashes_even_an_existing_hash(): void
     {
         $user = new User;
-        $user->password = '$P$Babcdefghijklmnopqrstuvwxyz01';
+        $user->password = '$P$BRJD29wXArrPhDI36t4xoMoJRV6WSq1';
 
-        $this->assertNotSame('$P$Babcdefghijklmnopqrstuvwxyz01', $user->user_pass);
-        $this->assertTrue($user->checkPassword('$P$Babcdefghijklmnopqrstuvwxyz01'));
+        $this->assertNotSame('$P$BRJD29wXArrPhDI36t4xoMoJRV6WSq1', $user->user_pass);
+        $this->assertTrue($user->checkPassword('$P$BRJD29wXArrPhDI36t4xoMoJRV6WSq1'));
     }
 
     /**
@@ -125,9 +125,9 @@ class UserPasswordTest extends TestCase
     public static function existingHashes(): array
     {
         return [
-            'phpass' => ['$P$Babcdefghijklmnopqrstuvwxyz01'],
+            'phpass' => ['$P$BRJD29wXArrPhDI36t4xoMoJRV6WSq1'],
             'wp-bcrypt' => [self::WP_BCRYPT],
-            'bcrypt' => ['$2y$10$abcdefghijklmnopqrstuuabcdefghijklmnopqrstuvwxyz01234'],
+            'bcrypt' => ['$2y$10$1Wf2dQ/uVT.RmZ55fidVGe1o.jCP4dzqASpX6T/4uTcH/wYHOdTKS'],
         ];
     }
 
@@ -143,9 +143,64 @@ class UserPasswordTest extends TestCase
         $this->assertSame($hash, $user->getAttributes()['user_pass']);
     }
 
+    public function test_an_argon2i_hash_is_kept(): void
+    {
+        $user = new User;
+        $user->user_pass = '$argon2i$v=19$m=65536,t=4,p=1$WklpZ0hxRmtmMmtQLlFMLw$G8SWZ+MrnfrwXSaO85jeiaF0ixbosUwKYpYvytkSTjQ';
+
+        $this->assertSame('$argon2i$v=19$m=65536,t=4,p=1$WklpZ0hxRmtmMmtQLlFMLw$G8SWZ+MrnfrwXSaO85jeiaF0ixbosUwKYpYvytkSTjQ', $user->getAttributes()['user_pass']);
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function malformedHashes(): array
+    {
+        return [
+            'phpass prefix' => ['$P$ssword1'],
+            'bcrypt prefix' => ['$2y$hello'],
+            'wp-bcrypt prefix' => ['$wp$2y$short'],
+            'argon prefix' => ['$argon2id$nope'],
+        ];
+    }
+
+    /**
+     * @dataProvider malformedHashes
+     */
+    #[DataProvider('malformedHashes')]
+    public function test_a_plaintext_that_only_looks_like_a_hash_is_hashed(string $plain): void
+    {
+        $user = new User;
+        $user->user_pass = $plain;
+
+        $this->assertNotSame($plain, $user->getAttributes()['user_pass']);
+        $this->assertTrue($user->checkPassword($plain));
+    }
+
+    public function test_check_password_runs_no_query(): void
+    {
+        $user = User::create(['user_login' => 'a', 'user_pass' => 'secret']);
+        $found = User::findOrFail($user->ID);
+        $connection = $this->capsule->getConnection('wordpress');
+        $connection->enableQueryLog();
+
+        $this->assertTrue($found->checkPassword('secret'));
+        $this->assertSame([], $connection->getQueryLog());
+    }
+
+    public function test_fillable_leaves_out_the_managed_columns(): void
+    {
+        $user = User::create(['user_login' => 'a', 'user_activation_key' => 'x', 'user_status' => 5, 'user_registered' => '2001-01-01 00:00:00']);
+        $row = $this->capsule->getConnection('wordpress')->table('users')->where('ID', $user->ID)->first();
+
+        $this->assertSame('', (string) $row->user_activation_key);
+        $this->assertSame(0, (int) $row->user_status);
+        $this->assertStringNotContainsString('2001', (string) $row->user_registered);
+    }
+
     public function test_an_argon_hash_is_kept(): void
     {
-        $hash = '$argon2id$v=19$m=65536,t=4,p=1$c29tZXNhbHRzb21lc2FsdA$abcdefghijklmnopqrstuvwxyzabcdefghijklmnopq';
+        $hash = '$argon2id$v=19$m=65536,t=4,p=1$UjZGRkd3RkZsOEFZcmRaLg$ahzhFguGqeGtudOHFGJrsjFMhtSqIh+AURKMTKvXmLU';
         $user = new User;
         $user->user_pass = $hash;
 

@@ -6,6 +6,7 @@ namespace Stallyons\PressBridge\Hashing;
 
 use Illuminate\Database\Eloquent\Model;
 use InvalidArgumentException;
+use Stallyons\PressBridge\Model as PressBridgeModel;
 use Stallyons\PressBridge\Support\ContainerConfig;
 
 /**
@@ -102,13 +103,14 @@ final class HashFormat
         }
 
         $connection = $model->getConnection();
-        $key = $connection->getName()."\0".$connection->getTablePrefix();
+        $prefix = $model instanceof PressBridgeModel ? $model->getTablePrefix() : $connection->getTablePrefix();
+        $key = $connection->getName()."\0".$prefix;
 
         if (isset(self::$wpBcryptSites[$key])) {
             return true;
         }
 
-        if (! $connection->table($model->getTable())->where('user_pass', 'like', '$wp$%')->exists()) {
+        if (! $model->newModelQuery()->where('user_pass', 'like', '$wp$%')->exists()) {
             return false;
         }
 
