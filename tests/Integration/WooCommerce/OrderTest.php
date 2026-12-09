@@ -173,6 +173,76 @@ class OrderTest extends IntegrationTestCase
     }
 
     /**
+     * The taxed order (10% on the line item and on shipping): tax is the
+     * cart tax only, on both storages, and with shipping_tax it adds up to
+     * WooCommerce's total tax and to the order total.
+     *
+     * @group TC-103
+     * @group TC-104
+     *
+     * @dataProvider labels
+     */
+    #[Group('TC-103')]
+    #[Group('TC-104')]
+    #[DataProvider('labels')]
+    public function test_the_taxed_order_splits_cart_and_shipping_tax(string $label): void
+    {
+        $woo = $this->connectTo($label);
+        $this->assertTaxedOrder($label, $woo['orders'], $woo['storage']);
+    }
+
+    /**
+     * The same taxed order read from the synced post copies of an order
+     * table store gives the same amounts.
+     *
+     * @group TC-105
+     */
+    #[Group('TC-105')]
+    public function test_the_taxed_order_reads_the_same_from_the_synced_posts(): void
+    {
+        $woo = $this->connectTo('woo-hpos-sync');
+        $this->configureStorage('posts');
+
+        $this->assertTaxedOrder('woo-hpos-sync', $woo['orders'], 'posts');
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $orders
+     */
+    private function assertTaxedOrder(string $label, array $orders, string $storage): void
+    {
+        $taxed = array_values(array_filter($orders, static fn (array $order): bool => $order['total_tax'] !== '0.00'));
+        $this->assertCount(1, $taxed, "{$label}: one taxed order in the manifest");
+        $expected = $taxed[0];
+        $this->assertSame($expected, end($orders), "{$label}: the taxed order is the last one");
+        $this->assertNotSame('0.00', $expected['cart_tax'], "{$label}: cart tax");
+        $this->assertNotSame('0.00', $expected['shipping_tax'], "{$label}: shipping tax");
+
+        $order = Order::query()->find($expected['id']);
+        $this->assertInstanceOf(Order::class, $order);
+        $at = "{$label}: order {$expected['id']}";
+
+        $this->assertSame($storage, $order->storage, "{$at} storage");
+        $this->assertSame($expected['cart_tax'], $order->tax, "{$at} tax");
+        $this->assertSame($expected['shipping_tax'], $order->shipping_tax, "{$at} shipping tax");
+        $this->assertSame($expected['shipping_total'], $order->shipping, "{$at} shipping");
+        $this->assertSame($expected['total'], $order->total, "{$at} total");
+        $this->assertSame($expected['total_tax'], number_format((float) $order->tax + (float) $order->shipping_tax, 2, '.', ''), "{$at} tax + shipping tax = total tax");
+
+        $lines = 0.0;
+        foreach ($expected['items'] as $item) {
+            if ($item['type'] === 'line_item') {
+                $lines += (float) $item['total'];
+            }
+        }
+        $this->assertSame(
+            $expected['total'],
+            number_format($lines + (float) $order->shipping + (float) $order->tax + (float) $order->shipping_tax, 2, '.', ''),
+            "{$at} line totals + shipping + tax + shipping tax = total",
+        );
+    }
+
+    /**
      * On a store that keeps orders in the order tables and copies them to
      * posts, posts storage reads the copies, which agree with the manifest.
      *
@@ -297,6 +367,8 @@ class OrderTest extends IntegrationTestCase
             $this->assertSame($order['total'], $model->total, "{$at} total");
             $this->assertSame($order['shipping_total'], $model->shipping, "{$at} shipping total");
             $this->assertSame($order['discount_total'], $model->discount_total, "{$at} discount total");
+            $this->assertSame($order['cart_tax'], $model->tax, "{$at} tax (cart tax)");
+            $this->assertSame($order['shipping_tax'], $model->shipping_tax, "{$at} shipping tax");
             // The manifest records a guest order's customer as 0.
             $this->assertSame($order['customer_id'] === 0 ? null : $order['customer_id'], $model->customer_id, "{$at} customer");
             $this->assertSame($order['billing_email'], $model->billing_email, "{$at} billing email");
