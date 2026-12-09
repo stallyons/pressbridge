@@ -1,0 +1,105 @@
+{
+    "wordpress": "7.1.5",
+    "samples": [
+        {
+            "name": "paragraphs",
+            "input": "First paragraph of text.\n\nSecond paragraph of text.\n\n\n\nThird paragraph after several blank lines.",
+            "output": "<p>First paragraph of text.</p>\n<p>Second paragraph of text.</p>\n<p>Third paragraph after several blank lines.</p>\n"
+        },
+        {
+            "name": "single-breaks",
+            "input": "Line one\nLine two\nLine three",
+            "output": "<p>Line one<br />\nLine two<br />\nLine three</p>\n"
+        },
+        {
+            "name": "existing-paragraphs",
+            "input": "<p>Already wrapped.</p>\n\nNot wrapped yet.\n<br>\nAfter a manual break.",
+            "output": "<p>Already wrapped.</p>\n<p>Not wrapped yet.<br />\n<br />\nAfter a manual break.</p>\n"
+        },
+        {
+            "name": "div",
+            "input": "<div>Inside a div</div>\n\nText after the div.\n<div class=\"pb-box\">\nLine a\nLine b\n</div>",
+            "output": "<div>Inside a div</div>\n<p>Text after the div.</p>\n<div class=\"pb-box\">\nLine a<br />\nLine b\n</div>\n"
+        },
+        {
+            "name": "table",
+            "input": "<table>\n<tr>\n<td>Cell one</td>\n<td>Cell two\nsecond line</td>\n</tr>\n</table>\n\nText after the table.",
+            "output": "<table>\n<tr>\n<td>Cell one</td>\n<td>Cell two<br />\nsecond line</td>\n</tr>\n</table>\n<p>Text after the table.</p>\n"
+        },
+        {
+            "name": "list",
+            "input": "Intro line.\n<ul>\n<li>One</li>\n<li>Two</li>\n</ul>\nOutro line.",
+            "output": "<p>Intro line.</p>\n<ul>\n<li>One</li>\n<li>Two</li>\n</ul>\n<p>Outro line.</p>\n"
+        },
+        {
+            "name": "blockquote",
+            "input": "<blockquote>Quoted line one\nQuoted line two\n\nQuoted second paragraph</blockquote>\n\nText after the quote.",
+            "output": "<blockquote><p>Quoted line one<br />\nQuoted line two</p>\n<p>Quoted second paragraph</p></blockquote>\n<p>Text after the quote.</p>\n"
+        },
+        {
+            "name": "headings",
+            "input": "<h1>Heading one</h1>\nText under one.\n<h2>Heading two</h2>\n\n<h3>Heading three</h3>\n<h4>Heading four</h4>\n<h5>Heading five</h5>\n<h6>Heading six</h6>\nLast text.",
+            "output": "<h1>Heading one</h1>\n<p>Text under one.</p>\n<h2>Heading two</h2>\n<h3>Heading three</h3>\n<h4>Heading four</h4>\n<h5>Heading five</h5>\n<h6>Heading six</h6>\n<p>Last text.</p>\n"
+        },
+        {
+            "name": "hr",
+            "input": "Above the rule.\n<hr>\nBelow the rule.\n\n<hr />\n\nAfter the second rule.",
+            "output": "<p>Above the rule.</p>\n<hr>\n<p>Below the rule.</p>\n<hr />\n<p>After the second rule.</p>\n"
+        },
+        {
+            "name": "figure",
+            "input": "<figure class=\"pb-figure\"><img src=\"https://example.com/pb.png\" alt=\"\" />\n<figcaption>A caption</figcaption></figure>\n\nText after the figure.",
+            "output": "<figure class=\"pb-figure\"><img src=\"https://example.com/pb.png\" alt=\"\" /><figcaption>A caption</figcaption></figure>\n<p>Text after the figure.</p>\n"
+        },
+        {
+            "name": "pre",
+            "input": "Before the code.\n\n<pre>line one\n\nline three\n    indented</pre>\n\nAfter the code.",
+            "output": "<p>Before the code.</p>\n<pre>line one\n\nline three\n    indented</pre>\n<p>After the code.</p>\n"
+        },
+        {
+            "name": "inline-tags",
+            "input": "Some <strong>bold</strong> and <em>italic</em>\ntext with <a href=\"https://example.com/\">a link</a> and <code>code</code>.\n\n<span>A span line.</span>",
+            "output": "<p>Some <strong>bold</strong> and <em>italic</em><br />\ntext with <a href=\"https://example.com/\">a link</a> and <code>code</code>.</p>\n<p><span>A span line.</span></p>\n"
+        },
+        {
+            "name": "comments",
+            "input": "<!-- a comment -->\nText after a comment.\n\n<!-- another comment -->\n\nText after the second comment.",
+            "output": "<p><!-- a comment --><br />\nText after a comment.</p>\n<p><!-- another comment --></p>\n<p>Text after the second comment.</p>\n"
+        },
+        {
+            "name": "script-and-style",
+            "input": "<script>var pbA = 1;\n\nvar pbB = 2;</script>\n\n<style>.pb {\n\ncolor: red; }</style>\n\nText after.",
+            "output": "<p><script>var pbA = 1;</p>\n<p>var pbB = 2;</script></p>\n<style>.pb {</p>\n<p>color: red; }</style>\n<p>Text after.</p>\n"
+        },
+        {
+            "name": "mixed-line-endings",
+            "input": "Line one\r\nLine two\r\n\r\nNew paragraph\rOld line ending\n\nLast paragraph.",
+            "output": "<p>Line one<br />\nLine two</p>\n<p>New paragraph<br />\nOld line ending</p>\n<p>Last paragraph.</p>\n"
+        },
+        {
+            "name": "surrounding-whitespace",
+            "input": "\n\n   Padded text   \n\n\t",
+            "output": "<p>   Padded text   </p>\n"
+        },
+        {
+            "name": "shortcode-lines",
+            "input": "[pb_shortcode]\n\nText between shortcodes.\n\n[pb_box]Inside the box[/pb_box]\n[pb_inline id=\"3\"] followed by text.",
+            "output": "<p>[pb_shortcode]</p>\n<p>Text between shortcodes.</p>\n<p>[pb_box]Inside the box[/pb_box]<br />\n[pb_inline id=\"3\"] followed by text.</p>\n"
+        },
+        {
+            "name": "nested-lists",
+            "input": "<ul>\n<li>Outer one\n<ul>\n<li>Inner one</li>\n<li>Inner two</li>\n</ul>\n</li>\n<li>Outer two</li>\n</ul>\n\n<ol>\n<li>Numbered</li>\n</ol>",
+            "output": "<ul>\n<li>Outer one\n<ul>\n<li>Inner one</li>\n<li>Inner two</li>\n</ul>\n</li>\n<li>Outer two</li>\n</ul>\n<ol>\n<li>Numbered</li>\n</ol>\n"
+        },
+        {
+            "name": "split-tag-attributes",
+            "input": "Text with <a\nhref=\"https://example.com/\">a split tag</a>\nnext line.\n\n<img\nsrc=\"https://example.com/pb.png\" alt=\"\">",
+            "output": "<p>Text with <a\nhref=\"https://example.com/\">a split tag</a><br />\nnext line.</p>\n<p><img\nsrc=\"https://example.com/pb.png\" alt=\"\"></p>\n"
+        },
+        {
+            "name": "empty",
+            "input": "",
+            "output": ""
+        }
+    ]
+}

@@ -7,6 +7,8 @@ namespace Stallyons\PressBridge\Tests\Integration;
 use PDO;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
+use Stallyons\PressBridge\Database;
+use Stallyons\PressBridge\Model\Post;
 
 /**
  * Proof that the profile fixtures (tests/fixtures/build/profiles.json) hold
@@ -739,6 +741,51 @@ class ProfileFixturesTest extends IntegrationTestCase
             ksort($database);
             $this->assertNotSame([], $database, "{$label}: {$key} has fields");
             $this->assertSame($expected, $database, "{$label}: {$key} JSON fields = database fields");
+        }
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function contentLabels(): array
+    {
+        return self::labelsWith('content');
+    }
+
+    /**
+     * The block posts load through the models, and the reusable block they
+     * refer to is the wp_block the manifest names.
+     *
+     * @dataProvider contentLabels
+     */
+    #[DataProvider('contentLabels')]
+    public function test_content_posts_load_through_the_models(string $label): void
+    {
+        $fixture = $this->fixture($label);
+        $content = $fixture->manifest()['content'];
+        $this->assertIsArray($content);
+        $this->assertIsArray($content['post_ids']);
+
+        Database::reset();
+        Database::connect($this->connectionParams($fixture));
+
+        try {
+            $blocks = Post::query()->where('post_name', 'pb-blocks')->first();
+            $this->assertInstanceOf(Post::class, $blocks, "{$label}: pb-blocks");
+            $this->assertSame($content['post_ids']['pb-blocks'], $blocks->ID);
+            $this->assertStringContainsString('<!-- wp:block {"ref":'.$content['reusable_block_id'].'} /-->', (string) $blocks->post_content);
+
+            $reusable = Post::query()->find($content['reusable_block_id']);
+            $this->assertInstanceOf(Post::class, $reusable, "{$label}: reusable block");
+            $this->assertSame('wp_block', $reusable->post_type);
+            $this->assertSame('pb-reusable', $reusable->post_name);
+
+            foreach ($content['post_ids'] as $slug => $id) {
+                $this->assertIsInt($id, "{$label}: {$slug} id");
+                $this->assertSame($slug, Post::query()->find($id)?->post_name, "{$label}: {$slug}");
+            }
+        } finally {
+            Database::reset();
         }
     }
 }
