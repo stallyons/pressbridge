@@ -12,6 +12,10 @@ composer require stallyons/pressbridge
 php artisan vendor:publish --tag=pressbridge-config
 ```
 
+Composer skips the add-ons you never installed, with a "not required" notice.
+
+**Copy your Corcel settings into `config/pressbridge.php` now.** Once that file exists, `config/corcel.php` is no longer read, and the published file uses a connection named `wordpress`. If your app has no such connection, every query fails with `ConnectionNotConfigured: PressBridge connection [wordpress] is not defined`. Set `connection` to the value from your `config/corcel.php` (`'corcel'` in the file Corcel publishes), and copy any `post_types`, `shortcodes` and `shortcode_parser` entries you changed. You can then delete `config/corcel.php`.
+
 WooCommerce support is built in, so there is no extra package to install for it. ACF support is not in 2.0; it is planned for 2.1. Until then, read ACF values from meta (`$post->meta->field_name`); see the ACF row in [What is different](#4-what-is-different-on-purpose).
 
 ## 2. Find and replace
@@ -27,13 +31,13 @@ WooCommerce support is built in, so there is no extra package to install for it.
 | `Corcel\Shortcode` | `Stallyons\PressBridge\Shortcode` |
 | `Corcel\Corcel` | `Stallyons\PressBridge\PressBridge` |
 | `'driver' => 'corcel'` (config/auth.php) | `'driver' => 'pressbridge'` |
-| `config/corcel.php` | `config/pressbridge.php`, with the same keys (`connection`, `post_types`, `shortcodes`, `shortcode_parser`) |
+| `config/corcel.php` | `config/pressbridge.php`, with the same keys and your values (`connection`, `post_types`, `shortcodes`, `shortcode_parser`); see section 1 |
 
 **Shortcut:** run `php artisan pressbridge:from-corcel --dry-run` to list every reference, then run it without `--dry-run` to rewrite them (available from 2.1).
 
 ### Moving from Corcel without code changes
 
-**No code changes at all:** set `'compat' => ['corcel_aliases' => true]` in `config/pressbridge.php`. Your existing `Corcel\...` imports and the `corcel` auth driver will keep working. Use this as a bridge; the aliases may be removed in a future major release.
+**No code changes at all:** do section 1 (the Composer swap, publishing the config and copying your `connection`), then set `'compat' => ['corcel_aliases' => true]` in `config/pressbridge.php`. Your existing `Corcel\...` imports and the `corcel` auth driver will keep working. Use this as a bridge; the aliases may be removed in a future major release.
 
 - **Without Laravel:** call `Stallyons\PressBridge\Compat\CorcelAliases::register()` once, after Composer's autoloader.
 - **Loaded when used:** each `Corcel\...` class is aliased the first time your code asks for it, not all at boot. `new \Corcel\Model\Post` is a `Stallyons\PressBridge\Model\Post`, and `get_class()` returns the PressBridge name.
@@ -123,6 +127,7 @@ If you have no `config/pressbridge.php` yet, PressBridge reads your old `config/
 | `saveMeta()` | Updated only the first row with the key | Updates every row with the key, or inserts one when there is none; true on success | Same as WordPress's `update_post_meta` |
 | `$post->meta` higher-order proxies | `$post->meta->map->value` did not work | Still does not work: `$post->meta` is a `MetaCollection` whose `__get` reads meta keys. Use `->map(fn ($m) => $m->value)` | Same as Corcel |
 | Unknown attributes | `$post->subtitle` read meta | Same; it loads the post's meta once (lazy). Use `with('meta')` when looping over many posts. With `Model::preventLazyLoading()` on, Laravel throws for posts loaded in a multi-row result; a single `find()` still loads lazily | Avoids N+1 queries |
+| `isset()`, `empty()` and `??` on values read through `__get` | Always false for a meta key read as an attribute (`$post->subtitle`) and for `$taxonomy->name` / `slug`, so `$post->subtitle ?? 'none'` gave `'none'` even when the meta existed | Agree with reading the value: true when `$post->subtitle` or `$taxonomy->name` is not null | `??` hid values that were there |
 | `withMeta()` | Not available | New: `Post::withMeta()` or `withMeta(['price', 'color'])` eager-loads meta for the whole result set in one query. Reading a key that was not loaded loads the post's other meta once (under `Model::preventLazyLoading()` Laravel throws instead, only for posts from a multi-row result; a `find()` loads lazily). `$post->fields` resolves to the same loaded collection as `$post->meta`, so after reading `$post->fields`, `toArray()`/JSON shows it under `meta` and `relationLoaded('fields')` is false | Avoids N+1 queries |
 | `$casts` / `$aliases` on meta keys | A `$casts` entry on a meta key made `$post->key` return null, and an alias to a meta key read nothing (#569) | A `$casts` entry on a key that is not a `wp_posts` column, attribute, accessor or method casts the meta value; an `$aliases` entry whose target is such a key reads that meta. `encrypted` and `hashed` entries are left as before (null) | Works as Corcel users expected |
 | Unselected columns | `Post::select('ID')->first()->post_title` read a meta row named `post_title` | A `wp_posts` column is never read from meta: it is null (or Laravel's missing-attribute exception in strict mode) | A column and a meta key with the same name are different data |

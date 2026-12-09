@@ -52,7 +52,15 @@ php artisan vendor:publish --tag=pressbridge-config
 
 ## Quick start
 
-**1. Point PressBridge at your WordPress database** in `.env`:
+These steps take a new Laravel app to a page that lists your WordPress posts. They need nothing but the app and your WordPress database.
+
+**1. Install the package** in your Laravel app. There is no config to publish for this:
+
+```bash
+composer require stallyons/pressbridge
+```
+
+**2. Point PressBridge at your WordPress database** in `.env`:
 
 ```dotenv
 WP_DB_HOST=127.0.0.1
@@ -63,7 +71,7 @@ WP_DB_PASSWORD=
 WP_DB_PREFIX=wp_
 ```
 
-**2. Add a `wordpress` connection** to the `connections` array in `config/database.php`. PressBridge models use the connection named `wordpress` unless you set another one in `pressbridge.connection`.
+**3. Add a `wordpress` connection** to the `connections` array in `config/database.php`. PressBridge models use the connection named `wordpress` unless you set another one in `pressbridge.connection`.
 
 ```php
 'wordpress' => [
@@ -82,16 +90,24 @@ WP_DB_PREFIX=wp_
 
 Keep `'strict' => false` on this connection. WordPress stores `0000-00-00 00:00:00` in date columns that have no date (a draft's `post_date_gmt`, for example), and MySQL's strict mode rejects that value, so saving such a post would fail. WordPress itself turns those SQL modes off for its own connections. `Database::connect()` ([without Laravel](docs/guide/connections.md#without-laravel)) does this for you.
 
-**3. Read your posts.** Add a route to `routes/web.php` and open `/posts`:
+**4. Read your posts.** Add these lines to the end of `routes/web.php` (a new app's file already imports `Route`, so don't import it again):
 
 ```php
-use Illuminate\Support\Facades\Route;
 use Stallyons\PressBridge\Model\Post;
 
 Route::get('/posts', fn () => Post::published()->type('post')->newest()->take(10)->pluck('post_title'));
 ```
 
-**4. Check the setup** with `php artisan pressbridge:doctor` (see [Doctor](#doctor)).
+Start the app and open `/posts`:
+
+```bash
+php artisan serve
+curl http://127.0.0.1:8000/posts
+```
+
+You get the titles of your 10 newest published posts as JSON, for example `["Hello world!"]`.
+
+**5. Check the setup** with `php artisan pressbridge:doctor` (see [Doctor](#doctor)).
 
 From there, the models work as any Eloquent model does:
 
