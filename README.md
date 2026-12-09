@@ -790,11 +790,74 @@ Products are read-only for now: writing them is planned for 2.2. Don't write `$p
 
 ### WooCommerce orders (HPOS or classic storage, same code)
 
+WooCommerce keeps orders either in its own order tables (HPOS, the default for new stores since WooCommerce 8.2) or as `shop_order` posts (classic storage). `Order` reads whichever the store uses, with the same accessors and scopes on both, so your code doesn't change when a store switches.
+
 ```php
 use Stallyons\PressBridge\WooCommerce\Model\Order;
 
-$orders = Order::status('wc-completed')->with('items')->latest('date_created')->get();
+$orders = Order::completed()->withDetails()->latest()->paginate(20);
+
+$order = Order::query()->withDetails()->find(59);
+
+$order->storage;          // "hpos" or "posts"
+$order->status;           // "completed" (without the "wc-" prefix)
+$order->currency;         // "USD"
+$order->total;            // "57.00"
+$order->tax;              // "0.00"; also shipping, shipping_tax and discount_total
+$order->customer_id;      // 16, or null for a guest order
+$order->billing_email;    // "customer1@example.com"
+$order->parent_id;        // null when the order has no parent
+$order->customer_note;    // null when empty
+$order->date_created;     // Carbon, in UTC; also date_paid and date_completed (null when not set)
+$order->payment;          // Payment: method, method_title, transaction_id
+$order->customer;         // the User who placed the order, or null for a guest
+$order->getMeta('_billing_address_index'); // any other field kept in order meta
 ```
+
+**Scopes:** `status('completed')` (with or without `wc-`, or a list), the status shortcuts `completed()`, `processing()`, `onHold()`, `pending()`, `cancelled()`, `failed()` and `refunded()`, `customer($userId)`, and `latest()` / `oldest()`, which order by the creation date when no column is given. Refunds and the placeholder posts WooCommerce writes on HPOS stores are never returned. A placeholder post has the same ID as its order, so don't join orders to `wp_posts` by ID on an HPOS store.
+
+Filter by customer with `Order::query()->customer($userId)` (or after another scope: `Order::completed()->customer($userId)`). A static `Order::customer($userId)` doesn't work: `customer()` is the relation method, and PHP refuses to call it statically. Read an order's customer with `$order->customer`.
+
+**Which storage:** detected from the store's `woocommerce_custom_orders_table_enabled` option (`yes` means HPOS; anything else, or no option, means posts) and remembered for five minutes. To name it yourself, set `order_storage` in `config/pressbridge.php`, or call `OrderStorage::useStorage()` without Laravel:
+
+```php
+// config/pressbridge.php
+'woocommerce' => [
+    'order_storage' => 'auto', // or 'hpos' or 'posts'
+],
+```
+
+```php
+use Stallyons\PressBridge\WooCommerce\Storage\OrderStorage;
+
+OrderStorage::useStorage('posts'); // wins over the config; null goes back to it
+```
+
+The detected storage is remembered in the PHP process (and in your app's cache store when one is bound) for five minutes. A long-running worker (queue worker, Octane) or a test suite that changes the option calls `OrderStorage::forget(new Order)` (`Stallyons\PressBridge\WooCommerce\Storage\OrderStorage`) to clear the answer for that site, in the process and in the cache store, or `OrderStorage::flush()` to clear everything the process remembers (the cache store keeps its copy until it expires).
+
+On an HPOS store with compatibility sync turned on, `posts` reads the synced post copies. Without sync, the posts table holds only placeholders, so `posts` finds no orders.
+
+**Money:** amounts are decimal strings rounded to the store's price decimals (option `woocommerce_price_num_decimals`, 2 when missing), so both storages give `"57.00"` where one stores `57.00000000` and the other `57.00`. A missing or non-numeric amount is null. The stored value stays reachable with `getMeta('_order_total')` on posts and `getRawOriginal('total_amount')` on HPOS.
+
+**Meta:** which fields are meta depends on the storage. On HPOS most fields are columns (`_order_key`, `_billing_city` and the other addresses live in `wc_orders`, `wc_order_operational_data` and `wc_order_addresses`), so `getMeta()` reads only what WooCommerce left in `wc_orders_meta`, such as `_billing_address_index`. Prefer the accessors.
+
+**Empty values:** `currency`, `billing_email`, `customer_note` and the payment fields are null when empty. HPOS stores `''` where classic storage stores nothing, and both read the same.
+
+**Dates:** `date_created`, `date_paid` and `date_completed` are `Carbon` instances in UTC on both storages, converted from the site's time zone where WooCommerce stored site time. A zero or malformed date is null. A Unix timestamp that isn't positive or lies after the year 9999 falls back to the older site-time string WooCommerce also stored, and is otherwise null.
+
+**Lists:** `withDetails()` eager-loads what the accessors read (the order meta, and on HPOS the operational data row), so reading accessors or calling `toArray()` on a list runs no query per order. Add `with('customer')` to load the customers too:
+
+```php
+Order::processing()->withDetails()->with('customer')->get()->toJson();
+```
+
+Without `withDetails()`, `with('customer')` on classic storage runs one meta query per order to find the customer's ID.
+
+**Raw `where()`:** column names differ between the storages (`post_status` and `post_date_gmt` on posts; `status` and `date_created_gmt` in `wc_orders`), so a raw `where()` or `orderBy()` on a column works on one storage only. Use the scopes above to write queries that work on both. The primary key differs too (`ID` on posts, `id` on HPOS), so read it with `$order->getKey()`: `$order->ID` is null on HPOS. `toArray()` also includes the raw row and, once loaded, `meta`, which differ by storage; read the accessors for portable values.
+
+**Read-only:** PressBridge reads orders; it does not write them. `save()` and `saveMeta()` are not blocked, but they are unsupported: on HPOS stores they skip WooCommerce's sync to posts and its lookup and statistics tables, so the store's reports and copies drift. Change orders through WooCommerce.
+
+Order items, addresses, coupons and a `Customer` model come in a later release.
 
 ### Options
 
