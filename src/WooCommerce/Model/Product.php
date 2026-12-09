@@ -17,6 +17,8 @@ use Stallyons\PressBridge\Model\Taxonomy;
 use Stallyons\PressBridge\Model\Term;
 use Stallyons\PressBridge\WooCommerce\Model\Builder\ProductBuilder;
 use Stallyons\PressBridge\WooCommerce\Model\Concerns\ProductPricing;
+use Stallyons\PressBridge\WooCommerce\Model\Meta\ItemMeta;
+use Stallyons\PressBridge\WooCommerce\Relations\HasManyByMeta;
 
 /**
  * A WooCommerce product (post type "product"). Prices, stock and the other
@@ -40,6 +42,7 @@ use Stallyons\PressBridge\WooCommerce\Model\Concerns\ProductPricing;
  * @property-read Collection<int, ProductTag> $tags
  * @property-read Collection<int, ProductType> $productTypes
  * @property-read Collection<int, ProductVariation> $variations
+ * @property-read Collection<int, Item> $items
  *
  * @method static ProductBuilder<static> query()
  * @method static ProductBuilder<static> productType(string $slug)
@@ -140,6 +143,23 @@ class Product extends Post
         return $this->hasMany(ProductVariation::class, 'post_parent')
             ->orderBy('menu_order')
             ->orderBy('ID');
+    }
+
+    /**
+     * The order items that sold this product (item meta _product_id), by
+     * item ID. Works with with(), has(), doesntHave(), whereHas() and
+     * withCount(). A variation's sales are also the variable product's.
+     *
+     * @return HasManyByMeta<Item, $this>
+     */
+    public function items(): HasManyByMeta
+    {
+        $item = $this->newRelatedInstance(Item::class);
+
+        /** @var HasManyByMeta<Item, $this> $relation */
+        $relation = new HasManyByMeta($item->newQuery()->orderBy($item->qualifyColumn('order_item_id')), $this, (new ItemMeta)->getTable(), 'order_item_id', '_product_id', 'order_item_id', 'ID');
+
+        return $relation;
     }
 
     /**

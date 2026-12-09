@@ -7,20 +7,26 @@ namespace Stallyons\PressBridge\WooCommerce\Model;
 use DateTimeImmutable;
 use DateTimeZone;
 use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Carbon;
+use LogicException;
 use Stallyons\PressBridge\Concerns\MetaFields;
 use Stallyons\PressBridge\Model;
 use Stallyons\PressBridge\Model\Meta\Meta;
 use Stallyons\PressBridge\Model\Option;
-use Stallyons\PressBridge\Model\User;
 use Stallyons\PressBridge\WooCommerce\Model\Builder\OrderBuilder;
 use Stallyons\PressBridge\WooCommerce\Storage\OrderStorage;
 use Stallyons\PressBridge\WooCommerce\Storage\OrderStore;
+use Stallyons\PressBridge\WooCommerce\Support\Address;
+use Stallyons\PressBridge\WooCommerce\Support\AddressSource;
+use Stallyons\PressBridge\WooCommerce\Support\BillingAddress;
 use Stallyons\PressBridge\WooCommerce\Support\Money;
 use Stallyons\PressBridge\WooCommerce\Support\Payment;
+use Stallyons\PressBridge\WooCommerce\Support\ShippingAddress;
 
 /**
  * A WooCommerce order, read from the store's own order tables or from
@@ -35,6 +41,12 @@ use Stallyons\PressBridge\WooCommerce\Support\Payment;
  *   rounded half away from zero; null when missing or not a number.
  * - Dates are Carbon instances in UTC; null when missing or zero.
  * - Refunds and placeholder rows are never returned.
+ * - Addresses come from the order's address rows, or from its
+ *   "_billing_x" / "_shipping_x" meta on posts; a missing or empty field
+ *   is null.
+ *
+ * withDetails() loads everything the accessors and toArray() read. Items
+ * are not part of it: load them with with('items') when needed.
  *
  * Filter by customer with Order::query()->customer($userId) (or
  * Order::where(...)->customer($userId)); read an order's customer with
@@ -60,7 +72,15 @@ use Stallyons\PressBridge\WooCommerce\Support\Payment;
  * @property-read Carbon|null $date_paid
  * @property-read Carbon|null $date_completed
  * @property-read Payment $payment
- * @property-read User|null $customer
+ * @property-read Customer|null $customer
+ * @property-read BillingAddress $billing_address
+ * @property-read ShippingAddress $shipping_address
+ * @property-read Collection<int, Item> $items
+ * @property-read Collection<int, Item> $lineItems
+ * @property-read Collection<int, Item> $shippingItems
+ * @property-read Collection<int, Item> $feeItems
+ * @property-read Collection<int, Item> $coupons The coupon items: code in name, amount in discount.
+ * @property-read Collection<int, Item> $couponItems The same as $coupons.
  *
  * @method static OrderBuilder<static> query()
  * @method static OrderBuilder<static> status(string|array<array-key, string|int> $status)
@@ -73,7 +93,7 @@ use Stallyons\PressBridge\WooCommerce\Support\Payment;
  * @method static OrderBuilder<static> refunded()
  * @method static OrderBuilder<static> withDetails()
  */
-class Order extends Model
+class Order extends Model implements AddressSource
 {
     use MetaFields {
         getRelationValue as private metaRelationValue;
@@ -99,10 +119,12 @@ class Order extends Model
         'date_completed',
         'date_paid',
         'payment',
+        'billing_address',
+        'shipping_address',
     ];
 
     /** @var list<string> */
-    protected $hidden = ['operationalData'];
+    protected $hidden = ['operationalData', 'addresses'];
 
     /** The order storage of this order's site, once worked out. Never serialized. */
     private ?OrderStore $store = null;
@@ -228,11 +250,11 @@ class Order extends Model
     /**
      * The customer who placed the order (null for a guest order).
      *
-     * @return BelongsTo<User, $this>
+     * @return BelongsTo<Customer, $this>
      */
     public function customer(): BelongsTo
     {
-        return $this->belongsTo(User::class, 'customer_id', 'ID');
+        return $this->belongsTo(Customer::class, 'customer_id', 'ID');
     }
 
     /**
@@ -246,6 +268,91 @@ class Order extends Model
     public function operationalData(): HasOne
     {
         return $this->hasOne(OrderOperationalData::class, 'order_id', $this->getKeyName());
+    }
+
+    /**
+     * The order's address rows, where the store keeps orders in its own
+     * tables (one per address type). Loaded by withDetails() there.
+     *
+     * @internal
+     *
+     * @return HasMany<OrderAddress, $this>
+     *
+     * @throws LogicException where the store keeps orders as posts, which
+     *                        have no address rows
+     */
+    public function addresses(): HasMany
+    {
+        if ($this->orderStore()->name() !== OrderStorage::HPOS) {
+            throw new LogicException('Address rows exist only on HPOS stores; use billing_address / shipping_address.');
+        }
+
+        return $this->hasMany(OrderAddress::class, 'order_id', $this->getKeyName());
+    }
+
+    /**
+     * Every item of the order (product lines, shipping, fees, coupons...),
+     * in the order they were added.
+     *
+     * @return HasMany<Item, $this>
+     */
+    public function items(): HasMany
+    {
+        $relation = $this->hasMany(Item::class, 'order_id', $this->getKeyName());
+        $relation->orderBy($relation->getRelated()->qualifyColumn('order_item_id'));
+
+        return $relation;
+    }
+
+    /**
+     * The product lines ("line_item" items).
+     *
+     * @return HasMany<Item, $this>
+     */
+    public function lineItems(): HasMany
+    {
+        return $this->itemsOfType('line_item');
+    }
+
+    /**
+     * The shipping lines ("shipping" items).
+     *
+     * @return HasMany<Item, $this>
+     */
+    public function shippingItems(): HasMany
+    {
+        return $this->itemsOfType('shipping');
+    }
+
+    /**
+     * The fees ("fee" items).
+     *
+     * @return HasMany<Item, $this>
+     */
+    public function feeItems(): HasMany
+    {
+        return $this->itemsOfType('fee');
+    }
+
+    /**
+     * The coupons applied to the order ("coupon" items): the code is the
+     * item's name, the amount it took off its discount.
+     *
+     * @return HasMany<Item, $this>
+     */
+    public function coupons(): HasMany
+    {
+        return $this->itemsOfType('coupon');
+    }
+
+    /**
+     * The same as coupons(), named like the other typed item relations.
+     *
+     * @return HasMany<Item, $this>
+     */
+    public function couponItems(): HasMany
+    {
+        return $this->coupons();
     }
 
     /**
@@ -354,6 +461,44 @@ class Order extends Model
         return new Payment($this);
     }
 
+    public function getBillingAddressAttribute(): BillingAddress
+    {
+        return new BillingAddress($this);
+    }
+
+    public function getShippingAddressAttribute(): ShippingAddress
+    {
+        return new ShippingAddress($this);
+    }
+
+    /**
+     * An address field: from the order's address row of that type where
+     * the store keeps orders in its own tables, else from its
+     * "_billing_x" / "_shipping_x" meta.
+     *
+     * @internal
+     */
+    public function addressField(string $type, string $key): mixed
+    {
+        if ($this->orderStore()->name() !== OrderStorage::HPOS) {
+            return $this->getRawMeta('_'.$type.'_'.$key);
+        }
+
+        $rows = $this->getRelationValue('addresses');
+
+        if (! $rows instanceof Collection) {
+            return null;
+        }
+
+        foreach ($rows as $row) {
+            if ($row instanceof OrderAddress && $row->getAttribute('address_type') === $type) {
+                return $row->getAttribute($key);
+            }
+        }
+
+        return null;
+    }
+
     /**
      * A field's value as text, or null when it is missing or empty.
      *
@@ -383,6 +528,17 @@ class Order extends Model
     protected function metaForeignKey(): string
     {
         return $this->orderStore()->metaForeignKey();
+    }
+
+    /**
+     * @return HasMany<Item, $this>
+     */
+    private function itemsOfType(string $type): HasMany
+    {
+        $relation = $this->items();
+        $relation->where($relation->getRelated()->qualifyColumn('order_item_type'), $type);
+
+        return $relation;
     }
 
     /**

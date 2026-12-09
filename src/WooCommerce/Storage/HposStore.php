@@ -11,7 +11,7 @@ use Stallyons\PressBridge\WooCommerce\Model\Meta\OrderMeta;
 /**
  * Orders kept in WooCommerce's own order tables ("High-Performance Order
  * Storage"): wc_orders, with wc_order_operational_data alongside (one row
- * per order) and wc_orders_meta.
+ * per order), wc_order_addresses (a row per address) and wc_orders_meta.
  *
  * @internal
  */
@@ -19,6 +19,9 @@ final class HposStore extends AbstractOrderStore
 {
     /** The side table holding one row per order. */
     public const OPERATIONAL_TABLE = 'wc_order_operational_data';
+
+    /** The table holding an order's billing and shipping address rows. */
+    public const ADDRESS_TABLE = 'wc_order_addresses';
 
     public function name(): string
     {

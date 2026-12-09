@@ -10,6 +10,7 @@ use Illuminate\Database\Connection;
 use Illuminate\Database\Eloquent\Model as Eloquent;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use LogicException;
 use PDO;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
@@ -20,10 +21,13 @@ use Stallyons\PressBridge\Model\User;
 use Stallyons\PressBridge\Tests\Support\WordPressSchema;
 use Stallyons\PressBridge\Tests\TestCase;
 use Stallyons\PressBridge\WooCommerce\Model\Builder\OrderBuilder;
+use Stallyons\PressBridge\WooCommerce\Model\Item;
 use Stallyons\PressBridge\WooCommerce\Model\Meta\OrderMeta;
 use Stallyons\PressBridge\WooCommerce\Model\Order;
 use Stallyons\PressBridge\WooCommerce\Storage\OrderStorage;
+use Stallyons\PressBridge\WooCommerce\Support\BillingAddress;
 use Stallyons\PressBridge\WooCommerce\Support\Payment;
+use Stallyons\PressBridge\WooCommerce\Support\ShippingAddress;
 
 class OrderTest extends TestCase
 {
@@ -56,6 +60,7 @@ class OrderTest extends TestCase
     {
         WordPressSchema::create($pdo, $prefix);
         OrderStorageTest::createOrderTables($pdo, $prefix);
+        ItemTest::createItemTables($pdo, $prefix);
     }
 
     private function db(string $name = 'wordpress'): Connection
@@ -364,7 +369,7 @@ class OrderTest extends TestCase
 
         $array = $this->find(59)->toArray();
 
-        foreach (['currency', 'total', 'shipping', 'tax', 'shipping_tax', 'status', 'date_completed', 'date_paid', 'payment'] as $key) {
+        foreach (['currency', 'total', 'shipping', 'tax', 'shipping_tax', 'status', 'date_completed', 'date_paid', 'payment', 'billing_address', 'shipping_address'] as $key) {
             $this->assertArrayHasKey($key, $array);
         }
 
@@ -1047,6 +1052,320 @@ class OrderTest extends TestCase
         $this->assertSame('ann', $this->find(182)->customer?->user_login);
     }
 
+    // Addresses
+
+    /** Customer One's address, as order 59 of the store dumps holds it. */
+    private const ADDRESS = [
+        'first_name' => 'Customer',
+        'last_name' => 'One',
+        'company' => 'PB Test Company',
+        'address_1' => '1 Fixture Street',
+        'address_2' => 'Suite 2',
+        'city' => 'San Francisco',
+        'state' => 'CA',
+        'postcode' => '94103',
+        'country' => 'US',
+    ];
+
+    /**
+     * An order's billing or shipping address, where the storage keeps it:
+     * a row of the order addresses table, or "_billing_x" meta.
+     *
+     * @param  array<string, string|null>  $fields
+     */
+    private function address(string $storage, int $orderId, string $type, array $fields, string $prefix = 'wp_'): void
+    {
+        $pdo = $this->db()->getPdo();
+
+        if ($storage === 'hpos') {
+            $this->insert($pdo, $prefix.'wc_order_addresses', ['order_id' => $orderId, 'address_type' => $type] + $fields);
+
+            return;
+        }
+
+        foreach ($fields as $key => $value) {
+            if ($value !== null) {
+                $this->insert($pdo, $prefix.'postmeta', ['post_id' => $orderId, 'meta_key' => '_'.$type.'_'.$key, 'meta_value' => $value]);
+            }
+        }
+    }
+
+    private function sampleAddresses(string $storage, int $orderId = 59): void
+    {
+        $this->address($storage, $orderId, 'billing', self::ADDRESS + ['email' => 'customer@example.test', 'phone' => '555-0100']);
+        // The order tables leave the shipping email and phone NULL; posts have no such meta.
+        $this->address($storage, $orderId, 'shipping', self::ADDRESS + ['email' => null, 'phone' => null]);
+    }
+
+    /**
+     * @group TC-106
+     *
+     * @dataProvider stores
+     */
+    #[Group('TC-106')]
+    #[DataProvider('stores')]
+    public function test_addresses_read_the_same_on_both_stores(string $storage): void
+    {
+        $this->useStore($storage);
+        $this->sampleOrder($storage);
+        $this->sampleAddresses($storage);
+
+        $order = $this->find(59);
+
+        $this->assertInstanceOf(BillingAddress::class, $order->billing_address);
+        $this->assertInstanceOf(ShippingAddress::class, $order->shipping_address);
+        $this->assertSame(self::ADDRESS + ['email' => 'customer@example.test', 'phone' => '555-0100'], $order->billing_address->toArray());
+        $this->assertSame(self::ADDRESS, $order->shipping_address->toArray());
+        $this->assertSame('San Francisco', $order->billing_address->city);
+        $this->assertSame('US', $order->shipping_address->country);
+    }
+
+    /**
+     * No address rows, or no address meta, gives every key
+     * null and no exception.
+     *
+     * @group TC-106
+     *
+     * @dataProvider stores
+     */
+    #[Group('TC-106')]
+    #[DataProvider('stores')]
+    public function test_a_missing_address_has_every_key_null(string $storage): void
+    {
+        $this->useStore($storage);
+        $this->order($storage, 130);
+        $this->order($storage, 131);
+        $this->address($storage, 131, 'billing', ['city' => 'Austin']);
+
+        $none = $this->find(130);
+        $this->assertSame(array_fill_keys([...array_keys(self::ADDRESS), 'email', 'phone'], null), $none->billing_address->toArray());
+        $this->assertSame(array_fill_keys(array_keys(self::ADDRESS), null), $none->shipping_address->toArray());
+
+        $billingOnly = $this->find(131);
+        $this->assertSame('Austin', $billingOnly->billing_address->city);
+        $this->assertNull($billingOnly->billing_address->email);
+        $this->assertSame(array_fill_keys(array_keys(self::ADDRESS), null), $billingOnly->shipping_address->toArray());
+    }
+
+    /**
+     * @group TC-106
+     *
+     * @dataProvider stores
+     */
+    #[Group('TC-106')]
+    #[DataProvider('stores')]
+    public function test_empty_address_values_are_null(string $storage): void
+    {
+        $this->useStore($storage);
+        $this->order($storage, 132);
+        $this->address($storage, 132, 'billing', ['first_name' => 'Ann', 'company' => '', 'address_2' => '', 'phone' => '']);
+
+        $billing = $this->find(132)->billing_address;
+
+        $this->assertSame('Ann', $billing->first_name);
+        $this->assertNull($billing->company);
+        $this->assertNull($billing->address_2);
+        $this->assertNull($billing->phone);
+    }
+
+    /**
+     * @group TC-106
+     *
+     * @dataProvider stores
+     */
+    #[Group('TC-106')]
+    #[DataProvider('stores')]
+    public function test_with_details_loads_the_addresses_so_to_array_runs_no_queries(string $storage): void
+    {
+        $this->useStore($storage);
+        $this->sampleOrder($storage, 59);
+        $this->sampleAddresses($storage, 59);
+        $this->order($storage, 60);
+        $this->address($storage, 60, 'shipping', ['city' => 'Austin']);
+
+        $orders = Order::query()->withDetails()->oldest()->get();
+        Eloquent::preventLazyLoading();
+
+        $this->assertSame(0, $this->queries(function () use ($orders): void {
+            $array = $orders->toArray();
+
+            $this->assertSame('San Francisco', $array[0]['billing_address']['city']);
+            $this->assertSame('customer@example.test', $array[0]['billing_address']['email']);
+            $this->assertSame('Suite 2', $array[0]['shipping_address']['address_2']);
+            $this->assertNull($array[1]['billing_address']['city']);
+            $this->assertSame('Austin', $array[1]['shipping_address']['city']);
+            $this->assertArrayNotHasKey('addresses', $array[0]);
+            $this->assertArrayNotHasKey('operationalData', $array[0]);
+            $this->assertSame('Austin', $orders[1]->shipping_address->city);
+        }));
+    }
+
+    public function test_hpos_addresses_are_an_order_relation(): void
+    {
+        $this->useStore('hpos');
+        $this->order('hpos', 133);
+        $this->address('hpos', 133, 'billing', ['city' => 'Austin']);
+        // Another order's row is never read.
+        $this->address('hpos', 134, 'shipping', ['city' => 'Elsewhere']);
+
+        $order = $this->find(133);
+
+        $this->assertInstanceOf(HasMany::class, $order->addresses());
+        $this->assertNull($order->shipping_address->city);
+        $this->assertTrue($order->relationLoaded('addresses'));
+        $this->assertCount(1, $order->addresses);
+
+        $loaded = Order::query()->with('addresses')->findOrFail(133);
+        $this->assertSame(0, $this->queries(fn () => $this->assertSame('Austin', $loaded->billing_address->city)));
+    }
+
+    /**
+     * @group TC-106
+     */
+    #[Group('TC-106')]
+    public function test_address_rows_are_refused_on_a_posts_store(): void
+    {
+        $this->useStore('posts');
+        $this->order('posts', 135);
+        $this->address('posts', 135, 'billing', ['city' => 'Austin']);
+
+        $order = $this->find(135);
+
+        try {
+            $order->addresses();
+            $this->fail('addresses() on a posts store must throw.');
+        } catch (LogicException $e) {
+            $this->assertSame('Address rows exist only on HPOS stores; use billing_address / shipping_address.', $e->getMessage());
+        }
+
+        // The addresses themselves still read from the order's meta.
+        $this->assertSame('Austin', $order->billing_address->city);
+    }
+
+    // Items and coupons
+
+    /**
+     * Order items with their meta: order 59 of the store dumps (two line
+     * items, shipping, a fee and a coupon), and a line item of order 60.
+     */
+    private function sampleItems(string $prefix = 'wp_'): void
+    {
+        $pdo = $this->db()->getPdo();
+        $items = [
+            5 => ['pbsave10', 'coupon', 59, ['discount_amount' => '5.5']],
+            1 => ['PB Simple Shirt', 'line_item', 59, ['_product_id' => '43', '_qty' => '2', '_line_total' => '27']],
+            3 => ['Flat rate', 'shipping', 59, ['cost' => '5.00']],
+            2 => ['PB Variable Shirt - Red', 'line_item', 59, ['_product_id' => '44', '_variation_id' => '45', '_qty' => '1', '_line_total' => '22.5']],
+            4 => ['PB handling fee', 'fee', 59, ['_line_total' => '2.50']],
+            6 => ['PB Grouped Child One', 'line_item', 60, ['_product_id' => '47', '_qty' => '1', '_line_total' => '10']],
+        ];
+
+        foreach ($items as $id => [$name, $type, $order, $meta]) {
+            $this->insert($pdo, $prefix.'woocommerce_order_items', ['order_item_id' => $id, 'order_item_name' => $name, 'order_item_type' => $type, 'order_id' => $order]);
+
+            foreach ($meta as $key => $value) {
+                $this->insert($pdo, $prefix.'woocommerce_order_itemmeta', ['order_item_id' => $id, 'meta_key' => $key, 'meta_value' => $value]);
+            }
+        }
+    }
+
+    /**
+     * @group TC-106
+     *
+     * @dataProvider stores
+     */
+    #[Group('TC-106')]
+    #[DataProvider('stores')]
+    public function test_items_and_typed_items_on_both_stores(string $storage): void
+    {
+        $this->useStore($storage);
+        $this->sampleOrder($storage, 59);
+        $this->order($storage, 60);
+        $this->sampleItems();
+
+        $order = $this->find(59);
+
+        foreach (['items', 'lineItems', 'shippingItems', 'feeItems', 'coupons', 'couponItems'] as $relation) {
+            $this->assertInstanceOf(HasMany::class, $order->{$relation}());
+        }
+
+        $this->assertSame([1, 2, 3, 4, 5], $order->items->modelKeys());
+        $this->assertContainsOnlyInstancesOf(Item::class, $order->items);
+        $this->assertSame([1, 2], $order->lineItems->modelKeys());
+        $this->assertSame([3], $order->shippingItems->modelKeys());
+        $this->assertSame([4], $order->feeItems->modelKeys());
+        $this->assertSame([5], $order->coupons->modelKeys());
+        $this->assertSame([5], $order->couponItems->modelKeys());
+        $this->assertSame('pbsave10', $order->coupons[0]->name);
+        $this->assertSame('5.50', $order->coupons[0]->discount);
+        $this->assertSame(['27.00', '22.50', '5.00', '2.50', null], $order->items->map(fn (Item $item): ?string => $item->total)->all());
+        $this->assertSame([6], $this->find(60)->items->modelKeys());
+    }
+
+    /**
+     * @group TC-106
+     *
+     * @dataProvider stores
+     */
+    #[Group('TC-106')]
+    #[DataProvider('stores')]
+    public function test_coupons_and_items_eager_load(string $storage): void
+    {
+        $this->useStore($storage);
+        $this->sampleOrder($storage, 59);
+        $this->order($storage, 60);
+        $this->order($storage, 61);
+        $this->sampleItems();
+
+        $orders = Order::query()->with(['coupons', 'items'])->withDetails()->oldest()->get();
+        Eloquent::preventLazyLoading();
+
+        $this->assertSame(0, $this->queries(function () use ($orders): void {
+            $this->assertSame([[5], [], []], $orders->map(fn (Order $order): array => $order->coupons->modelKeys())->all());
+            $this->assertSame([[1, 2, 3, 4, 5], [6], []], $orders->map(fn (Order $order): array => $order->items->modelKeys())->all());
+            $this->assertSame('5.50', $orders[0]->coupons[0]->discount);
+
+            // Loaded items serialize with the order; the address rows never do.
+            $array = $orders[0]->toArray();
+            $this->assertSame('pbsave10', $array['coupons'][0]['order_item_name']);
+            $this->assertCount(5, $array['items']);
+            $this->assertArrayNotHasKey('addresses', $array);
+        }));
+    }
+
+    /**
+     * A site's items and addresses come from its own tables.
+     *
+     * @group TC-106
+     */
+    #[Group('TC-106')]
+    public function test_a_multisite_prefix_reads_its_own_items_and_addresses(): void
+    {
+        self::createSchema($this->db()->getPdo(), 'wp_2_');
+        $this->useStore('posts');
+        $this->useStore('hpos', 'wordpress', 'wp_2_');
+
+        $this->order('posts', 59);
+        $this->sampleAddresses('posts', 59);
+        $this->sampleItems();
+
+        $this->order('hpos', 59, [], [], 'wordpress', 'wp_2_');
+        $this->address('hpos', 59, 'billing', ['city' => 'Site Two City'], 'wp_2_');
+        $this->insert($this->db()->getPdo(), 'wp_2_woocommerce_order_items', ['order_item_id' => 1, 'order_item_name' => 'sitetwo', 'order_item_type' => 'coupon', 'order_id' => 59]);
+
+        $order = (new Order)->setTablePrefix('wp_2_')->newQuery()->withDetails()->with('items')->findOrFail(59);
+
+        $this->assertSame('hpos', $order->storage);
+        $this->assertSame('Site Two City', $order->billing_address->city);
+        $this->assertNull($order->shipping_address->city);
+        $this->assertSame(['sitetwo'], $order->items->pluck('order_item_name')->all());
+        $this->assertSame(['sitetwo'], $order->coupons->pluck('order_item_name')->all());
+
+        $main = $this->find(59);
+        $this->assertSame('San Francisco', $main->billing_address->city);
+        $this->assertSame([1, 2, 3, 4, 5], $main->items->modelKeys());
+    }
+
     // Store resolution
 
     public function test_nothing_is_read_when_an_order_is_made(): void
@@ -1074,7 +1393,7 @@ class OrderTest extends TestCase
     }
 
     /**
-     * Review focus: two connections, one with the order tables and one
+     * Two connections, one with the order tables and one
      * with posts, each read through its own store.
      *
      * @group TC-103

@@ -810,7 +810,8 @@ $order->parent_id;        // null when the order has no parent
 $order->customer_note;    // null when empty
 $order->date_created;     // Carbon, in UTC; also date_paid and date_completed (null when not set)
 $order->payment;          // Payment: method, method_title, transaction_id
-$order->customer;         // the User who placed the order, or null for a guest
+$order->customer;         // the Customer who placed the order, or null for a guest
+$order->items;            // the order's items; billing_address and shipping_address too (see below)
 $order->getMeta('_billing_address_index'); // any other field kept in order meta
 ```
 
@@ -845,7 +846,7 @@ On an HPOS store with compatibility sync turned on, `posts` reads the synced pos
 
 **Dates:** `date_created`, `date_paid` and `date_completed` are `Carbon` instances in UTC on both storages, converted from the site's time zone where WooCommerce stored site time. A zero or malformed date is null. A Unix timestamp that isn't positive or lies after the year 9999 falls back to the older site-time string WooCommerce also stored, and is otherwise null.
 
-**Lists:** `withDetails()` eager-loads what the accessors read (the order meta, and on HPOS the operational data row), so reading accessors or calling `toArray()` on a list runs no query per order. Add `with('customer')` to load the customers too:
+**Lists:** `withDetails()` eager-loads what the accessors read (the order meta, and on HPOS the operational data and address rows), so reading accessors or calling `toArray()` on a list runs no query per order. Add `with('customer')` to load the customers too:
 
 ```php
 Order::processing()->withDetails()->with('customer')->get()->toJson();
@@ -857,7 +858,108 @@ Without `withDetails()`, `with('customer')` on classic storage runs one meta que
 
 **Read-only:** PressBridge reads orders; it does not write them. `save()` and `saveMeta()` are not blocked, but they are unsupported: on HPOS stores they skip WooCommerce's sync to posts and its lookup and statistics tables, so the store's reports and copies drift. Change orders through WooCommerce.
 
-Order items, addresses, coupons and a `Customer` model come in a later release.
+**Items:** `$order->items` lists every item of the order (product lines, shipping, fees and coupons) as `Item` models, in the order they were added. `lineItems`, `shippingItems`, `feeItems` and `coupons` (also `couponItems`) hold one type each. Items are kept in the same tables on both storages.
+
+```php
+use Stallyons\PressBridge\WooCommerce\Model\Item;
+
+foreach ($order->lineItems as $item) {
+    $item->id;            // 1
+    $item->name;          // "PB Simple Shirt"
+    $item->type;          // "line_item", "shipping", "fee" or "coupon"
+    $item->product_id;    // 43, or null when the item has no product
+    $item->variation_id;  // 45, or null
+    $item->quantity;      // "2", as stored
+    $item->total;         // "27.00": the line total of a product line or fee, the cost of a shipping line
+    $item->line_subtotal; // also line_subtotal_tax, line_total, line_tax and tax_class
+    $item->product;       // the Product, or null when it was deleted
+    $item->variation;     // the ProductVariation, or null
+    $item->order;         // the Order
+}
+```
+
+Item amounts use the store's price decimals, as order amounts do. `$item->getMeta('pa_color')` reads any other item meta.
+
+**Coupons:** `$order->coupons` lists the coupons applied to the order: the code is the item's `name` and the amount it took off is its `discount` (`"5.50"`). The coupons themselves are `Coupon` models, read from `shop_coupon` posts:
+
+```php
+use Stallyons\PressBridge\WooCommerce\Model\Coupon;
+
+$coupon = Coupon::code('PBSAVE10')->first(); // the code is matched whatever its case
+
+$coupon->code;           // "pbsave10"
+$coupon->amount;         // "10.00"
+$coupon->discount_type;  // "percent", "fixed_cart" or "fixed_product"
+$coupon->usage_count;    // 1
+$coupon->usage_limit;    // 100, or null when there is no limit
+$coupon->expiry_date;    // Carbon in UTC, or null when the coupon never expires
+$coupon->individual_use; // false; also free_shipping
+```
+
+`amount` uses the store's price decimals whatever the discount type, so a 10 % coupon reads `"10.00"`. `code()` lowercases the code in SQL: MySQL and MariaDB fold every letter, while SQLite folds only ASCII letters. Like products, coupons are not registered as a post type class; call `Post::registerPostType('shop_coupon', Coupon::class)` to get `Coupon` models from `Post` queries.
+
+**Addresses:** `$order->billing_address` and `$order->shipping_address` are `BillingAddress` and `ShippingAddress` objects (`Stallyons\PressBridge\WooCommerce\Support`), read from the order's address rows on HPOS and from its `_billing_x` / `_shipping_x` meta on posts:
+
+```php
+$order->billing_address->city;     // "San Francisco"
+$order->billing_address->email;    // billing also has email and phone
+$order->shipping_address->toArray(); // first_name, last_name, company, address_1, address_2, city, state, postcode, country
+```
+
+A missing or empty field is null, and an order with no address has every field null. On HPOS, `billing_address->email` comes from the address row and `$order->billing_email` from the order row; WooCommerce writes the same value to both. `toArray()` and JSON add both addresses. The address rows are an HPOS relation: `$order->addresses()` throws a `LogicException` on a posts store, so read `billing_address` and `shipping_address` instead.
+
+**Customers:** `Customer` extends `User` with the customer's orders, order count and addresses. `$order->customer` is a `Customer`.
+
+```php
+use Stallyons\PressBridge\WooCommerce\Model\Customer;
+
+$customer = Customer::find(16);
+
+$customer->orders;                 // the Order models the customer placed (no refunds)
+$customer->orders()->completed()->get();
+$customer->billing_address->city;  // from usermeta billing_city; also shipping_address
+$customer->order_count;            // see below
+
+Customer::has('orders')->get();               // customers with at least one order
+Customer::with('orders')->get();              // one query for every customer's orders
+Customer::withCount('orders')->get();         // adds orders_count
+Customer::whereHas('orders', fn ($query) => $query->processing())->get();
+```
+
+To list customers with their orders, load the orders' details with them:
+
+```php
+Customer::with(['meta', 'orders' => fn ($query) => $query->withDetails()])->get()->toJson();
+```
+
+`order_count` is the `_order_count` usermeta when WooCommerce stored it, otherwise the `orders_count` that `withCount('orders')` loaded, otherwise null. It never counts the orders by itself.
+
+`toArray()` adds `order_count` and the two addresses **instead of** `User`'s appended fields (`login`, `email`, `slug`, `url`, `nickname`, `first_name`, `last_name`, `description`, `avatar`, `created_at`), as Corcel's `Customer` did. The raw columns (`user_login`, `user_email`, ...) remain; `append()` adds any of the others back. `order_count` and the addresses read usermeta, so load `meta` (or `customer.meta` from an order) when serializing a list.
+
+A customer's orders come from the customer's connection and table prefix and that site's order storage; one query or collection reads one site, so customers loaded together share their order storage. **Multisite:** on a network, users live in the base prefix's tables (`wp_users`), so a `Customer` loaded the usual way uses the base prefix and reads the main site's orders. There is no supported way yet to read a customer's orders on another site of the network: a network has no per-site users table, so setting a site prefix on a `Customer` does not work. Per-site customer orders come with the multisite support.
+
+**Product sales:** `$product->items` lists the order items that sold a product (a variable product's items include its variations' sales), and `$variation->items` the items that sold a variation. They work in existence queries:
+
+```php
+use Stallyons\PressBridge\WooCommerce\Model\Product;
+
+Product::has('items')->get();          // products that sold at least once
+Product::doesntHave('items')->get();   // products that never sold
+Product::withCount('items')->get();    // adds items_count
+```
+
+`Item::has('product')` does not work: an item's product ID is read from its meta, so there is no column to compare in SQL (Corcel has the same limit). `with('product')` and `$item->product` work.
+
+**Loading lists with details:** eager-load what you will read, so a list doesn't run queries per order:
+
+```php
+Order::completed()->withDetails()->with(['items', 'customer.meta'])->get()->toJson();
+```
+
+- `withDetails()` loads the order meta and, on HPOS, the operational data and address rows. Without it, `toArray()` on an HPOS order runs one query per order for the address rows.
+- `with('items')` loads the items; their meta comes with them (one more query per list). Items are not part of `withDetails()`.
+- `with('customer.meta')` loads the customers with the usermeta their `order_count` and addresses read. `with('customer')` alone runs one meta query per customer when serialized (and throws under `preventLazyLoading()`).
+- `with('orders')` on customers and `with('items')` on products bind every parent key twice: split eager loads of tens of thousands of parents with `chunkById()`.
 
 ### Options
 

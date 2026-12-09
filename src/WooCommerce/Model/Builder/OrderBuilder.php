@@ -158,8 +158,8 @@ class OrderBuilder extends Builder
 
     /**
      * Eager-loads what the accessors read, so reading them (and toArray())
-     * runs no further queries: the meta, plus the operational data where
-     * the store keeps orders in its own tables.
+     * runs no further queries: the meta, plus the operational data and the
+     * address rows where the store keeps orders in its own tables.
      *
      * @return $this
      */
@@ -168,7 +168,7 @@ class OrderBuilder extends Builder
         $this->with('meta');
 
         if ($this->store()->name() === OrderStorage::HPOS) {
-            $this->with('operationalData');
+            $this->with(['operationalData', 'addresses']);
         }
 
         return $this;
