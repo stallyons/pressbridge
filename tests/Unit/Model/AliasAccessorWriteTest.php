@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Stallyons\PressBridge\Tests\Unit\Model;
 
+use PHPUnit\Framework\Attributes\Group;
 use Stallyons\PressBridge\Model\Attachment;
 use Stallyons\PressBridge\Model\CustomLink;
 use Stallyons\PressBridge\Model\Post;
@@ -15,6 +16,10 @@ use Stallyons\PressBridge\Tests\TestCase;
  */
 class AliasAccessorWriteTest extends TestCase
 {
+    /**
+     * @group TC-080
+     */
+    #[Group('TC-080')]
     public function test_custom_link_url_write_stays_a_raw_attribute(): void
     {
         $link = new CustomLink;
@@ -24,6 +29,10 @@ class AliasAccessorWriteTest extends TestCase
         $this->assertArrayNotHasKey('guid', $link->getAttributes());
     }
 
+    /**
+     * @group TC-080
+     */
+    #[Group('TC-080')]
     public function test_attachment_url_write_stays_a_raw_attribute(): void
     {
         $attachment = new Attachment;
@@ -33,6 +42,10 @@ class AliasAccessorWriteTest extends TestCase
         $this->assertArrayNotHasKey('guid', $attachment->getAttributes());
     }
 
+    /**
+     * @group TC-080
+     */
+    #[Group('TC-080')]
     public function test_post_url_alias_without_accessor_still_writes_guid(): void
     {
         $post = new Post;
