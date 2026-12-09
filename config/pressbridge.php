@@ -83,7 +83,10 @@ return [
     ],
 
     'woocommerce' => [
-        // 'auto', 'hpos' or 'posts'. 'auto' reads the store's own setting.
+        // Where orders are read from: 'auto', 'hpos' (WooCommerce's own order
+        // tables) or 'posts'. 'auto' follows the store's own setting
+        // (option woocommerce_custom_orders_table_enabled) and notices a
+        // change within five minutes.
         'order_storage' => 'auto',
     ],
 

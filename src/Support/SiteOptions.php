@@ -28,6 +28,29 @@ final class SiteOptions
     }
 
     /**
+     * Several options in one query: the raw option_value of each one that
+     * exists, keyed by option name. Missing options are left out.
+     *
+     * @param  list<string>  $names
+     * @return array<string, string>
+     */
+    public static function many(Model $context, array $names): array
+    {
+        $rows = $context->newQueryWithoutScopes()->getQuery()->newQuery()
+            ->from('options')
+            ->whereIn('option_name', $names)
+            ->pluck('option_value', 'option_name');
+
+        $options = [];
+
+        foreach ($rows as $name => $value) {
+            $options[(string) $name] = (string) $value;
+        }
+
+        return $options;
+    }
+
+    /**
      * The site's db_version option as a number, or null when it is missing
      * or not numeric.
      */

@@ -53,4 +53,19 @@ class SiteOptionsTest extends TestCase
         $this->assertSame('http://two.test', SiteOptions::get($post, 'home'));
         $this->assertSame('http://main.test', SiteOptions::get(new Post, 'home'));
     }
+
+    public function test_many_reads_several_options_in_one_query(): void
+    {
+        $connection = $this->capsule->getConnection('wordpress');
+        $connection->getPdo()->exec("INSERT INTO wp_options (option_name, option_value) VALUES ('a', 'one'), ('b', '2'), ('c', 'three')");
+        $count = 0;
+        $connection->listen(function () use (&$count): void {
+            $count++;
+        });
+
+        $options = SiteOptions::many(new Post, ['a', 'b', 'missing']);
+
+        $this->assertSame(['a' => 'one', 'b' => '2'], $options);
+        $this->assertSame(1, $count);
+    }
 }
