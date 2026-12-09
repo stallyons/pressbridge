@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace Stallyons\PressBridge\Tests\Unit\Laravel\Auth;
 
+use Illuminate\Cache\ArrayStore;
+use Illuminate\Cache\Repository as CacheRepository;
 use Illuminate\Config\Repository;
 use Illuminate\Container\Container;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Auth\UserProvider;
+use Illuminate\Contracts\Cache\Repository as CacheContract;
 use Illuminate\Database\Capsule\Manager as Capsule;
 use Illuminate\Database\Connection;
 use InvalidArgumentException;
@@ -685,13 +688,24 @@ class AuthUserProviderTest extends TestCase
     }
 
     /**
+     * The bcrypt cost PHP writes, as WordPressHasher makes a wp-bcrypt hash.
+     */
+    private static function phpBcryptCost(): int
+    {
+        $hasher = new WordPressHasher(WordPressHasher::FORMAT_WP_BCRYPT);
+        $cost = $hasher->info($hasher->make('x'))['options']['cost'] ?? null;
+
+        return is_int($cost) ? $cost : 0;
+    }
+
+    /**
      * @return array<string, string>
      */
     private static function dummyHashes(): array
     {
         return [
             WordPressHasher::FORMAT_PHPASS => (string) (new \ReflectionClassConstant(AuthUserProvider::class, 'DUMMY_PHPASS'))->getValue(),
-            WordPressHasher::FORMAT_WP_BCRYPT => (string) (new \ReflectionClassConstant(AuthUserProvider::class, 'DUMMY_WP_BCRYPT'))->getValue(),
+            WordPressHasher::FORMAT_WP_BCRYPT => (string) (new \ReflectionClassConstant(AuthUserProvider::class, 'DUMMY_WP_BCRYPT_'.self::phpBcryptCost()))->getValue(),
         ];
     }
 
@@ -759,8 +773,64 @@ class AuthUserProviderTest extends TestCase
 
         $this->assertSame('phpass', $hasher->info((string) $dummies[WordPressHasher::FORMAT_PHPASS])['algo']);
         $this->assertSame('wp-bcrypt', $hasher->info((string) $dummies[WordPressHasher::FORMAT_WP_BCRYPT])['algo']);
-        $this->assertSame(12, $hasher->info((string) $dummies[WordPressHasher::FORMAT_WP_BCRYPT])['options']['cost'] ?? null);
-        $this->assertFalse((new \ReflectionClass(AuthUserProvider::class))->hasProperty('dummyHashes'), 'no dummy is made at runtime');
+        $this->assertTrue($hasher->check('', (string) $dummies[WordPressHasher::FORMAT_PHPASS]));
+        $this->assertTrue($hasher->check('', (string) $dummies[WordPressHasher::FORMAT_WP_BCRYPT]));
+
+        $wpBcrypt = new WordPressHasher(WordPressHasher::FORMAT_WP_BCRYPT);
+        $this->assertSame(
+            $wpBcrypt->info($wpBcrypt->make('x'))['options']['cost'],
+            $hasher->info((string) $dummies[WordPressHasher::FORMAT_WP_BCRYPT])['options']['cost'] ?? null,
+            'the dummy costs what a real wp-bcrypt hash costs on this PHP'
+        );
+
+        foreach ([10, 12] as $cost) {
+            $fixed = (string) (new \ReflectionClassConstant(AuthUserProvider::class, 'DUMMY_WP_BCRYPT_'.$cost))->getValue();
+            $this->assertSame($cost, $hasher->info($fixed)['options']['cost'] ?? null);
+            $this->assertTrue($hasher->check('', $fixed));
+        }
+    }
+
+    /**
+     * @group TC-079
+     */
+    #[Group('TC-079')]
+    public function test_the_dummy_actually_checked_on_a_six_eight_site_has_the_php_cost(): void
+    {
+        $this->configure(['wordpress_version' => '6.8']);
+        $provider = new CountingAuthUserProvider;
+
+        $this->assertNull($provider->retrieveByCredentials(['email' => 'nobody@example.com', 'password' => 'guess']));
+
+        $this->assertCount(1, $provider->checked);
+        $this->assertSame(self::phpBcryptCost(), (new WordPressHasher)->info($provider->checked[0])['options']['cost'] ?? null);
+    }
+
+    /**
+     * @group TC-079
+     */
+    #[Group('TC-079')]
+    public function test_a_hit_and_a_miss_make_the_same_cache_round_trips(): void
+    {
+        $store = new CountingArrayStore;
+        Container::getInstance()->instance(CacheContract::class, new CacheRepository($store));
+
+        try {
+            $provider = new AuthUserProvider;
+
+            HashFormat::flush();
+            $this->assertNotNull($provider->retrieveByCredentials(['email' => 'ada@example.com', 'password' => 'guess']));
+            $hitReads = $store->reads;
+
+            $store->reads = 0;
+            HashFormat::flush();
+            $this->assertNull($provider->retrieveByCredentials(['email' => 'nobody@example.com', 'password' => 'guess']));
+
+            $this->assertSame(1, $hitReads);
+            $this->assertSame($hitReads, $store->reads);
+        } finally {
+            Container::getInstance()->forgetInstance(CacheContract::class);
+            unset(Container::getInstance()[CacheContract::class]);
+        }
     }
 
     /**
@@ -910,5 +980,24 @@ class CountingAuthUserProvider extends AuthUserProvider
         $this->checked[] = $hash;
 
         return parent::verifyPassword($password, $hash);
+    }
+}
+
+/**
+ * Counts reads from the cache store.
+ */
+class CountingArrayStore extends ArrayStore
+{
+    public int $reads = 0;
+
+    /**
+     * @param  string  $key
+     * @return mixed
+     */
+    public function get($key)
+    {
+        $this->reads++;
+
+        return parent::get($key);
     }
 }

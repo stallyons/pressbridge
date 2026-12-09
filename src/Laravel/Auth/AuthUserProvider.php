@@ -49,7 +49,17 @@ class AuthUserProvider implements UserProvider
      */
     private const DUMMY_PHPASS = '$P$BAPMqASXsjDXsoRHX0eyRXrbP1z3wl1';
 
-    private const DUMMY_WP_BCRYPT = '$wp$2y$12$IgXhwrEBAMi2J.exjs/VFO0.oY8A.ZCMOo/YDN30p5h9iCFjuQ6ly';
+    /** The wp-bcrypt dummy at PHP's default bcrypt cost before PHP 8.4. */
+    private const DUMMY_WP_BCRYPT_10 = '$wp$2y$10$oMyJAAOLk3/.D1zCl2vdm.8msmxmJqgjIoCJvO3XHva1/DuVmCJDu';
+
+    /** The wp-bcrypt dummy at PHP's default bcrypt cost from PHP 8.4. */
+    private const DUMMY_WP_BCRYPT_12 = '$wp$2y$12$IgXhwrEBAMi2J.exjs/VFO0.oY8A.ZCMOo/YDN30p5h9iCFjuQ6ly';
+
+    /**
+     * The wp-bcrypt dummy at the cost this PHP writes, picked (or, for a
+     * cost other than 10 or 12, made) once per process.
+     */
+    private static ?string $wpBcryptDummy = null;
 
     /**
      * @param  array<string, mixed>  $config  The auth.providers entry; 'model' may name a User subclass.
@@ -189,10 +199,15 @@ class AuthUserProvider implements UserProvider
             ));
         }
 
-        if ($user === null && ($miss || $constraints !== []) && array_key_exists('password', $credentials)) {
-            // Same work as a wrong password, so a miss doesn't show which accounts exist.
-            $password = $credentials['password'];
-            $this->verifyPassword(is_string($password) || is_int($password) ? $password : '', $this->dummyHash());
+        if (($miss || $constraints !== []) && array_key_exists('password', $credentials)) {
+            // Chosen on a hit too, so both pay the same cache round-trip.
+            $dummy = $this->dummyHash();
+
+            if ($user === null) {
+                // Same work as a wrong password, so a miss doesn't show which accounts exist.
+                $password = $credentials['password'];
+                $this->verifyPassword(is_string($password) || is_int($password) ? $password : '', $dummy);
+            }
         }
 
         return $user;
@@ -362,7 +377,32 @@ class AuthUserProvider implements UserProvider
         $model = $this->model;
 
         return HashFormat::known(new $model) === WordPressHasher::FORMAT_WP_BCRYPT
-            ? self::DUMMY_WP_BCRYPT
+            ? self::wpBcryptDummy()
             : self::DUMMY_PHPASS;
+    }
+
+    /**
+     * The wp-bcrypt dummy at the bcrypt cost PHP writes, so checking it
+     * costs what checking a real user's hash costs.
+     */
+    private static function wpBcryptDummy(): string
+    {
+        if (self::$wpBcryptDummy !== null) {
+            return self::$wpBcryptDummy;
+        }
+
+        $cost = defined('PASSWORD_BCRYPT_DEFAULT_COST')
+            ? (int) constant('PASSWORD_BCRYPT_DEFAULT_COST')
+            : (int) (password_get_info(password_hash('', PASSWORD_BCRYPT))['options']['cost'] ?? 0);
+
+        if ($cost === 10) {
+            return self::$wpBcryptDummy = self::DUMMY_WP_BCRYPT_10;
+        }
+
+        if ($cost === 12) {
+            return self::$wpBcryptDummy = self::DUMMY_WP_BCRYPT_12;
+        }
+
+        return self::$wpBcryptDummy = (new WordPressHasher(WordPressHasher::FORMAT_WP_BCRYPT))->make('');
     }
 }
