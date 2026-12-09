@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace Stallyons\PressBridge\WooCommerce\Model;
 
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Stallyons\PressBridge\Model\Meta\MetaCollection;
 use Stallyons\PressBridge\Model\Post;
 use Stallyons\PressBridge\WooCommerce\Model\Concerns\ProductPricing;
+use Stallyons\PressBridge\WooCommerce\Model\Meta\ItemMeta;
+use Stallyons\PressBridge\WooCommerce\Relations\HasManyByMeta;
 
 /**
  * A variation of a variable WooCommerce product (post type
@@ -17,6 +20,7 @@ use Stallyons\PressBridge\WooCommerce\Model\Concerns\ProductPricing;
  * @property-read string $type Always "variation"; writing type still writes post_type.
  * @property-read array<string, string> $variation_attributes
  * @property-read Product|null $product
+ * @property-read Collection<int, Item> $items
  */
 class ProductVariation extends Post
 {
@@ -59,6 +63,23 @@ class ProductVariation extends Post
     public function product(): BelongsTo
     {
         return $this->belongsTo(Product::class, 'post_parent');
+    }
+
+    /**
+     * The order items that sold this variation (item meta _variation_id), by
+     * item ID. Works with with(), has(), doesntHave(), whereHas() and
+     * withCount().
+     *
+     * @return HasManyByMeta<Item, $this>
+     */
+    public function items(): HasManyByMeta
+    {
+        $item = $this->newRelatedInstance(Item::class);
+
+        /** @var HasManyByMeta<Item, $this> $relation */
+        $relation = new HasManyByMeta($item->newQuery()->orderBy($item->qualifyColumn('order_item_id')), $this, (new ItemMeta)->getTable(), 'order_item_id', '_variation_id', 'order_item_id', 'ID');
+
+        return $relation;
     }
 
     /**
