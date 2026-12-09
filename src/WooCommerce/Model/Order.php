@@ -13,11 +13,11 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Carbon;
+use LogicException;
 use Stallyons\PressBridge\Concerns\MetaFields;
 use Stallyons\PressBridge\Model;
 use Stallyons\PressBridge\Model\Meta\Meta;
 use Stallyons\PressBridge\Model\Option;
-use Stallyons\PressBridge\Model\User;
 use Stallyons\PressBridge\WooCommerce\Model\Builder\OrderBuilder;
 use Stallyons\PressBridge\WooCommerce\Storage\OrderStorage;
 use Stallyons\PressBridge\WooCommerce\Storage\OrderStore;
@@ -72,7 +72,7 @@ use Stallyons\PressBridge\WooCommerce\Support\ShippingAddress;
  * @property-read Carbon|null $date_paid
  * @property-read Carbon|null $date_completed
  * @property-read Payment $payment
- * @property-read User|null $customer
+ * @property-read Customer|null $customer
  * @property-read BillingAddress $billing_address
  * @property-read ShippingAddress $shipping_address
  * @property-read Collection<int, Item> $items
@@ -80,6 +80,7 @@ use Stallyons\PressBridge\WooCommerce\Support\ShippingAddress;
  * @property-read Collection<int, Item> $shippingItems
  * @property-read Collection<int, Item> $feeItems
  * @property-read Collection<int, Item> $coupons The coupon items: code in name, amount in discount.
+ * @property-read Collection<int, Item> $couponItems The same as $coupons.
  *
  * @method static OrderBuilder<static> query()
  * @method static OrderBuilder<static> status(string|array<array-key, string|int> $status)
@@ -249,11 +250,11 @@ class Order extends Model implements AddressSource
     /**
      * The customer who placed the order (null for a guest order).
      *
-     * @return BelongsTo<User, $this>
+     * @return BelongsTo<Customer, $this>
      */
     public function customer(): BelongsTo
     {
-        return $this->belongsTo(User::class, 'customer_id', 'ID');
+        return $this->belongsTo(Customer::class, 'customer_id', 'ID');
     }
 
     /**
@@ -276,9 +277,16 @@ class Order extends Model implements AddressSource
      * @internal
      *
      * @return HasMany<OrderAddress, $this>
+     *
+     * @throws LogicException where the store keeps orders as posts, which
+     *                        have no address rows
      */
     public function addresses(): HasMany
     {
+        if ($this->orderStore()->name() !== OrderStorage::HPOS) {
+            throw new LogicException('Address rows exist only on HPOS stores; use billing_address / shipping_address.');
+        }
+
         return $this->hasMany(OrderAddress::class, 'order_id', $this->getKeyName());
     }
 
@@ -335,6 +343,16 @@ class Order extends Model implements AddressSource
     public function coupons(): HasMany
     {
         return $this->itemsOfType('coupon');
+    }
+
+    /**
+     * The same as coupons(), named like the other typed item relations.
+     *
+     * @return HasMany<Item, $this>
+     */
+    public function couponItems(): HasMany
+    {
+        return $this->coupons();
     }
 
     /**

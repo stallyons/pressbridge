@@ -78,7 +78,7 @@ class Coupon extends Post
      */
     public function getUsageCountAttribute(): int
     {
-        return $this->count('usage_count') ?? 0;
+        return $this->wholeNumberMeta('usage_count') ?? 0;
     }
 
     /**
@@ -87,7 +87,7 @@ class Coupon extends Post
      */
     public function getUsageLimitAttribute(): ?int
     {
-        $limit = $this->count('usage_limit');
+        $limit = $this->wholeNumberMeta('usage_limit');
 
         return $limit === null || $limit === 0 ? null : $limit;
     }
@@ -98,7 +98,7 @@ class Coupon extends Post
      */
     public function getExpiryDateAttribute(): ?Carbon
     {
-        $seconds = $this->count('date_expires');
+        $seconds = $this->wholeNumberMeta('date_expires');
 
         if ($seconds === null || $seconds === 0 || $seconds > self::MAX_TIMESTAMP) {
             return null;
@@ -121,7 +121,7 @@ class Coupon extends Post
      * A whole number from meta, or null when it is missing, empty, not a
      * whole number or too large.
      */
-    private function count(string $key): ?int
+    private function wholeNumberMeta(string $key): ?int
     {
         $value = $this->getRawMeta($key);
 

@@ -10,6 +10,7 @@ use Illuminate\Database\Connection;
 use Illuminate\Database\Eloquent\Model as Eloquent;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use LogicException;
 use PDO;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
@@ -1218,6 +1219,29 @@ class OrderTest extends TestCase
         $this->assertSame(0, $this->queries(fn () => $this->assertSame('Austin', $loaded->billing_address->city)));
     }
 
+    /**
+     * @group TC-106
+     */
+    #[Group('TC-106')]
+    public function test_address_rows_are_refused_on_a_posts_store(): void
+    {
+        $this->useStore('posts');
+        $this->order('posts', 135);
+        $this->address('posts', 135, 'billing', ['city' => 'Austin']);
+
+        $order = $this->find(135);
+
+        try {
+            $order->addresses();
+            $this->fail('addresses() on a posts store must throw.');
+        } catch (LogicException $e) {
+            $this->assertSame('Address rows exist only on HPOS stores; use billing_address / shipping_address.', $e->getMessage());
+        }
+
+        // The addresses themselves still read from the order's meta.
+        $this->assertSame('Austin', $order->billing_address->city);
+    }
+
     // Items and coupons
 
     /**
@@ -1261,7 +1285,7 @@ class OrderTest extends TestCase
 
         $order = $this->find(59);
 
-        foreach (['items', 'lineItems', 'shippingItems', 'feeItems', 'coupons'] as $relation) {
+        foreach (['items', 'lineItems', 'shippingItems', 'feeItems', 'coupons', 'couponItems'] as $relation) {
             $this->assertInstanceOf(HasMany::class, $order->{$relation}());
         }
 
@@ -1271,6 +1295,7 @@ class OrderTest extends TestCase
         $this->assertSame([3], $order->shippingItems->modelKeys());
         $this->assertSame([4], $order->feeItems->modelKeys());
         $this->assertSame([5], $order->coupons->modelKeys());
+        $this->assertSame([5], $order->couponItems->modelKeys());
         $this->assertSame('pbsave10', $order->coupons[0]->name);
         $this->assertSame('5.50', $order->coupons[0]->discount);
         $this->assertSame(['27.00', '22.50', '5.00', '2.50', null], $order->items->map(fn (Item $item): ?string => $item->total)->all());
