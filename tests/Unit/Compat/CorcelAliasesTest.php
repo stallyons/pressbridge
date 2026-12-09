@@ -9,6 +9,7 @@ use Corcel\Corcel;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\RunInSeparateProcess;
+use Stallyons\PressBridge\Acf\AdvancedCustomFields;
 use Stallyons\PressBridge\Compat\CorcelAliases;
 use Stallyons\PressBridge\Concerns\Aliases;
 use Stallyons\PressBridge\Concerns\MetaFields;
@@ -55,6 +56,7 @@ class CorcelAliasesTest extends TestCase
             'meta by prefix' => ['Corcel\\Model\\Meta\\PostMeta', PostMeta::class],
             'auth by prefix' => ['Corcel\\Laravel\\Auth\\AuthUserProvider', AuthUserProvider::class],
             'woocommerce by prefix' => ['Corcel\\WooCommerce\\Model\\Order', Order::class],
+            'acf reader by prefix' => ['Corcel\\Acf\\AdvancedCustomFields', AdvancedCustomFields::class],
             'leading backslash' => ['\\Corcel\\Model\\Post', Post::class],
         ];
     }
@@ -74,7 +76,6 @@ class CorcelAliasesTest extends TestCase
     public static function unmappedClasses(): array
     {
         return [
-            'acf not built' => ['Corcel\\Acf\\AdvancedCustomFields'],
             'acf concern not built' => ['Corcel\\Concerns\\AdvancedCustomFields'],
             'timestamps concern not built' => ['Corcel\\Concerns\\CustomTimestamps'],
             'acf trait not built' => ['Corcel\\Traits\\HasAcfFields'],
@@ -229,7 +230,6 @@ class CorcelAliasesTest extends TestCase
     {
         CorcelAliases::register();
 
-        $this->assertFalse(class_exists('Corcel\\Acf\\AdvancedCustomFields'));
         $this->assertFalse(trait_exists('Corcel\\Traits\\TimestampsTrait'));
         $this->assertFalse(trait_exists('Corcel\\Concerns\\AdvancedCustomFields'));
         $this->assertFalse(trait_exists('Corcel\\Concerns\\CustomTimestamps'));

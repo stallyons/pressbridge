@@ -37,3 +37,28 @@ Acf::flush(); // forget cached definitions and registered groups (long-running w
 ```
 
 When `json_paths` in the config lists folders, it wins over `Acf::useJsonPaths()`.
+
+## Field types
+
+Each field's value is typed by its definition's `type`. Dates and times are site-local wall time: they come back as Carbon in your app's default timezone, with no conversion. An empty date is `null`, not "now". A type PressBridge doesn't know (including ACF Pro types for now) returns the stored value, safely unserialized. The reader behind `$post->acf` is `Stallyons\PressBridge\Acf\AdvancedCustomFields`, the same class name Corcel used; a typed helper called without a field name throws `MissingFieldNameException`.
+
+### Custom field types
+
+Register a caster for your own type, or replace a built-in one. It receives the stored value (already unserialized, or `null` when there is no value row), the field definition, the model and the reader:
+
+```php
+use Illuminate\Database\Eloquent\Model;
+use Stallyons\PressBridge\Acf\Acf;
+
+Acf::registerType('table', fn ($raw, ?array $field, Model $owner) => json_decode((string) $raw, true));
+```
+
+Or give the name of a class implementing `FieldType`; in Laravel it is resolved through the container, so its constructor can take dependencies:
+
+```php
+use Stallyons\PressBridge\Acf\FieldType;
+
+Acf::registerType('table', TableType::class);
+```
+
+The registry is process-wide. `Acf::resetTypes()` forgets custom types and restores the built-in ones (for tests).

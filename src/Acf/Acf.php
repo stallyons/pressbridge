@@ -74,6 +74,26 @@ final class Acf
     }
 
     /**
+     * Registers a custom field type, or replaces a built-in one. The caster
+     * is a callable taking ($raw, $field, $owner, $reader) or the name of a
+     * class implementing FieldType (resolved through the Laravel container
+     * when there is one). $raw is the stored value, already unserialized,
+     * or null when the field has no value row.
+     */
+    public static function registerType(string $type, callable|string $caster): void
+    {
+        Types::register($type, $caster);
+    }
+
+    /**
+     * Forgets custom types and restores the built-in ones (for tests).
+     */
+    public static function resetTypes(): void
+    {
+        Types::reset();
+    }
+
+    /**
      * Whether the ACF reader is on (pressbridge.acf.enabled, default true).
      */
     public static function enabled(): bool
