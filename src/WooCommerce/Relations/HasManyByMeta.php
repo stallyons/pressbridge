@@ -24,6 +24,9 @@ use Illuminate\Database\Query\Builder as QueryBuilder;
  *
  * Keys are matched as strings (meta values are strings). A related row that
  * holds several matching meta rows is given to one parent when eager loaded.
+ * Existence queries compare the meta value with the parent's key column
+ * (numerically on MySQL and SQLite), while loading compares strings; the
+ * two agree on the canonical integers WooCommerce stores.
  *
  * @internal
  *
@@ -130,6 +133,7 @@ class HasManyByMeta extends Relation
         $value = $this->metaQuery()
             ->select($this->metaTable.'.meta_value')
             ->whereColumn($this->metaTable.'.'.$this->metaForeignKey, '=', $this->qualifiedRelatedKey())
+            ->where($this->metaTable.'.meta_key', '=', $this->metaKey)
             ->whereIn($this->metaTable.'.meta_value', $this->eagerKeys)
             ->orderBy($this->metaTable.'.meta_value')
             ->limit(1);

@@ -170,6 +170,26 @@ class HasManyByMetaTest extends TestCase
     }
 
     /**
+     * Another meta value of an item that equals a parent key in the same
+     * eager load (here item 6's _qty is 43) never matches it to that parent.
+     *
+     * @group TC-106
+     */
+    #[Group('TC-106')]
+    public function test_eager_load_matches_on_the_relations_meta_key_only(): void
+    {
+        $this->db()->table('woocommerce_order_itemmeta')
+            ->where('order_item_id', 6)->where('meta_key', '_qty')
+            ->update(['meta_value' => '43']);
+
+        $products = Product::with('items')->find([43, 47]);
+        $byId = $products->keyBy('ID');
+
+        $this->assertSame([1], self::ids($byId[43]->items));
+        $this->assertSame([6], self::ids($byId[47]->items));
+    }
+
+    /**
      * @group TC-106
      */
     #[Group('TC-106')]
