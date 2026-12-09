@@ -66,7 +66,7 @@ final class ObjectTypes
                 self::multiple($raw, $field),
                 static fn (array $ids): Collection => self::find($owner, User::class, 'ID', $ids)
             ),
-            'group' => static fn (mixed $raw, ?array $field, Model $owner, AdvancedCustomFields $reader): Group => self::group($field, $reader),
+            'group' => static fn (mixed $raw, ?array $field, Model $owner, AdvancedCustomFields $reader): Group => self::group($field, $owner, $reader),
         ];
     }
 
@@ -255,12 +255,12 @@ final class ObjectTypes
 
     /**
      * The group's sub-field values, read from the {group}_{sub} rows. Each
-     * is typed by the definition its reference row names, or by the
-     * sub-field's type when the row has no reference.
+     * is typed by the definition its reference row names; when that does
+     * not resolve, by the sub-field definition the group holds.
      *
      * @param  array<array-key, mixed>|null  $field
      */
-    private static function group(?array $field, AdvancedCustomFields $reader): Group
+    private static function group(?array $field, Model $owner, AdvancedCustomFields $reader): Group
     {
         $name = $field['name'] ?? null;
         $subFields = $field['sub_fields'] ?? null;
@@ -280,10 +280,12 @@ final class ObjectTypes
             $metaKey = $name.'_'.$subName;
             $type = $sub['type'] ?? null;
 
-            if ($reader->has($metaKey)) {
+            if ($reader->definition($metaKey) !== null) {
                 $values[$subName] = $reader->get($metaKey);
+            } elseif (is_string($type) && $type !== '') {
+                $values[$subName] = Types::cast($type, $reader->raw($metaKey), $sub, $owner, $reader);
             } else {
-                $values[$subName] = is_string($type) && $type !== '' ? $reader->get($metaKey, $type) : $reader->raw($metaKey);
+                $values[$subName] = $reader->raw($metaKey);
             }
         }
 

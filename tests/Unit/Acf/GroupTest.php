@@ -10,9 +10,12 @@ use Stallyons\PressBridge\Acf\Acf;
 use Stallyons\PressBridge\Acf\AdvancedCustomFields;
 use Stallyons\PressBridge\Acf\Types;
 use Stallyons\PressBridge\Acf\Value\Group as GroupValue;
+use Stallyons\PressBridge\Database;
 use Stallyons\PressBridge\Model\Meta\MetaCollection;
 use Stallyons\PressBridge\Model\Meta\PostMeta;
 use Stallyons\PressBridge\Model\Post;
+use Stallyons\PressBridge\Model\Term;
+use Stallyons\PressBridge\Tests\Support\WordPressSchema;
 use Stallyons\PressBridge\Tests\TestCase;
 
 /**
@@ -23,6 +26,7 @@ class GroupTest extends TestCase
     protected function tearDown(): void
     {
         Acf::resetTypes();
+        Database::reset();
         parent::tearDown();
     }
 
@@ -104,6 +108,45 @@ class GroupTest extends TestCase
         $empty = Types::cast('group', '', null, $post, $reader);
         $this->assertInstanceOf(GroupValue::class, $empty);
         $this->assertSame([], $empty->toArray());
+    }
+
+    /**
+     * A sub-field without a resolvable definition of its own (no reference
+     * row, or one naming an unknown key) is typed by the sub-field
+     * definition the group holds, settings included.
+     *
+     * @group TC-094
+     */
+    #[Group('TC-094')]
+    public function test_sub_fields_keep_their_own_definition_without_a_reference(): void
+    {
+        Database::reset();
+        $capsule = Database::connect(['driver' => 'sqlite', 'database' => ':memory:']);
+        $pdo = $capsule->getConnection('wordpress')->getPdo();
+        WordPressSchema::create($pdo);
+        $pdo->exec("INSERT INTO wp_terms (term_id, name, slug) VALUES (3, 'Local', 'local')");
+
+        $post = new Post;
+        $post->setRelation('meta', new MetaCollection([
+            self::meta('hero_colours', 'red'),
+            self::meta('hero_topic', serialize(['3'])),
+            self::meta('hero_count', '7'),
+            self::meta('_hero_count', 'field_unknown'),
+        ]));
+        $reader = new AdvancedCustomFields($post);
+        $field = ['key' => 'field_hero', 'name' => 'hero', 'type' => 'group', 'sub_fields' => [
+            ['key' => 'field_hero_colours', 'name' => 'colours', 'type' => 'select', 'multiple' => 1, 'parent_key' => 'field_hero'],
+            ['key' => 'field_hero_topic', 'name' => 'topic', 'type' => 'taxonomy', 'field_type' => 'select', 'parent_key' => 'field_hero'],
+            ['key' => 'field_hero_count', 'name' => 'count', 'type' => 'number', 'parent_key' => 'field_hero'],
+        ]];
+
+        $group = Types::cast('group', '', $field, $post, $reader);
+
+        $this->assertInstanceOf(GroupValue::class, $group);
+        $this->assertSame(7, $group->count);
+        $this->assertSame(['red'], $group->colours);
+        $this->assertInstanceOf(Term::class, $group->topic);
+        $this->assertSame(3, (int) $group->topic->term_id);
     }
 
     private static function meta(string $key, string $value): PostMeta
