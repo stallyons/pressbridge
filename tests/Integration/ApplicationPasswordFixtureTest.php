@@ -109,7 +109,7 @@ class ApplicationPasswordFixtureTest extends Orchestra
 
     private function basicGet(string $login, string $password): TestResponse
     {
-        return $this->withHeaders(['Authorization' => 'Basic '.base64_encode($login.':'.$password)])->getJson('/pb-api/me');
+        return $this->withHeaders(['Authorization' => 'Basic '.base64_encode($login.':'.$password)])->getJson('https://localhost/pb-api/me');
     }
 
     private function assertAcceptedOverHttp(): void

@@ -71,9 +71,6 @@ class User extends Model implements Authenticatable, CanResetPassword
     use MetaFields;
     use OrderScopes;
 
-    /** Hash formats that are stored as given. */
-    private const KEPT_HASH_ALGOS = ['wp-bcrypt', 'bcrypt', 'argon2i', 'argon2id', 'phpass'];
-
     /** Hash formats every supported WordPress version can verify. */
     private const PORTABLE_HASH_ALGOS = ['bcrypt', 'phpass'];
 
@@ -83,8 +80,18 @@ class User extends Model implements Authenticatable, CanResetPassword
     /** The usermeta key that holds the remember-me token. */
     public const REMEMBER_TOKEN_KEY = 'pressbridge_remember_token';
 
+    /** Hex characters kept of the remember token's password fingerprint. */
+    private const REMEMBER_FINGERPRINT_LENGTH = 32;
+
     /** The usermeta key that holds the application passwords. */
     public const APPLICATION_PASSWORDS_KEY = '_application_passwords';
+
+    /**
+     * The longest application password checked, counted after stripping.
+     * WordPress makes them 24 characters; anything longer is refused before
+     * any hash runs.
+     */
+    public const APPLICATION_PASSWORD_MAX_LENGTH = 64;
 
     /** The setting that turns on recording of application password use. */
     private const RECORD_USE_KEY = 'pressbridge.auth.application_passwords.update_last_used';
@@ -239,6 +246,39 @@ class User extends Model implements Authenticatable, CanResetPassword
      */
     public function setPasswordAttribute(#[\SensitiveParameter] $value): void
     {
+        $this->storePassword($value);
+    }
+
+    /**
+     * The plain password is never stored, so there is nothing to read back.
+     */
+    public function getPasswordAttribute(): ?string
+    {
+        return null;
+    }
+
+    /**
+     * The same rule as the password attribute: a bcrypt or phpass hash is
+     * kept as given (an import or copy), a 6.8+ hash only on a site that
+     * writes wp-bcrypt, and any other value, an MD5-looking one included, is
+     * hashed. A pending WordPress reset link stops working.
+     *
+     * @param  mixed  $value
+     */
+    public function setUserPassAttribute(#[\SensitiveParameter] $value): void
+    {
+        $this->storePassword($value);
+    }
+
+    /**
+     * Writes user_pass from a hash or a plain password and clears
+     * user_activation_key. Throws InvalidArgumentException, without the
+     * hash, for a 6.8+ hash the site's WordPress can't read.
+     *
+     * @param  mixed  $value
+     */
+    private function storePassword(#[\SensitiveParameter] $value): void
+    {
         $algo = is_string($value) ? (new WordPressHasher)->info($value)['algo'] : null;
 
         if (in_array($algo, self::PORTABLE_HASH_ALGOS, true)) {
@@ -251,32 +291,6 @@ class User extends Model implements Authenticatable, CanResetPassword
                 ));
             }
 
-            $this->attributes['user_pass'] = $value;
-        } else {
-            $this->attributes['user_pass'] = $this->passwordHasher()->make($value);
-        }
-
-        $this->attributes['user_activation_key'] = '';
-    }
-
-    /**
-     * The plain password is never stored, so there is nothing to read back.
-     */
-    public function getPasswordAttribute(): ?string
-    {
-        return null;
-    }
-
-    /**
-     * Keeps an existing hash as given (an import or copy) and hashes any
-     * other value, an MD5-looking one included. A pending WordPress reset
-     * link stops working.
-     *
-     * @param  mixed  $value
-     */
-    public function setUserPassAttribute(#[\SensitiveParameter] $value): void
-    {
-        if (is_string($value) && in_array((new WordPressHasher)->info($value)['algo'], self::KEPT_HASH_ALGOS, true)) {
             $this->attributes['user_pass'] = $value;
         } else {
             $this->attributes['user_pass'] = $this->passwordHasher()->make($value);
@@ -320,7 +334,10 @@ class User extends Model implements Authenticatable, CanResetPassword
 
     /**
      * The token from usermeta (read through the loaded meta), or the token
-     * held for an unsaved user.
+     * held for an unsaved user. The stored value carries a fingerprint of
+     * the password hash it was written with; once the password changes,
+     * here or in WordPress, the token reads null. A stored value without a
+     * fingerprint, or a user loaded without user_pass, reads null too.
      */
     public function getRememberToken(): ?string
     {
@@ -330,13 +347,29 @@ class User extends Model implements Authenticatable, CanResetPassword
 
         $value = $this->getRawMeta(self::REMEMBER_TOKEN_KEY);
 
-        return is_scalar($value) && (string) $value !== '' ? (string) $value : null;
+        if (! is_scalar($value)) {
+            return null;
+        }
+
+        $value = (string) $value;
+        $cut = strrpos($value, '|');
+
+        // Without the password hash loaded (a partial select) the token can't be checked.
+        if ($cut === false || $cut === 0 || ! $this->passwordLoaded()) {
+            return null;
+        }
+
+        $token = substr($value, 0, $cut);
+
+        return hash_equals($this->rememberFingerprint($token), substr($value, $cut + 1)) ? $token : null;
     }
 
     /**
      * Writes the token to usermeta now, or after the first successful save
-     * of an unsaved user. Null deletes it. Throws RuntimeException when a
-     * meta model event cancels the write on a saved user.
+     * of an unsaved user, with a fingerprint of the password hash it is
+     * valid for. Null deletes it. Throws RuntimeException when a meta model
+     * event cancels the write on a saved user, or when the user was loaded
+     * without user_pass, so the token can't be bound to the password.
      *
      * @param  string|null  $value
      */
@@ -458,7 +491,8 @@ class User extends Model implements Authenticatable, CanResetPassword
     /**
      * Checks an application password against every stored item. Characters
      * outside A-Z, a-z and 0-9 are removed first, so the grouped form
-     * WordPress shows ("abcd efgh ...") matches. Returns the matched item
+     * WordPress shows ("abcd efgh ...") matches; one longer than 64
+     * characters after that is refused unchecked. Returns the matched item
      * without its hash, or null. Never throws for bad input or bad meta.
      *
      * With pressbridge.auth.application_passwords.update_last_used on and an
@@ -472,7 +506,7 @@ class User extends Model implements Authenticatable, CanResetPassword
     {
         $plain = (string) preg_replace('/[^A-Za-z0-9]/', '', $plain);
 
-        if ($plain === '') {
+        if ($plain === '' || strlen($plain) > self::APPLICATION_PASSWORD_MAX_LENGTH) {
             return null;
         }
 
@@ -651,6 +685,13 @@ class User extends Model implements Authenticatable, CanResetPassword
         parent::finishSave($options);
 
         if ($this->heldRememberToken !== null && $this->exists) {
+            // Created without a password: bind the token to the hash the row now holds.
+            if (! $this->passwordLoaded()) {
+                $stored = $this->newQueryWithoutScopes()->whereKey($this->getKey())->value('user_pass');
+                $this->attributes['user_pass'] = is_string($stored) ? $stored : '';
+                $this->syncOriginalAttribute('user_pass');
+            }
+
             if ($this->writeRememberToken($this->heldRememberToken)) {
                 $this->heldRememberToken = null;
             }
@@ -669,7 +710,7 @@ class User extends Model implements Authenticatable, CanResetPassword
             $this->deleteMeta(self::REMEMBER_TOKEN_KEY);
             $written = true;
         } else {
-            $written = $this->saveMeta(self::REMEMBER_TOKEN_KEY, $value);
+            $written = $this->saveMeta(self::REMEMBER_TOKEN_KEY, $value.'|'.$this->rememberFingerprint($value));
         }
 
         if ($wasLoaded) {
@@ -677,6 +718,31 @@ class User extends Model implements Authenticatable, CanResetPassword
         }
 
         return $written;
+    }
+
+    /**
+     * Binds a remember token to the current password hash: an HMAC of the
+     * hash keyed by the token, cut short, so the stored value reveals
+     * nothing usable about the hash.
+     */
+    private function rememberFingerprint(#[\SensitiveParameter] string $token): string
+    {
+        if (! $this->passwordLoaded()) {
+            throw new RuntimeException(sprintf(
+                'The remember token of user %s was not saved: the user was loaded without user_pass.',
+                (string) $this->getKey()
+            ));
+        }
+
+        return substr(hash_hmac('sha256', $this->getAuthPassword(), $token), 0, self::REMEMBER_FINGERPRINT_LENGTH);
+    }
+
+    /**
+     * Whether the user_pass column was loaded (a partial select leaves it out).
+     */
+    private function passwordLoaded(): bool
+    {
+        return is_string($this->attributes['user_pass'] ?? null);
     }
 
     private function stringMeta(string $key): ?string

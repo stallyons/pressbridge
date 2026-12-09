@@ -19,7 +19,7 @@ class ServiceProviderTest extends TestCase
             'hash_format' => 'auto',
             'wordpress_version' => null,
             'rehash_on_login' => false,
-            'application_passwords' => ['update_last_used' => false],
+            'application_passwords' => ['update_last_used' => false, 'require_https' => true],
         ],
         'capabilities' => ['allow' => []],
         'acf' => ['enabled' => true, 'json_paths' => []],

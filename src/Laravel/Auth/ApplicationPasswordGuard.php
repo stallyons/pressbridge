@@ -12,6 +12,7 @@ use Illuminate\Http\Request;
 use InvalidArgumentException;
 use Stallyons\PressBridge\Hashing\FastHash;
 use Stallyons\PressBridge\Model\User;
+use Stallyons\PressBridge\Support\ContainerConfig;
 
 /**
  * A stateless guard for API routes: reads "Authorization: Basic" credentials
@@ -19,6 +20,10 @@ use Stallyons\PressBridge\Model\User;
  * user (login name, or email). The account password is not accepted, and
  * multisite spam or deleted users are refused. No session, no cookie: each
  * request carries its own credentials.
+ *
+ * A plain HTTP request is refused unless
+ * pressbridge.auth.application_passwords.require_https is false or the app
+ * runs in the local environment.
  *
  * The matched application password is available from applicationPassword(),
  * without its hash.
@@ -33,6 +38,9 @@ class ApplicationPasswordGuard implements Guard
      */
     private const DUMMY_HASH = '$generic$FaQQMi5MYiibd0_H7B8hB5NOd8AazudsIH38l7Fq';
 
+    /** The setting that refuses application passwords over plain HTTP. */
+    private const REQUIRE_HTTPS_KEY = 'pressbridge.auth.application_passwords.require_https';
+
     private AuthUserProvider $provider;
 
     private ?Request $request;
@@ -45,10 +53,17 @@ class ApplicationPasswordGuard implements Guard
     /** Whether the current request's credentials were already checked. */
     private bool $resolved = false;
 
-    public function __construct(AuthUserProvider $provider, ?Request $request = null)
+    /** The app the guard was built for: its environment decides whether HTTP is allowed. */
+    private ?Container $app;
+
+    /**
+     * Without an app, plain HTTP is always refused.
+     */
+    public function __construct(AuthUserProvider $provider, ?Request $request = null, ?Container $app = null)
     {
         $this->provider = $provider;
         $this->request = $request;
+        $this->app = $app;
     }
 
     /**
@@ -73,7 +88,7 @@ class ApplicationPasswordGuard implements Guard
         }
 
         $request = $app instanceof Container && $app->bound('request') ? $app->make('request') : null;
-        $guard = new self($provider, $request instanceof Request ? $request : null);
+        $guard = new self($provider, $request instanceof Request ? $request : null, $app instanceof Container ? $app : null);
 
         if ($app instanceof IlluminateContainer) {
             $app->refresh('request', $guard, 'setRequest');
@@ -94,6 +109,12 @@ class ApplicationPasswordGuard implements Guard
 
         $this->resolved = true;
         $request = $this->request;
+
+        // Basic credentials sent in the clear are refused before any work is done.
+        if ($request !== null && ! $request->isSecure() && $this->requiresHttps()) {
+            return null;
+        }
+
         $credentials = $request === null ? null : $this->basicCredentials($request);
 
         if ($request === null || $credentials === null) {
@@ -229,6 +250,14 @@ class ApplicationPasswordGuard implements Guard
             return null;
         }
 
+        // Longer than any application password: refused before the lookup and the
+        // per-item hashing, doing the work of a miss instead.
+        if (strlen((string) preg_replace('/[^A-Za-z0-9]/', '', $password)) > User::APPLICATION_PASSWORD_MAX_LENGTH) {
+            $this->checkWithoutUser($password);
+
+            return null;
+        }
+
         // No password key: the provider's account password check never runs.
         $user = $this->provider->retrieveByCredentials(['username' => $login]);
 
@@ -247,6 +276,25 @@ class ApplicationPasswordGuard implements Guard
         }
 
         return [$user, $item];
+    }
+
+    /**
+     * Whether a plain HTTP request is refused: unless the setting is false
+     * or the guard's app runs in the local environment, as WordPress allows
+     * application passwords without HTTPS only locally.
+     */
+    private function requiresHttps(): bool
+    {
+        $config = ContainerConfig::repository();
+        $setting = $config === null ? null : $config->get(self::REQUIRE_HTTPS_KEY);
+
+        if ($setting !== null && ! filter_var($setting, FILTER_VALIDATE_BOOLEAN)) {
+            return false;
+        }
+
+        $app = $this->app;
+
+        return ! ($app !== null && method_exists($app, 'environment') && $app->environment('local') === true);
     }
 
     /**

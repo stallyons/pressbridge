@@ -7,6 +7,7 @@ namespace Stallyons\PressBridge\Tests\Laravel\Auth;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Auth\EloquentUserProvider;
 use Illuminate\Auth\Middleware\Authenticate;
+use Illuminate\Container\Container;
 use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Database\Connection;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -49,6 +50,9 @@ class ApplicationPasswordGuardTest extends TestCase
     private const PHPASS_UUID = '1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f';
 
     private const IP = '203.0.113.9';
+
+    /** The route, over HTTPS: the guard refuses plain HTTP by default. */
+    private const URL = 'https://localhost/pb-api';
 
     /** @var array<string, string> */
     private static array $hashes = [];
@@ -154,7 +158,7 @@ class ApplicationPasswordGuardTest extends TestCase
         return 'Basic '.base64_encode($user.':'.$password);
     }
 
-    private function request(?string $authorization, string $ip = self::IP): Request
+    private function request(?string $authorization, string $ip = self::IP, bool $secure = true): Request
     {
         $server = ['REMOTE_ADDR' => $ip];
 
@@ -162,7 +166,7 @@ class ApplicationPasswordGuardTest extends TestCase
             $server['HTTP_AUTHORIZATION'] = $authorization;
         }
 
-        return Request::create('/pb-api', 'GET', [], [], [], $server);
+        return Request::create($secure ? self::URL : 'http://localhost/pb-api', 'GET', [], [], [], $server);
     }
 
     private function provider(): AuthUserProvider
@@ -467,29 +471,167 @@ class ApplicationPasswordGuardTest extends TestCase
         }
     }
 
+    /**
+     * @group TC-079
+     */
+    #[Group('TC-079')]
+    public function test_a_plain_http_request_is_refused_before_any_work(): void
+    {
+        $queries = $this->usermetaQueries(function (): void {
+            $guard = new CountingApplicationPasswordGuard($this->provider(), $this->request(self::basic('editor1', self::GROUPED), self::IP, false));
+
+            $this->assertNull($guard->user());
+            $this->assertSame(0, $guard->dummies);
+        }, false);
+
+        $this->assertSame([], $queries);
+        $this->assertSame(0, GuardCountingUser::$checks);
+    }
+
+    /**
+     * @group TC-079
+     */
+    #[Group('TC-079')]
+    public function test_a_plain_http_route_request_gets_a_401(): void
+    {
+        $this->withHeaders(['Authorization' => self::basic('editor1', self::GROUPED)])
+            ->getJson('http://localhost/pb-api')
+            ->assertStatus(401);
+    }
+
+    /**
+     * @group TC-079
+     */
+    #[Group('TC-079')]
+    public function test_an_https_request_is_accepted(): void
+    {
+        $request = $this->request(self::basic('editor1', self::GROUPED));
+        $this->assertTrue($request->isSecure());
+
+        $this->assertSame(7, (int) (new ApplicationPasswordGuard($this->provider(), $request))->id());
+    }
+
+    /**
+     * @group TC-079
+     */
+    #[Group('TC-079')]
+    public function test_plain_http_is_accepted_when_require_https_is_off(): void
+    {
+        $this->app['config']->set('pressbridge.auth.application_passwords.require_https', false);
+
+        $guard = new ApplicationPasswordGuard($this->provider(), $this->request(self::basic('editor1', self::GROUPED), self::IP, false));
+
+        $this->assertSame(7, (int) $guard->id());
+    }
+
+    /**
+     * @group TC-079
+     */
+    #[Group('TC-079')]
+    public function test_plain_http_is_accepted_in_the_local_environment(): void
+    {
+        $this->app['env'] = 'local';
+        $this->app->instance('request', $this->request(self::basic('editor1', self::GROUPED), self::IP, false));
+
+        $this->assertSame(7, (int) Auth::guard('api')->id());
+    }
+
+    /**
+     * @group TC-079
+     */
+    #[Group('TC-079')]
+    public function test_the_environment_is_read_from_the_app_the_guard_was_built_with(): void
+    {
+        // The global container says local; the guard's own app does not.
+        $this->app['env'] = 'local';
+        $production = new LocalOnlyApp(false);
+        $production->instance('request', $this->request(self::basic('editor1', self::GROUPED), self::IP, false));
+
+        $guard = ApplicationPasswordGuard::fromAuthManager($this->app->make('auth'), $production, $this->app['config']->get('auth.guards.api'));
+        $this->assertNull($guard->user());
+
+        // And the other way round.
+        $this->app['env'] = 'production';
+        $local = new LocalOnlyApp(true);
+        $local->instance('request', $this->request(self::basic('editor1', self::GROUPED), self::IP, false));
+
+        $guard = ApplicationPasswordGuard::fromAuthManager($this->app->make('auth'), $local, $this->app['config']->get('auth.guards.api'));
+        $this->assertSame(7, (int) $guard->id());
+    }
+
+    /**
+     * @group TC-079
+     */
+    #[Group('TC-079')]
+    public function test_a_guard_built_without_an_app_requires_https(): void
+    {
+        $this->app['env'] = 'local';
+
+        $guard = new ApplicationPasswordGuard($this->provider(), $this->request(self::basic('editor1', self::GROUPED), self::IP, false));
+
+        $this->assertNull($guard->user());
+    }
+
+    /**
+     * @group TC-079
+     */
+    #[Group('TC-079')]
+    public function test_an_over_long_password_makes_no_item_checks(): void
+    {
+        $guard = $this->guard(self::basic('editor1', str_repeat('a', 4000)));
+
+        $this->assertNull($guard->user());
+        $this->assertSame(0, GuardCountingUser::$checks);
+        $this->assertSame(1, $guard->dummies, 'the miss path runs, so the timing matches a miss');
+
+        $this->assertNull(GuardCountingUser::findOrFail(9)->checkApplicationPassword(str_repeat('a', 4000)));
+        $this->assertSame(0, GuardCountingUser::$checks);
+    }
+
+    /**
+     * @group TC-079
+     */
+    #[Group('TC-079')]
+    public function test_the_length_cap_counts_the_stripped_password(): void
+    {
+        // 64 characters once stripped, written in groups of four: still checked.
+        $grouped = trim(chunk_split(str_repeat('a', 64), 4, ' '));
+        $this->assertGreaterThan(64, strlen($grouped));
+        $this->assertNull($this->guard(self::basic('editor1', $grouped))->user());
+        $this->assertSame(1, GuardCountingUser::$checks);
+
+        // 65 characters once stripped: refused before any item check.
+        GuardCountingUser::$checks = 0;
+        $this->assertNull($this->guard(self::basic('editor1', str_repeat('a', 65)))->user());
+        $this->assertSame(0, GuardCountingUser::$checks);
+
+        // The 24-character password in its grouped 29-character form passes.
+        $this->assertNotNull($this->guard(self::basic('editor1', self::GROUPED))->user());
+    }
+
     public function test_a_route_behind_auth_api_accepts_the_application_password(): void
     {
         $this->withHeaders(['Authorization' => self::basic('editor1', self::GROUPED)])
-            ->getJson('/pb-api')
+            ->getJson(self::URL)
             ->assertOk()
             ->assertExactJson(['id' => 7]);
     }
 
     public function test_a_route_behind_auth_api_refuses_a_missing_or_wrong_password(): void
     {
-        $this->getJson('/pb-api')->assertStatus(401);
+        $this->getJson(self::URL)->assertStatus(401);
         $this->withHeaders(['Authorization' => self::basic('editor1', 'pb-editor1-pass')])
-            ->getJson('/pb-api')
+            ->getJson(self::URL)
             ->assertStatus(401);
     }
 
     public function test_the_guard_follows_the_current_request(): void
     {
-        $this->withHeaders(['Authorization' => self::basic('editor1', self::GROUPED)])->getJson('/pb-api')->assertOk();
+        $this->withHeaders(['Authorization' => self::basic('editor1', self::GROUPED)])->getJson(self::URL)->assertOk();
         $this->flushHeaders();
-        $this->getJson('/pb-api')->assertStatus(401);
+        $this->getJson(self::URL)->assertStatus(401);
         $this->withHeaders(['Authorization' => self::basic('oldsite', self::GROUPED)])
-            ->getJson('/pb-api')
+            ->getJson(self::URL)
             ->assertOk()
             ->assertExactJson(['id' => 9]);
     }
@@ -505,7 +647,7 @@ class ApplicationPasswordGuardTest extends TestCase
             return null;
         });
 
-        $this->getJson('/pb-api')
+        $this->getJson(self::URL)
             ->assertStatus(401)
             ->assertHeader('WWW-Authenticate', 'Basic realm="API"');
     }
@@ -519,15 +661,15 @@ class ApplicationPasswordGuardTest extends TestCase
         }
 
         // Without the setup, a client that does not ask for JSON hits the missing login route.
-        $this->get('/pb-api')->assertStatus(500);
+        $this->get(self::URL)->assertStatus(500);
 
         // The README's bootstrap/app.php setup, with this test's route standing in for api/*.
         Authenticate::redirectUsing(static fn (Request $request) => $request->is('pb-api') ? null : route('login'));
         $handler->shouldRenderJsonWhen(static fn (Request $request) => $request->is('pb-api') || $request->expectsJson());
 
         try {
-            $this->get('/pb-api')->assertStatus(401)->assertExactJson(['message' => 'Unauthenticated.']);
-            $this->withHeaders(['Authorization' => self::basic('editor1', self::GROUPED)])->get('/pb-api')->assertOk();
+            $this->get(self::URL)->assertStatus(401)->assertExactJson(['message' => 'Unauthenticated.']);
+            $this->withHeaders(['Authorization' => self::basic('editor1', self::GROUPED)])->get(self::URL)->assertOk();
         } finally {
             Authenticate::redirectUsing(static fn () => route('login'));
         }
@@ -563,5 +705,24 @@ class GuardCountingUser extends User
         self::$checks++;
 
         return parent::applicationPasswordMatches($plain, $stored);
+    }
+}
+
+/**
+ * A container that reports a fixed environment, standing in for the app a
+ * guard is built with.
+ */
+class LocalOnlyApp extends Container
+{
+    public function __construct(private bool $local) {}
+
+    /**
+     * @param  string|array<int, string>  ...$environments
+     */
+    public function environment(...$environments): string|bool
+    {
+        $current = $this->local ? 'local' : 'production';
+
+        return $environments === [] ? $current : in_array($current, $environments, true);
     }
 }

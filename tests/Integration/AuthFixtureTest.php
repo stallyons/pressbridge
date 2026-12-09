@@ -305,11 +305,13 @@ class AuthFixtureTest extends Orchestra
 
         $this->assertTrue($this->attempt('username', 'editor1', 'pb-editor1-pass', true));
 
-        $token = $this->wp()->table('usermeta')
+        $stored = $this->wp()->table('usermeta')
             ->where('user_id', $id)->where('meta_key', 'pressbridge_remember_token')->value('meta_value');
 
-        $this->assertIsString($token);
-        $this->assertNotSame('', $token);
+        // Stored as "<token>|<fingerprint of the password hash>".
+        $this->assertIsString($stored);
+        $this->assertMatchesRegularExpression('/^.+\|[0-9a-f]{32}$/', $stored);
+        $token = substr($stored, 0, (int) strrpos($stored, '|'));
         $this->assertSame($before, $this->userRow('editor1'));
 
         $provider = Auth::guard()->getProvider();

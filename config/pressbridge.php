@@ -49,6 +49,13 @@ return [
             // pressbridge-app-password guard accepts an application password.
             // Off by default: it writes to the WordPress usermeta table.
             'update_last_used' => false,
+
+            // Refuse application passwords sent over plain HTTP: the
+            // pressbridge-app-password guard accepts only HTTPS requests,
+            // except in the local environment. Behind a proxy or load
+            // balancer, set up Laravel's TrustProxies so the request
+            // reports HTTPS correctly.
+            'require_https' => true,
         ],
     ],
 

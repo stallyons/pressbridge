@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace Stallyons\PressBridge\Tests\Unit\Laravel\Auth;
 
+use Illuminate\Cache\ArrayStore;
+use Illuminate\Cache\Repository as CacheRepository;
 use Illuminate\Config\Repository;
 use Illuminate\Container\Container;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Auth\UserProvider;
+use Illuminate\Contracts\Cache\Repository as CacheContract;
 use Illuminate\Database\Capsule\Manager as Capsule;
 use Illuminate\Database\Connection;
 use InvalidArgumentException;
@@ -96,6 +99,25 @@ class AuthUserProviderTest extends TestCase
     {
         $this->config = new Repository(['pressbridge' => ['auth' => $auth]]);
         Container::getInstance()->instance('config', $this->config);
+    }
+
+    /**
+     * Stores a remember token the way the user model writes it: the token
+     * and a fingerprint of the user's current password hash.
+     */
+    private function storeToken(int $id, string $token): void
+    {
+        $fingerprint = substr(hash_hmac('sha256', $this->storedPass($id), $token), 0, 32);
+
+        $this->connection()->table('usermeta')->insert(['user_id' => $id, 'meta_key' => self::KEY, 'meta_value' => $token.'|'.$fingerprint]);
+    }
+
+    private function likeQueries(): int
+    {
+        return count(array_filter(
+            $this->connection()->getQueryLog(),
+            static fn (array $entry): bool => stripos($entry['query'], 'like') !== false
+        ));
     }
 
     private function storedPass(int $id): string
@@ -343,7 +365,7 @@ class AuthUserProviderTest extends TestCase
     #[Group('TC-072')]
     public function test_retrieve_by_token_with_the_right_token_returns_the_user(): void
     {
-        $this->connection()->table('usermeta')->insert(['user_id' => 1, 'meta_key' => self::KEY, 'meta_value' => 'right-token']);
+        $this->storeToken(1, 'right-token');
 
         $this->assertSame(1, $this->idOf((new AuthUserProvider)->retrieveByToken(1, 'right-token')));
     }
@@ -375,7 +397,7 @@ class AuthUserProviderTest extends TestCase
     #[DataProvider('badTokens')]
     public function test_retrieve_by_token_with_a_bad_token_returns_null($token): void
     {
-        $this->connection()->table('usermeta')->insert(['user_id' => 1, 'meta_key' => self::KEY, 'meta_value' => 'right-token']);
+        $this->storeToken(1, 'right-token');
 
         $this->assertNull((new AuthUserProvider)->retrieveByToken(1, $token));
     }
@@ -407,9 +429,55 @@ class AuthUserProviderTest extends TestCase
     #[Group('TC-078')]
     public function test_retrieve_by_token_refuses_a_spam_user(): void
     {
-        $this->connection()->table('usermeta')->insert(['user_id' => 5, 'meta_key' => self::KEY, 'meta_value' => 'spam-token']);
+        $this->storeToken(5, 'spam-token');
 
         $this->assertNull((new AuthUserProvider)->retrieveByToken(5, 'spam-token'));
+    }
+
+    /**
+     * @group TC-072
+     * @group TC-079
+     */
+    #[Group('TC-072')]
+    #[Group('TC-079')]
+    public function test_a_password_changed_in_the_database_invalidates_the_remember_token(): void
+    {
+        (new AuthUserProvider)->updateRememberToken(User::findOrFail(1), 'kept-token');
+        $this->assertSame(1, $this->idOf((new AuthUserProvider)->retrieveByToken(1, 'kept-token')));
+
+        $this->connection()->table('users')->where('ID', 1)->update(['user_pass' => self::phpass('changed-in-wordpress')]);
+
+        $this->assertNull(User::findOrFail(1)->getRememberToken());
+        $this->assertNull((new AuthUserProvider)->retrieveByToken(1, 'kept-token'));
+    }
+
+    /**
+     * @group TC-072
+     * @group TC-079
+     */
+    #[Group('TC-072')]
+    #[Group('TC-079')]
+    public function test_the_raw_stored_value_is_not_a_token(): void
+    {
+        (new AuthUserProvider)->updateRememberToken(User::findOrFail(1), 'kept-token');
+        $stored = $this->connection()->table('usermeta')->where('user_id', 1)->where('meta_key', self::KEY)->value('meta_value');
+        $this->assertIsString($stored);
+        $this->assertStringStartsWith('kept-token|', $stored);
+
+        $this->assertNull((new AuthUserProvider)->retrieveByToken(1, $stored));
+    }
+
+    /**
+     * @group TC-072
+     * @group TC-079
+     */
+    #[Group('TC-072')]
+    #[Group('TC-079')]
+    public function test_a_token_stored_without_a_fingerprint_is_refused(): void
+    {
+        $this->connection()->table('usermeta')->insert(['user_id' => 1, 'meta_key' => self::KEY, 'meta_value' => 'bare-token']);
+
+        $this->assertNull((new AuthUserProvider)->retrieveByToken(1, 'bare-token'));
     }
 
     public function test_retrieve_by_token_for_an_unknown_user_returns_null(): void
@@ -428,7 +496,7 @@ class AuthUserProviderTest extends TestCase
 
         (new AuthUserProvider)->updateRememberToken($user, 'new-token');
 
-        $this->assertSame('new-token', $this->connection()->table('usermeta')
+        $this->assertSame('new-token|'.substr(hash_hmac('sha256', $this->storedPass(1), 'new-token'), 0, 32), $this->connection()->table('usermeta')
             ->where('user_id', 1)->where('meta_key', self::KEY)->value('meta_value'));
 
         foreach ($this->connection()->getQueryLog() as $entry) {
@@ -620,19 +688,25 @@ class AuthUserProviderTest extends TestCase
     }
 
     /**
+     * The bcrypt cost PHP writes, as WordPressHasher makes a wp-bcrypt hash.
+     */
+    private static function phpBcryptCost(): int
+    {
+        $hasher = new WordPressHasher(WordPressHasher::FORMAT_WP_BCRYPT);
+        $cost = $hasher->info($hasher->make('x'))['options']['cost'] ?? null;
+
+        return is_int($cost) ? $cost : 0;
+    }
+
+    /**
      * @return array<string, string>
      */
     private static function dummyHashes(): array
     {
-        $property = new \ReflectionProperty(AuthUserProvider::class, 'dummyHashes');
-
-        if (PHP_VERSION_ID < 80100) {
-            $property->setAccessible(true);
-        }
-
-        $value = $property->getValue();
-
-        return is_array($value) ? $value : [];
+        return [
+            WordPressHasher::FORMAT_PHPASS => (string) (new \ReflectionClassConstant(AuthUserProvider::class, 'DUMMY_PHPASS'))->getValue(),
+            WordPressHasher::FORMAT_WP_BCRYPT => (string) (new \ReflectionClassConstant(AuthUserProvider::class, 'DUMMY_WP_BCRYPT_'.self::phpBcryptCost()))->getValue(),
+        ];
     }
 
     /**
@@ -649,6 +723,138 @@ class AuthUserProviderTest extends TestCase
         $this->assertIsString($dummy);
         $this->assertSame('phpass', (new WordPressHasher)->info($dummy)['algo']);
         $this->assertSame([$dummy], $provider->checked);
+    }
+
+    /**
+     * @group TC-065
+     * @group TC-079
+     */
+    #[Group('TC-065')]
+    #[Group('TC-079')]
+    public function test_a_cold_miss_runs_no_table_scan_and_checks_the_phpass_dummy(): void
+    {
+        $provider = new CountingAuthUserProvider;
+        $this->connection()->enableQueryLog();
+
+        $this->assertNull($provider->retrieveByCredentials(['email' => 'nobody@example.com', 'password' => 'guess']));
+        HashFormat::flush();
+        $this->assertNull($provider->retrieveByCredentials(['email' => 'nobody-else@example.com', 'password' => 'guess']));
+
+        $this->assertSame(0, $this->likeQueries());
+        $dummy = self::dummyHashes()[WordPressHasher::FORMAT_PHPASS];
+        $this->assertSame([$dummy, $dummy], $provider->checked);
+    }
+
+    /**
+     * @group TC-065
+     * @group TC-079
+     */
+    #[Group('TC-065')]
+    #[Group('TC-079')]
+    public function test_a_miss_uses_a_cached_wp_bcrypt_answer(): void
+    {
+        $this->connection()->table('users')->where('ID', 4)->update(['user_pass' => '$wp$2y$10$Hi1ZVn8hOAeP3r.dp.h4ne3gx6fO8cIFezcV5teeflDBW2L0.9nr2']);
+        HashFormat::for(new User);
+        $provider = new CountingAuthUserProvider;
+
+        $this->assertNull($provider->retrieveByCredentials(['email' => 'nobody@example.com', 'password' => 'guess']));
+
+        $this->assertSame([self::dummyHashes()[WordPressHasher::FORMAT_WP_BCRYPT]], $provider->checked);
+    }
+
+    /**
+     * @group TC-079
+     */
+    #[Group('TC-079')]
+    public function test_the_dummy_hashes_are_fixed_and_of_their_format(): void
+    {
+        $hasher = new WordPressHasher;
+        $dummies = self::dummyHashes();
+
+        $this->assertSame('phpass', $hasher->info((string) $dummies[WordPressHasher::FORMAT_PHPASS])['algo']);
+        $this->assertSame('wp-bcrypt', $hasher->info((string) $dummies[WordPressHasher::FORMAT_WP_BCRYPT])['algo']);
+        $this->assertTrue($hasher->check('', (string) $dummies[WordPressHasher::FORMAT_PHPASS]));
+        $this->assertTrue($hasher->check('', (string) $dummies[WordPressHasher::FORMAT_WP_BCRYPT]));
+
+        $wpBcrypt = new WordPressHasher(WordPressHasher::FORMAT_WP_BCRYPT);
+        $this->assertSame(
+            $wpBcrypt->info($wpBcrypt->make('x'))['options']['cost'],
+            $hasher->info((string) $dummies[WordPressHasher::FORMAT_WP_BCRYPT])['options']['cost'] ?? null,
+            'the dummy costs what a real wp-bcrypt hash costs on this PHP'
+        );
+
+        foreach ([10, 12] as $cost) {
+            $fixed = (string) (new \ReflectionClassConstant(AuthUserProvider::class, 'DUMMY_WP_BCRYPT_'.$cost))->getValue();
+            $this->assertSame($cost, $hasher->info($fixed)['options']['cost'] ?? null);
+            $this->assertTrue($hasher->check('', $fixed));
+        }
+    }
+
+    /**
+     * @group TC-079
+     */
+    #[Group('TC-079')]
+    public function test_the_dummy_actually_checked_on_a_six_eight_site_has_the_php_cost(): void
+    {
+        $this->configure(['wordpress_version' => '6.8']);
+        $provider = new CountingAuthUserProvider;
+
+        $this->assertNull($provider->retrieveByCredentials(['email' => 'nobody@example.com', 'password' => 'guess']));
+
+        $this->assertCount(1, $provider->checked);
+        $this->assertSame(self::phpBcryptCost(), (new WordPressHasher)->info($provider->checked[0])['options']['cost'] ?? null);
+    }
+
+    /**
+     * @group TC-079
+     */
+    #[Group('TC-079')]
+    public function test_a_hit_and_a_miss_make_the_same_cache_round_trips(): void
+    {
+        $store = new CountingArrayStore;
+        Container::getInstance()->instance(CacheContract::class, new CacheRepository($store));
+
+        try {
+            $provider = new AuthUserProvider;
+
+            HashFormat::flush();
+            $this->assertNotNull($provider->retrieveByCredentials(['email' => 'ada@example.com', 'password' => 'guess']));
+            $hitReads = $store->reads;
+
+            $store->reads = 0;
+            HashFormat::flush();
+            $this->assertNull($provider->retrieveByCredentials(['email' => 'nobody@example.com', 'password' => 'guess']));
+
+            $this->assertSame(1, $hitReads);
+            $this->assertSame($hitReads, $store->reads);
+        } finally {
+            Container::getInstance()->forgetInstance(CacheContract::class);
+            unset(Container::getInstance()[CacheContract::class]);
+        }
+    }
+
+    /**
+     * @group TC-079
+     */
+    #[Group('TC-079')]
+    public function test_a_miss_and_a_hit_run_the_same_number_of_queries(): void
+    {
+        $provider = new AuthUserProvider;
+        $this->connection()->enableQueryLog();
+
+        HashFormat::flush();
+        $this->connection()->flushQueryLog();
+        $hit = $provider->retrieveByCredentials(['email' => 'ada@example.com', 'password' => 'wrong']);
+        $this->assertNotNull($hit);
+        $this->assertFalse($provider->validateCredentials($hit, ['password' => 'wrong']));
+        $hitQueries = count($this->connection()->getQueryLog());
+
+        HashFormat::flush();
+        $this->connection()->flushQueryLog();
+        $this->assertNull($provider->retrieveByCredentials(['email' => 'nobody@example.com', 'password' => 'wrong']));
+        $missQueries = count($this->connection()->getQueryLog());
+
+        $this->assertSame($hitQueries, $missQueries);
     }
 
     /**
@@ -774,5 +980,24 @@ class CountingAuthUserProvider extends AuthUserProvider
         $this->checked[] = $hash;
 
         return parent::verifyPassword($password, $hash);
+    }
+}
+
+/**
+ * Counts reads from the cache store.
+ */
+class CountingArrayStore extends ArrayStore
+{
+    public int $reads = 0;
+
+    /**
+     * @param  string  $key
+     * @return mixed
+     */
+    public function get($key)
+    {
+        $this->reads++;
+
+        return parent::get($key);
     }
 }
