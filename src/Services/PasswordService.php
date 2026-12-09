@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Stallyons\PressBridge\Services;
 
+use Stallyons\PressBridge\Hashing\HashFormat;
 use Stallyons\PressBridge\Hashing\WordPressHasher;
+use Stallyons\PressBridge\Model\User;
 
 /**
  * Corcel-compatible password helper: makeHash() and check().
@@ -13,11 +15,20 @@ use Stallyons\PressBridge\Hashing\WordPressHasher;
  */
 final class PasswordService
 {
-    private WordPressHasher $hasher;
+    private ?WordPressHasher $hasher;
 
+    /**
+     * Without a hasher, each call uses the format the site can read
+     * (see HashFormat), on the default connection.
+     */
     public function __construct(?WordPressHasher $hasher = null)
     {
-        $this->hasher = $hasher ?? new WordPressHasher;
+        $this->hasher = $hasher;
+    }
+
+    private function hasher(): WordPressHasher
+    {
+        return $this->hasher ?? HashFormat::hasherFor(new User);
     }
 
     /**
@@ -25,7 +36,7 @@ final class PasswordService
      */
     public function makeHash(#[\SensitiveParameter] $password): string
     {
-        return $this->hasher->make($password);
+        return $this->hasher()->make($password);
     }
 
     /**
@@ -34,6 +45,6 @@ final class PasswordService
      */
     public function check(#[\SensitiveParameter] $password, $hash): bool
     {
-        return $this->hasher->check($password, $hash);
+        return $this->hasher()->check($password, $hash);
     }
 }

@@ -4,13 +4,48 @@ declare(strict_types=1);
 
 namespace Stallyons\PressBridge\Tests\Unit\Services;
 
+use Illuminate\Config\Repository;
+use Illuminate\Container\Container;
+use Stallyons\PressBridge\Database;
+use Stallyons\PressBridge\Hashing\HashFormat;
 use Stallyons\PressBridge\Hashing\WordPressHasher;
 use Stallyons\PressBridge\Services\PasswordService;
 use Stallyons\PressBridge\Tests\Support\HashVectors;
+use Stallyons\PressBridge\Tests\Support\WordPressSchema;
 use Stallyons\PressBridge\Tests\TestCase;
 
 class PasswordServiceTest extends TestCase
 {
+    protected function tearDown(): void
+    {
+        $container = Container::getInstance();
+
+        if ($container->bound('config')) {
+            $container->forgetInstance('config');
+            unset($container['config']);
+        }
+
+        HashFormat::flush();
+        Database::reset();
+        parent::tearDown();
+    }
+
+    public function test_without_a_hasher_it_follows_the_resolved_format(): void
+    {
+        Database::reset();
+        $capsule = Database::connect(['driver' => 'sqlite', 'database' => ':memory:']);
+        WordPressSchema::create($capsule->getConnection('wordpress')->getPdo());
+        HashFormat::flush();
+
+        $service = new PasswordService;
+        $this->assertStringStartsWith('$P$', $service->makeHash('pb'));
+
+        Container::getInstance()->instance('config', new Repository(['pressbridge' => ['auth' => ['hash_format' => 'wp-bcrypt']]]));
+
+        $this->assertStringStartsWith('$wp$2y$', $service->makeHash('pb'));
+        $this->assertTrue($service->check('pb', $service->makeHash('pb')));
+    }
+
     public function test_make_hash_gives_phpass_that_check_accepts(): void
     {
         $service = new PasswordService;

@@ -1,0 +1,119 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Stallyons\PressBridge\Hashing;
+
+use Illuminate\Database\Eloquent\Model;
+use InvalidArgumentException;
+use Stallyons\PressBridge\Support\ContainerConfig;
+
+/**
+ * Chooses the hash format new passwords are written in: one the site's own
+ * WordPress can verify. A "$wp$2y$" hash on a site older than 6.8 would lock
+ * the user out of WordPress, so wp-bcrypt is chosen only when the site is
+ * known to run 6.8 or later.
+ */
+final class HashFormat
+{
+    private const FORMAT_KEY = 'pressbridge.auth.hash_format';
+
+    private const VERSION_KEY = 'pressbridge.auth.wordpress_version';
+
+    /**
+     * Connections and table prefixes known to hold a wp-bcrypt hash. Only a
+     * positive answer is kept, so a site that upgrades is noticed.
+     *
+     * @var array<string, true>
+     */
+    private static array $wpBcryptSites = [];
+
+    /**
+     * The format for new hashes in the model's users table.
+     *
+     * @return self::FORMAT_*|string
+     */
+    public static function for(Model $model): string
+    {
+        $config = ContainerConfig::repository();
+
+        $configured = $config === null ? null : $config->get(self::FORMAT_KEY);
+        $format = self::normalizeFormat($configured);
+
+        if ($format !== 'auto') {
+            return $format;
+        }
+
+        $version = $config === null ? null : $config->get(self::VERSION_KEY);
+
+        if (is_string($version) || is_int($version) || is_float($version)) {
+            $version = trim((string) $version);
+
+            if ($version !== '') {
+                return version_compare($version, '6.8', '>=')
+                    ? WordPressHasher::FORMAT_WP_BCRYPT
+                    : WordPressHasher::FORMAT_PHPASS;
+            }
+        }
+
+        return self::tableHoldsWpBcrypt($model)
+            ? WordPressHasher::FORMAT_WP_BCRYPT
+            : WordPressHasher::FORMAT_PHPASS;
+    }
+
+    public static function hasherFor(Model $model): WordPressHasher
+    {
+        return new WordPressHasher(self::for($model));
+    }
+
+    /**
+     * Forgets what was learned from the users tables.
+     */
+    public static function flush(): void
+    {
+        self::$wpBcryptSites = [];
+    }
+
+    /**
+     * @param  mixed  $configured
+     */
+    private static function normalizeFormat($configured): string
+    {
+        if ($configured === null) {
+            return 'auto';
+        }
+
+        $format = is_string($configured) ? strtolower(trim($configured)) : null;
+
+        if ($format === 'auto' || $format === WordPressHasher::FORMAT_WP_BCRYPT || $format === WordPressHasher::FORMAT_PHPASS) {
+            return $format;
+        }
+
+        throw new InvalidArgumentException(
+            'The setting '.self::FORMAT_KEY.' must be "auto", "wp-bcrypt" or "phpass".'
+        );
+    }
+
+    private static function tableHoldsWpBcrypt(Model $model): bool
+    {
+        // No database set up at all: nothing to look at, so the format every WordPress can read.
+        if ($model::getConnectionResolver() === null) {
+            return false;
+        }
+
+        $connection = $model->getConnection();
+        $key = $connection->getName()."\0".$connection->getTablePrefix();
+
+        if (isset(self::$wpBcryptSites[$key])) {
+            return true;
+        }
+
+        if (! $connection->table($model->getTable())->where('user_pass', 'like', '$wp$%')->exists()) {
+            return false;
+        }
+
+        self::$wpBcryptSites[$key] = true;
+
+        return true;
+    }
+}
