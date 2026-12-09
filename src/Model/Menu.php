@@ -85,6 +85,8 @@ class Menu extends Taxonomy
      * loaded. Afterwards instance(), label() and parent on every item need no
      * query. The parent relation of an item whose parent is not in this menu
      * is set to null.
+     * A parent's own parent is not loaded: reading it runs a query, and
+     * under preventLazyLoading it raises a lazy-loading error.
      *
      * @return Collection<int, MenuNode>
      */

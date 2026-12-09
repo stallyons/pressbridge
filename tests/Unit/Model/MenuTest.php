@@ -580,6 +580,7 @@ class MenuTest extends TestCase
         $self = $menu->items->first(static fn (MenuItem $item): bool => (int) $item->getKey() === 304);
         $this->assertInstanceOf(MenuItem::class, $self);
         $this->assertSame(304, (int) $self->parent?->getKey());
+        $this->assertNotSame($self, $self->parent);
         $itemJson = json_encode($self);
         $this->assertIsString($itemJson);
         $this->assertIsArray(json_decode($itemJson, true));
