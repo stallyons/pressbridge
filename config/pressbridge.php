@@ -82,7 +82,8 @@ return [
 
         // Folders of ACF local JSON (the acf-json folder of your theme or
         // plugin). Field definitions are read from the database first, then
-        // from these folders.
+        // from these folders. A file can hold one field group or, as ACF's
+        // export does, a list of them.
         'json_paths' => [],
     ],
 

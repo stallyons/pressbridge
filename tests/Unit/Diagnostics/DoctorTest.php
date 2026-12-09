@@ -9,6 +9,7 @@ use Illuminate\Container\Container;
 use Illuminate\Database\Capsule\Manager as Capsule;
 use Illuminate\Database\Connection;
 use PHPUnit\Framework\Attributes\Group;
+use Stallyons\PressBridge\Acf\Acf;
 use Stallyons\PressBridge\Compat\CorcelAliases;
 use Stallyons\PressBridge\Database;
 use Stallyons\PressBridge\Diagnostics\Check;
@@ -33,6 +34,8 @@ class DoctorTest extends TestCase
         parent::setUp();
 
         Database::reset();
+        Acf::flush();
+        Acf::useJsonPaths([]);
         $this->capsule = Database::connect(['driver' => 'sqlite', 'database' => ':memory:']);
         $this->createSite('wp_');
     }
@@ -46,6 +49,8 @@ class DoctorTest extends TestCase
         }
 
         CorcelAliases::detectUsing(null);
+        Acf::flush();
+        Acf::useJsonPaths([]);
         Database::reset();
         parent::tearDown();
     }
@@ -263,7 +268,7 @@ class DoctorTest extends TestCase
         $report = (new Doctor)->run();
 
         $this->assertSame(Check::INFO, $this->check($report, 'ACF')->status());
-        $this->assertSame('no field groups found', $this->check($report, 'ACF')->detail());
+        $this->assertSame('no field groups found; 0 field definitions', $this->check($report, 'ACF')->detail());
         $this->assertSame(Check::INFO, $this->check($report, 'WooCommerce')->status());
         $this->assertSame('not installed', $this->check($report, 'WooCommerce')->detail());
         $this->assertTrue($report->passed());
@@ -276,7 +281,54 @@ class DoctorTest extends TestCase
         $check = $this->check((new Doctor)->run(), 'ACF');
 
         $this->assertSame(Check::INFO, $check->status());
-        $this->assertSame('2 field groups', $check->detail());
+        $this->assertSame('2 field groups; 0 field definitions', $check->detail());
+    }
+
+    public function test_acf_field_definitions_are_counted_from_every_source(): void
+    {
+        $this->db()->table('posts')->insert([
+            ['ID' => 10, 'post_type' => 'acf-field-group', 'post_parent' => 0, 'post_name' => 'group_d', 'post_excerpt' => '', 'post_content' => ''],
+            ['ID' => 11, 'post_type' => 'acf-field', 'post_parent' => 10, 'post_name' => 'field_d1', 'post_excerpt' => 'd1', 'post_content' => serialize(['type' => 'text'])],
+            ['ID' => 12, 'post_type' => 'acf-field', 'post_parent' => 10, 'post_name' => 'field_d2', 'post_excerpt' => 'd2', 'post_content' => serialize(['type' => 'number'])],
+        ]);
+        Acf::registerFieldGroup(['key' => 'group_p', 'fields' => [['key' => 'field_p1', 'name' => 'p1', 'type' => 'text']]]);
+
+        $check = $this->check((new Doctor)->run(), 'ACF');
+
+        $this->assertSame(Check::INFO, $check->status());
+        $this->assertSame('1 field group; 3 field definitions', $check->detail());
+    }
+
+    public function test_acf_json_folders_are_reported_and_a_missing_one_warns(): void
+    {
+        $found = dirname(__DIR__, 2).'/fixtures/acf/json';
+        $this->configure(['acf' => ['json_paths' => [$found, $found.'/old-json']]]);
+
+        $report = (new Doctor)->run();
+        $check = $this->check($report, 'ACF');
+
+        $this->assertSame(Check::WARN, $check->status());
+        $this->assertMatchesRegularExpression('/^no field groups found; \d+ field definitions; json_paths: json found, old-json missing$/D', $check->detail());
+        $this->assertStringNotContainsString(dirname(__DIR__, 2), $check->detail());
+        $this->assertTrue($report->passed());
+    }
+
+    public function test_acf_json_folder_names_are_cleaned_and_all_found_is_information_only(): void
+    {
+        Acf::useJsonPaths([dirname(__DIR__, 2).'/fixtures/acf/json', "bad\nname/"]);
+
+        $check = $this->check((new Doctor)->run(), 'ACF');
+
+        $this->assertSame(Check::WARN, $check->status());
+        $this->assertStringEndsWith('json_paths: json found, folder 2 missing', $check->detail());
+
+        Acf::useJsonPaths([dirname(__DIR__, 2).'/fixtures/acf/json']);
+        Acf::flush();
+
+        $check = $this->check((new Doctor)->run(), 'ACF');
+
+        $this->assertSame(Check::INFO, $check->status());
+        $this->assertStringEndsWith('json_paths: json found', $check->detail());
     }
 
     public function test_woocommerce_storage_is_detected_and_configured(): void

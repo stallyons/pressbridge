@@ -209,7 +209,8 @@ final class FieldDefinitions
     }
 
     /**
-     * Fields from the local JSON folders, read once per folder list.
+     * Fields from the local JSON folders, read once per folder list. A file
+     * holds one field group or a list of them.
      *
      * @return array<string, array<string, mixed>>
      */
@@ -229,10 +230,20 @@ final class FieldDefinitions
 
             foreach ($files === false ? [] : $files as $file) {
                 $contents = is_file($file) && is_readable($file) ? @file_get_contents($file) : false;
-                $group = is_string($contents) ? json_decode($contents, true) : null;
+                $decoded = is_string($contents) ? json_decode($contents, true) : null;
 
-                if (is_array($group) && is_array($group['fields'] ?? null)) {
-                    self::indexFields($group['fields'], null, $index);
+                if (! is_array($decoded)) {
+                    continue;
+                }
+
+                // One group per file (acf-json folders), or a list of groups
+                // (a file from ACF's Tools export).
+                $groups = array_key_exists('fields', $decoded) ? [$decoded] : $decoded;
+
+                foreach ($groups as $group) {
+                    if (is_array($group) && is_array($group['fields'] ?? null)) {
+                        self::indexFields($group['fields'], null, $index);
+                    }
                 }
             }
         }

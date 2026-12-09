@@ -6,6 +6,7 @@ namespace Stallyons\PressBridge\Tests\Unit\Acf;
 
 use Illuminate\Config\Repository;
 use Illuminate\Container\Container;
+use PHPUnit\Framework\Attributes\Group;
 use Stallyons\PressBridge\Acf\Acf;
 use Stallyons\PressBridge\Acf\FieldDefinitions;
 use Stallyons\PressBridge\Model\Post;
@@ -112,6 +113,46 @@ class FieldDefinitionsTest extends TestCase
                 $definitions->find('field_z') ?? [],
                 ['key' => 1, 'name' => 1, 'type' => 1]
             ));
+        } finally {
+            foreach ((array) glob($dir.'/*') as $file) {
+                unlink((string) $file);
+            }
+            rmdir($dir);
+        }
+    }
+
+    /**
+     * A file from ACF's Tools export holds a list of field groups, not one
+     * group: both shapes are read.
+     *
+     * @group TC-099
+     */
+    #[Group('TC-099')]
+    public function test_an_export_file_with_a_list_of_groups_is_read(): void
+    {
+        $dir = sys_get_temp_dir().'/pressbridge-acf-'.bin2hex(random_bytes(4));
+        mkdir($dir);
+        file_put_contents($dir.'/acf-export.json', (string) json_encode([
+            ['key' => 'group_e1', 'title' => 'E1', 'fields' => [
+                ['key' => 'field_e1_text', 'name' => 'e1_text', 'type' => 'text'],
+            ]],
+            ['key' => 'group_e2', 'title' => 'E2', 'fields' => [
+                ['key' => 'field_e2_group', 'name' => 'e2_group', 'type' => 'group', 'sub_fields' => [
+                    ['key' => 'field_e2_sub', 'name' => 'e2_sub', 'type' => 'number'],
+                ]],
+            ]],
+            'not a group',
+        ]));
+
+        try {
+            Acf::useJsonPaths([$dir]);
+
+            $definitions = $this->definitions();
+
+            $this->assertSame('text', $definitions->find('field_e1_text')['type'] ?? null);
+            $this->assertSame('group', $definitions->find('field_e2_group')['type'] ?? null);
+            $this->assertSame('field_e2_group', $definitions->find('field_e2_sub')['parent_key'] ?? null);
+            $this->assertSame(3, $definitions->count());
         } finally {
             foreach ((array) glob($dir.'/*') as $file) {
                 unlink((string) $file);

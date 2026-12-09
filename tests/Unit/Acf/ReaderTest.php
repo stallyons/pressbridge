@@ -74,6 +74,7 @@ class ReaderTest extends TestCase
         Acf::enable(false);
 
         $this->expectException(AcfDisabled::class);
+        $this->expectExceptionMessage('The ACF reader is turned off (pressbridge.acf.enabled is false, or Acf::enable(false) was called).');
 
         (new Post)->acf;
     }

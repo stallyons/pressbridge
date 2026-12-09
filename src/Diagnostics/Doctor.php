@@ -6,6 +6,8 @@ namespace Stallyons\PressBridge\Diagnostics;
 
 use Illuminate\Database\Connection;
 use Illuminate\Database\Query\Builder;
+use Stallyons\PressBridge\Acf\Acf;
+use Stallyons\PressBridge\Acf\FieldDefinitions;
 use Stallyons\PressBridge\Compat\CorcelAliases;
 use Stallyons\PressBridge\Hashing\WordPressHasher;
 use Stallyons\PressBridge\Model\Option;
@@ -21,7 +23,8 @@ use Throwable;
  *
  * It only reads. No row ever holds a password hash, an email address, an
  * exception message, a host, a user name or a password; the only option
- * values shown are db_version, woocommerce_version and yes/no flags.
+ * values shown are db_version, woocommerce_version and yes/no flags. ACF
+ * local JSON folders are shown by their last name, never their full path.
  */
 final class Doctor
 {
@@ -107,7 +110,7 @@ final class Doctor
             $checks[] = self::guard('Core tables', fn (): Check => $this->coreTables($db, $prefix, $base));
             $checks[] = self::guard('Multisite', fn (): Check => $this->multisite($db, $base));
             $checks[] = self::guard('WordPress', fn (): Check => $this->wordpress($db, $context, $base));
-            $checks[] = self::guard('ACF', fn (): Check => $this->acf($db, $prefix));
+            $checks[] = self::guard('ACF', fn (): Check => $this->acf($db, $prefix, $context));
             $checks[] = self::guard('WooCommerce', fn (): Check => $this->woocommerce($context));
             $checks[] = self::guard('Password hashes', fn (): Check => $this->hashes($db, $base));
         }
@@ -219,17 +222,45 @@ final class Doctor
         return new Check('WordPress', $status, implode('; ', $parts));
     }
 
-    private function acf(Connection $db, string $prefix): Check
+    /**
+     * The field groups in the database, the field definitions PressBridge
+     * finds in all its sources, and whether each local JSON folder exists.
+     * A folder is shown by its last name only, never its full path.
+     */
+    private function acf(Connection $db, string $prefix, Option $context): Check
     {
         $groups = $this->table($db, $prefix, 'posts')->where('post_type', 'acf-field-group')->count();
+        $definitions = FieldDefinitions::forModel($context)->count();
 
-        $detail = match (true) {
-            $groups === 0 => 'no field groups found',
-            $groups === 1 => '1 field group',
-            default => $groups.' field groups',
-        };
+        $parts = [
+            match (true) {
+                $groups === 0 => 'no field groups found',
+                $groups === 1 => '1 field group',
+                default => $groups.' field groups',
+            },
+            $definitions === 1 ? '1 field definition' : $definitions.' field definitions',
+        ];
 
-        return new Check('ACF', Check::INFO, $detail);
+        $status = Check::INFO;
+        $folders = [];
+
+        foreach (Acf::jsonPaths() as $number => $path) {
+            $name = basename(rtrim($path, '/\\'));
+            $name = preg_match('/^[A-Za-z0-9._-]{1,64}$/D', $name) === 1 ? $name : 'folder '.($number + 1);
+
+            if (is_dir($path)) {
+                $folders[] = $name.' found';
+            } else {
+                $folders[] = $name.' missing';
+                $status = Check::WARN;
+            }
+        }
+
+        if ($folders !== []) {
+            $parts[] = 'json_paths: '.implode(', ', $folders);
+        }
+
+        return new Check('ACF', $status, implode('; ', $parts));
     }
 
     private function woocommerce(Option $context): Check

@@ -18,12 +18,13 @@ trait AdvancedCustomFields
      * The ACF reader for this model, created on each access (it is cheap:
      * the meta rows come from the model's meta relation).
      *
-     * @throws AcfDisabled when pressbridge.acf.enabled is false
+     * @throws AcfDisabled when the reader is turned off (pressbridge.acf.enabled
+     *                     or Acf::enable(false))
      */
     public function getAcfAttribute(): Reader
     {
         if (! Acf::enabled()) {
-            throw new AcfDisabled('The ACF reader is turned off (pressbridge.acf.enabled is false).');
+            throw new AcfDisabled('The ACF reader is turned off (pressbridge.acf.enabled is false, or Acf::enable(false) was called).');
         }
 
         return new Reader($this);

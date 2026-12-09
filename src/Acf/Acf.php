@@ -111,10 +111,9 @@ final class Acf
     }
 
     /**
-     * Turns the ACF reader on or off when there is no Laravel config (the
-     * config key pressbridge.acf.enabled wins when it is set).
-     *
-     * @internal for plain PHP setups and tests
+     * Turns the ACF reader on or off in plain PHP. With it off, reading
+     * $model->acf throws AcfDisabled. In Laravel, set pressbridge.acf.enabled
+     * instead: the config key wins when it is set.
      */
     public static function enable(bool $enabled): void
     {

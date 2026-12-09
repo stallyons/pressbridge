@@ -340,8 +340,10 @@ class PostBuilder extends Builder
      * multiple post objects or users): the value is an ID of 1 or more (an
      * int, a string of digits, or a model, whose key is used), matched in its
      * string form s:N:"42"; and its integer form i:42;, so 42 never matches
-     * 142. On MySQL and MariaDB only list values match; on SQLite an integer
-     * ID can also match a list position (i:2; is the third entry's key).
+     * 142. On MySQL and MariaDB only list values match, in lists of digit
+     * IDs: a list holding a non-digit value before the ID does not match. On
+     * SQLite "contains N" can also match any list with more than N entries,
+     * whatever its values (i:N; is also the key of entry N + 1).
      *
      * Every other operator is hasMeta()'s, with its semantics: for example
      * "!=" matches posts that have the field with another value, not posts
