@@ -522,6 +522,49 @@ class OrderTest extends TestCase
     }
 
     /**
+     * @return array<string, array{string}>
+     */
+    public static function outOfRangeTimestamps(): array
+    {
+        return [
+            'past the integer range' => ['99999999999999999999'],
+            'the largest integer' => [(string) PHP_INT_MAX],
+            'sixteen digits' => ['9999999999999999'],
+            'after the year 9999' => ['253402300800'],
+        ];
+    }
+
+    /**
+     * @group TC-104
+     *
+     * @dataProvider outOfRangeTimestamps
+     */
+    #[Group('TC-104')]
+    #[DataProvider('outOfRangeTimestamps')]
+    public function test_an_out_of_range_unix_date_is_null(string $timestamp): void
+    {
+        $this->useStore('posts');
+        $this->order('posts', 79, [], ['_date_paid' => $timestamp, '_date_completed' => $timestamp]);
+
+        $order = $this->find(79);
+
+        $this->assertNull($order->date_paid);
+        $this->assertNull($order->date_completed);
+    }
+
+    /**
+     * @group TC-104
+     */
+    #[Group('TC-104')]
+    public function test_the_string_date_meta_is_read_when_the_unix_one_is_out_of_range(): void
+    {
+        $this->useStore('posts');
+        $this->order('posts', 80, [], ['_date_paid' => '99999999999999999999', '_paid_date' => '2026-01-01 11:24:00']);
+
+        $this->assertDate('2026-01-01 11:24:00', $this->find(80)->date_paid);
+    }
+
+    /**
      * @return array<string, array{string, string}>
      */
     public static function siteTimezones(): array

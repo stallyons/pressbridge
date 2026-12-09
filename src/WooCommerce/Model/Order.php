@@ -36,8 +36,11 @@ use Stallyons\PressBridge\WooCommerce\Support\Payment;
  * - Dates are Carbon instances in UTC; null when missing or zero.
  * - Refunds and placeholder rows are never returned.
  *
- * Filter by customer with Order::query()->customer($userId);
- * Order::customer() is the relation.
+ * Filter by customer with Order::query()->customer($userId) (or
+ * Order::where(...)->customer($userId)); read an order's customer with
+ * $order->customer. A static Order::customer($userId) does not reach the
+ * filter: customer() is the relation method, and PHP refuses to call it
+ * statically ("non-static method").
  *
  * Portions adapted from Corcel (MIT), see THIRD_PARTY_NOTICES.md
  *
@@ -75,6 +78,9 @@ class Order extends Model
     use MetaFields {
         getRelationValue as private metaRelationValue;
     }
+
+    /** 9999-12-31 23:59:59 UTC, the last second a date can hold. */
+    private const MAX_TIMESTAMP = 253402300799;
 
     public $timestamps = false;
 
@@ -424,8 +430,14 @@ class Order extends Model
         if (is_int($timestamp) || is_string($timestamp)) {
             $timestamp = trim((string) $timestamp);
 
-            if ($timestamp !== '' && ctype_digit($timestamp) && (int) $timestamp > 0) {
-                return Carbon::createFromTimestamp((int) $timestamp, $utc);
+            // A positive timestamp up to the end of the year 9999; anything
+            // larger is not a date (and would overflow or not parse).
+            if ($timestamp !== '' && ctype_digit($timestamp) && strlen(ltrim($timestamp, '0')) <= 12) {
+                $seconds = (int) $timestamp;
+
+                if ($seconds > 0 && $seconds <= self::MAX_TIMESTAMP) {
+                    return Carbon::createFromTimestamp($seconds, $utc);
+                }
             }
         }
 
