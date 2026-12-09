@@ -264,7 +264,7 @@ class ProfileFixturesTest extends IntegrationTestCase
         $prefix = $fixture->prefix();
         $woo = $this->woo($label);
         $this->assertIsArray($woo['orders']);
-        $this->assertCount(4, $woo['orders']);
+        $this->assertCount(5, $woo['orders']);
 
         $expected = [];
         $items = [];
@@ -286,8 +286,8 @@ class ProfileFixturesTest extends IntegrationTestCase
         $customers = $woo['customers'];
         $this->assertIsArray($customers);
         $this->assertIsArray($customers['customer1']);
-        $this->assertSame([$customers['customer1']['id'], $customers['customer1']['id'], $customers['customer1']['id'], 0], array_column($expected, 'customer_id'), "{$label}: three customer orders, then a guest order");
-        $this->assertSame([1, 0, 0, 0], array_map(static fn (mixed $order): int => is_array($order) ? count($order['coupons']) : -1, $woo['orders']), "{$label}: only the first order has a coupon");
+        $this->assertSame([$customers['customer1']['id'], $customers['customer1']['id'], $customers['customer1']['id'], 0, $customers['customer1']['id']], array_column($expected, 'customer_id'), "{$label}: three customer orders, a guest order, then the taxed customer order");
+        $this->assertSame([1, 0, 0, 0, 0], array_map(static fn (mixed $order): int => is_array($order) ? count($order['coupons']) : -1, $woo['orders']), "{$label}: only the first order has a coupon");
 
         $hpos = $woo['storage'] === 'hpos' || $woo['sync'];
         $posts = $woo['storage'] === 'posts' || $woo['sync'];
@@ -309,13 +309,23 @@ class ProfileFixturesTest extends IntegrationTestCase
         $this->assertSame($hpos ? $expected : [], $hposRows, "{$label}: orders in {$prefix}wc_orders");
         $this->assertSame($posts ? $expected : [], $postRows, "{$label}: shop_order posts");
 
+        // The manifest records line, shipping, fee and coupon items; the
+        // tax item (the rate's line) belongs to the last, taxed order.
         $itemRows = [];
+        $taxOrders = [];
 
         foreach ($this->rows($pdo, "SELECT order_item_id, order_id, order_item_type, order_item_name FROM `{$prefix}woocommerce_order_items` ORDER BY order_item_id") as $row) {
+            if ($row['order_item_type'] === 'tax') {
+                $taxOrders[] = (int) $row['order_id'];
+
+                continue;
+            }
+
             $itemRows[] = ['id' => (int) $row['order_item_id'], 'order_id' => (int) $row['order_id'], 'type' => $row['order_item_type'], 'name' => $row['order_item_name']];
         }
 
         $this->assertSame($items, $itemRows, "{$label}: order items");
+        $this->assertSame(array_slice(array_column($expected, 'id'), -1), $taxOrders, "{$label}: one tax item, on the taxed order");
     }
 
     /**

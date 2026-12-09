@@ -53,7 +53,7 @@
                 "wc-completed": 1,
                 "wc-on-hold": 1,
                 "wc-pending": 1,
-                "wc-processing": 1
+                "wc-processing": 2
             }
         }
     },
@@ -313,6 +313,11 @@
         "order-january-1-2026-1102-am": {
             "id": 62,
             "status": "wc-pending",
+            "type": "shop_order"
+        },
+        "order-january-1-2026-1105-am": {
+            "id": 65,
+            "status": "wc-processing",
             "type": "shop_order"
         },
         "pb-book-one": {
@@ -823,15 +828,16 @@
             "wc_category_lookup": 3,
             "wc_customer_lookup": 2,
             "wc_order_coupon_lookup": 1,
-            "wc_order_product_lookup": 5,
-            "wc_order_stats": 4,
-            "wc_order_tax_lookup": 0,
+            "wc_order_product_lookup": 6,
+            "wc_order_stats": 5,
+            "wc_order_tax_lookup": 1,
             "wc_product_attributes_lookup": 4,
             "wc_product_meta_lookup": 16
         },
         "orders": [
             {
                 "billing_email": "customer1@pressbridge.test",
+                "cart_tax": "0.00",
                 "coupons": [
                     "pbsave10"
                 ],
@@ -881,12 +887,15 @@
                     }
                 ],
                 "notes": 7,
+                "shipping_tax": "0.00",
                 "shipping_total": "5.00",
                 "status": "completed",
-                "total": "57.00"
+                "total": "57.00",
+                "total_tax": "0.00"
             },
             {
                 "billing_email": "customer1@pressbridge.test",
+                "cart_tax": "0.00",
                 "coupons": [],
                 "currency": "USD",
                 "customer_id": 16,
@@ -907,12 +916,15 @@
                     }
                 ],
                 "notes": 3,
+                "shipping_tax": "0.00",
                 "shipping_total": "0.00",
                 "status": "processing",
-                "total": "10.00"
+                "total": "10.00",
+                "total_tax": "0.00"
             },
             {
                 "billing_email": "customer1@pressbridge.test",
+                "cart_tax": "0.00",
                 "coupons": [],
                 "currency": "USD",
                 "customer_id": 16,
@@ -933,12 +945,15 @@
                     }
                 ],
                 "notes": 4,
+                "shipping_tax": "0.00",
                 "shipping_total": "0.00",
                 "status": "on-hold",
-                "total": "27.00"
+                "total": "27.00",
+                "total_tax": "0.00"
             },
             {
                 "billing_email": "guest@pressbridge.test",
+                "cart_tax": "0.00",
                 "coupons": [],
                 "currency": "USD",
                 "customer_id": 0,
@@ -959,9 +974,46 @@
                     }
                 ],
                 "notes": 0,
+                "shipping_tax": "0.00",
                 "shipping_total": "0.00",
                 "status": "pending",
-                "total": "36.00"
+                "total": "36.00",
+                "total_tax": "0.00"
+            },
+            {
+                "billing_email": "customer1@pressbridge.test",
+                "cart_tax": "1.50",
+                "coupons": [],
+                "currency": "USD",
+                "customer_id": 16,
+                "date_completed": null,
+                "date_created": "2026-01-01 11:05:00",
+                "date_paid": "2026-01-01 11:35:00",
+                "discount_total": "0.00",
+                "id": 65,
+                "items": [
+                    {
+                        "id": 9,
+                        "name": "PB Simple Shirt",
+                        "product_id": 43,
+                        "quantity": 1,
+                        "total": "15.00",
+                        "type": "line_item",
+                        "variation_id": 0
+                    },
+                    {
+                        "id": 11,
+                        "name": "Flat rate",
+                        "total": "5.00",
+                        "type": "shipping"
+                    }
+                ],
+                "notes": 4,
+                "shipping_tax": "0.50",
+                "shipping_total": "5.00",
+                "status": "processing",
+                "total": "22.00",
+                "total_tax": "2.00"
             }
         ],
         "placeholder_posts": 0,
@@ -1100,7 +1152,7 @@
                 "sale_from": null,
                 "sale_price": "15.00",
                 "sale_to": null,
-                "stock": 48,
+                "stock": 47,
                 "stock_status": "instock",
                 "type": "simple"
             },
