@@ -19,7 +19,7 @@ use Stallyons\PressBridge\WooCommerce\Model\Order;
 class QueryBudgetTest extends BenchmarkTestCase
 {
     /**
-     * Queries for withDetails() plus items and customer, whatever the
+     * Queries for withDetails() plus items and the customer's meta, whatever the
      * number of orders (measured on the committed fixtures). HPOS reads two
      * more tables than posts storage: operational data and addresses.
      */
@@ -121,14 +121,14 @@ class QueryBudgetTest extends BenchmarkTestCase
         $this->connectTo($label);
 
         // Warm up once, so one-off lookups (the storage detection) are not counted.
-        $all = Order::withDetails()->with(['items', 'customer'])->get();
+        $all = Order::withDetails()->with(['items', 'customer.meta'])->get();
         $this->assertGreaterThan(1, $all->count(), "{$label}: the fixture has several orders");
 
         $one = $this->countQueries(static function (): void {
-            Order::withDetails()->with(['items', 'customer'])->limit(1)->get()->toArray();
+            Order::withDetails()->with(['items', 'customer.meta'])->limit(1)->get()->toArray();
         });
         $every = $this->countQueries(static function (): void {
-            Order::withDetails()->with(['items', 'customer'])->get()->toArray();
+            Order::withDetails()->with(['items', 'customer.meta'])->get()->toArray();
         });
 
         $this->assertSame($one, $every, "{$label}: 1 order took {$one} queries, {$all->count()} orders took {$every}");

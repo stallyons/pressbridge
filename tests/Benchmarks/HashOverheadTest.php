@@ -100,6 +100,7 @@ class HashOverheadTest extends BenchmarkTestCase
         }
 
         if (strpos($hash, '$P$') === 0) {
+            // The package's own phpass: this row measures the hasher's dispatch overhead only.
             return static fn (string $plain, string $hash): bool => Phpass::check($plain, $hash);
         }
 
