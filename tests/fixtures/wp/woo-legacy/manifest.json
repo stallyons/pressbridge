@@ -30,10 +30,10 @@
             },
             "product": {
                 "draft": 1,
-                "publish": 7
+                "publish": 11
             },
             "product_variation": {
-                "publish": 2
+                "publish": 4
             },
             "revision": {
                 "inherit": 3
@@ -159,7 +159,7 @@
                     "type": "post_type"
                 },
                 {
-                    "id": 53,
+                    "id": 59,
                     "object": "product_cat",
                     "object_id": 34,
                     "order": 11,
@@ -259,7 +259,7 @@
                     "url": "http://pressbridge.test/?p=12"
                 },
                 {
-                    "id": 53,
+                    "id": 59,
                     "object": "product_cat",
                     "object_id": 34,
                     "order": 9,
@@ -286,23 +286,23 @@
     },
     "php": "7.3.33",
     "posts": {
-        "order-january-1-2026-1048-am": {
-            "id": 48,
+        "order-january-1-2026-1054-am": {
+            "id": 54,
             "status": "wc-completed",
             "type": "shop_order"
         },
-        "order-january-1-2026-1049-am": {
-            "id": 49,
+        "order-january-1-2026-1055-am": {
+            "id": 55,
             "status": "wc-processing",
             "type": "shop_order"
         },
-        "order-january-1-2026-1050-am": {
-            "id": 50,
+        "order-january-1-2026-1056-am": {
+            "id": 56,
             "status": "wc-on-hold",
             "type": "shop_order"
         },
-        "order-january-1-2026-1051-am": {
-            "id": 51,
+        "order-january-1-2026-1057-am": {
+            "id": 57,
             "status": "wc-pending",
             "type": "shop_order"
         },
@@ -342,7 +342,7 @@
             "type": "post"
         },
         "pb-draft-product": {
-            "id": 52,
+            "id": 58,
             "status": "draft",
             "type": "product"
         },
@@ -355,6 +355,11 @@
             "id": 13,
             "status": "future",
             "type": "post"
+        },
+        "pb-future-sale-scarf": {
+            "id": 48,
+            "status": "publish",
+            "type": "product"
         },
         "pb-grouped-child-one": {
             "id": 42,
@@ -376,10 +381,20 @@
             "status": "trash",
             "type": "page"
         },
+        "pb-open-sale-scarf": {
+            "id": 49,
+            "status": "publish",
+            "type": "product"
+        },
         "pb-parent-page": {
             "id": 17,
             "status": "publish",
             "type": "page"
+        },
+        "pb-past-sale-scarf": {
+            "id": 47,
+            "status": "publish",
+            "type": "product"
         },
         "pb-post-blocks": {
             "id": 11,
@@ -426,6 +441,21 @@
             "status": "trash",
             "type": "post"
         },
+        "pb-variable-sale-shirt": {
+            "id": 50,
+            "status": "publish",
+            "type": "product"
+        },
+        "pb-variable-sale-shirt-blue": {
+            "id": 52,
+            "status": "publish",
+            "type": "product_variation"
+        },
+        "pb-variable-sale-shirt-red": {
+            "id": 51,
+            "status": "publish",
+            "type": "product_variation"
+        },
         "pb-variable-shirt": {
             "id": 39,
             "status": "publish",
@@ -442,7 +472,7 @@
             "type": "product_variation"
         },
         "pbsave10": {
-            "id": 47,
+            "id": 53,
             "status": "publish",
             "type": "shop_coupon"
         }
@@ -762,7 +792,7 @@
             "pbsave10": {
                 "amount": "10.00",
                 "discount_type": "percent",
-                "id": 47,
+                "id": 53,
                 "usage_count": 2
             }
         },
@@ -776,7 +806,7 @@
         },
         "hpos_tables": [],
         "lookup": {
-            "wc_product_meta_lookup": 10
+            "wc_product_meta_lookup": 16
         },
         "orders": [
             {
@@ -786,11 +816,11 @@
                 ],
                 "currency": "USD",
                 "customer_id": 16,
-                "date_completed": "2026-01-01 11:48:00",
-                "date_created": "2026-01-01 10:48:00",
-                "date_paid": "2026-01-01 11:18:00",
+                "date_completed": "2026-01-01 11:54:00",
+                "date_created": "2026-01-01 10:54:00",
+                "date_paid": "2026-01-01 11:24:00",
                 "discount_total": "5.50",
-                "id": 48,
+                "id": 54,
                 "items": [
                     {
                         "id": 1,
@@ -840,10 +870,10 @@
                 "currency": "USD",
                 "customer_id": 16,
                 "date_completed": null,
-                "date_created": "2026-01-01 10:49:00",
-                "date_paid": "2026-01-01 11:19:00",
+                "date_created": "2026-01-01 10:55:00",
+                "date_paid": "2026-01-01 11:25:00",
                 "discount_total": "0.00",
-                "id": 49,
+                "id": 55,
                 "items": [
                     {
                         "id": 6,
@@ -866,10 +896,10 @@
                 "currency": "USD",
                 "customer_id": 16,
                 "date_completed": null,
-                "date_created": "2026-01-01 10:50:00",
+                "date_created": "2026-01-01 10:56:00",
                 "date_paid": null,
                 "discount_total": "0.00",
-                "id": 50,
+                "id": 56,
                 "items": [
                     {
                         "id": 7,
@@ -892,10 +922,10 @@
                 "currency": "USD",
                 "customer_id": 0,
                 "date_completed": null,
-                "date_created": "2026-01-01 10:51:00",
+                "date_created": "2026-01-01 10:57:00",
                 "date_paid": null,
                 "discount_total": "0.00",
-                "id": 51,
+                "id": 57,
                 "items": [
                     {
                         "id": 8,
@@ -916,104 +946,256 @@
         "placeholder_posts": 0,
         "products": {
             "PB-CHILD-1": {
+                "attributes": {},
                 "children": [],
                 "id": 42,
+                "on_sale": false,
                 "parent": 0,
                 "price": "10.00",
                 "regular_price": "10.00",
+                "sale_from": null,
                 "sale_price": "",
+                "sale_to": null,
                 "stock": null,
                 "stock_status": "instock",
                 "type": "simple"
             },
             "PB-CHILD-2": {
+                "attributes": {},
                 "children": [],
                 "id": 43,
+                "on_sale": false,
                 "parent": 0,
                 "price": "12.00",
                 "regular_price": "12.00",
+                "sale_from": null,
                 "sale_price": "",
+                "sale_to": null,
                 "stock": null,
                 "stock_status": "instock",
                 "type": "simple"
             },
             "PB-EXTERNAL": {
+                "attributes": {},
                 "children": [],
                 "id": 45,
+                "on_sale": false,
                 "parent": 0,
                 "price": "30.00",
                 "regular_price": "30.00",
+                "sale_from": null,
                 "sale_price": "",
+                "sale_to": null,
                 "stock": null,
                 "stock_status": "instock",
                 "type": "external"
             },
             "PB-GROUPED": {
+                "attributes": {},
                 "children": [
                     42,
                     43
                 ],
                 "id": 44,
+                "on_sale": false,
                 "parent": 0,
                 "price": "10.00",
                 "regular_price": "",
+                "sale_from": null,
                 "sale_price": "",
+                "sale_to": null,
                 "stock": null,
                 "stock_status": "instock",
                 "type": "grouped"
             },
             "PB-OOS": {
+                "attributes": {},
                 "children": [],
                 "id": 46,
+                "on_sale": false,
                 "parent": 0,
                 "price": "8.00",
                 "regular_price": "8.00",
+                "sale_from": null,
                 "sale_price": "",
+                "sale_to": null,
                 "stock": 0,
                 "stock_status": "outofstock",
                 "type": "simple"
             },
+            "PB-SALE-FUTURE": {
+                "attributes": {},
+                "children": [],
+                "id": 48,
+                "on_sale": false,
+                "parent": 0,
+                "price": "40.00",
+                "regular_price": "40.00",
+                "sale_from": "4070908800",
+                "sale_price": "30.00",
+                "sale_to": "4070995200",
+                "stock": null,
+                "stock_status": "instock",
+                "type": "simple"
+            },
+            "PB-SALE-OPEN": {
+                "attributes": {},
+                "children": [],
+                "id": 49,
+                "on_sale": true,
+                "parent": 0,
+                "price": "30.00",
+                "regular_price": "40.00",
+                "sale_from": null,
+                "sale_price": "30.00",
+                "sale_to": "4102358400",
+                "stock": null,
+                "stock_status": "instock",
+                "type": "simple"
+            },
+            "PB-SALE-PAST": {
+                "attributes": {},
+                "children": [],
+                "id": 47,
+                "on_sale": false,
+                "parent": 0,
+                "price": "40.00",
+                "regular_price": "40.00",
+                "sale_from": "946684800",
+                "sale_price": "30.00",
+                "sale_to": "946771200",
+                "stock": null,
+                "stock_status": "instock",
+                "type": "simple"
+            },
             "PB-SIMPLE": {
+                "attributes": {},
                 "children": [],
                 "id": 38,
+                "on_sale": true,
                 "parent": 0,
                 "price": "15.00",
                 "regular_price": "20.00",
+                "sale_from": null,
                 "sale_price": "15.00",
+                "sale_to": null,
                 "stock": 48,
                 "stock_status": "instock",
                 "type": "simple"
             },
             "PB-VARIABLE": {
+                "attributes": {
+                    "pa_color": [
+                        "blue",
+                        "red"
+                    ]
+                },
                 "children": [],
                 "id": 39,
+                "on_sale": false,
                 "parent": 0,
                 "price": "25.00",
                 "regular_price": "",
+                "sale_from": null,
                 "sale_price": "",
+                "sale_to": null,
                 "stock": null,
                 "stock_status": "instock",
                 "type": "variable"
             },
             "PB-VARIABLE-BLUE": {
+                "attributes": {
+                    "pa_color": [
+                        "blue"
+                    ]
+                },
                 "children": [],
                 "id": 41,
+                "on_sale": false,
                 "parent": 39,
                 "price": "27.00",
                 "regular_price": "27.00",
+                "sale_from": null,
                 "sale_price": "",
+                "sale_to": null,
                 "stock": 4,
                 "stock_status": "instock",
                 "type": "variation"
             },
             "PB-VARIABLE-RED": {
+                "attributes": {
+                    "pa_color": [
+                        "red"
+                    ]
+                },
                 "children": [],
                 "id": 40,
+                "on_sale": false,
                 "parent": 39,
                 "price": "25.00",
                 "regular_price": "25.00",
+                "sale_from": null,
                 "sale_price": "",
+                "sale_to": null,
                 "stock": 9,
+                "stock_status": "instock",
+                "type": "variation"
+            },
+            "PB-VARIABLE-SALE": {
+                "attributes": {
+                    "pa_color": [
+                        "blue",
+                        "red"
+                    ]
+                },
+                "children": [],
+                "id": 50,
+                "on_sale": true,
+                "parent": 0,
+                "price": "45.00",
+                "regular_price": "",
+                "sale_from": null,
+                "sale_price": "",
+                "sale_to": null,
+                "stock": null,
+                "stock_status": "instock",
+                "type": "variable"
+            },
+            "PB-VARIABLE-SALE-BLUE": {
+                "attributes": {
+                    "pa_color": [
+                        "blue"
+                    ]
+                },
+                "children": [],
+                "id": 52,
+                "on_sale": false,
+                "parent": 50,
+                "price": "50.00",
+                "regular_price": "50.00",
+                "sale_from": null,
+                "sale_price": "",
+                "sale_to": null,
+                "stock": null,
+                "stock_status": "instock",
+                "type": "variation"
+            },
+            "PB-VARIABLE-SALE-RED": {
+                "attributes": {
+                    "pa_color": [
+                        "red"
+                    ]
+                },
+                "children": [],
+                "id": 51,
+                "on_sale": true,
+                "parent": 50,
+                "price": "45.00",
+                "regular_price": "50.00",
+                "sale_from": null,
+                "sale_price": "45.00",
+                "sale_to": null,
+                "stock": null,
                 "stock_status": "instock",
                 "type": "variation"
             }

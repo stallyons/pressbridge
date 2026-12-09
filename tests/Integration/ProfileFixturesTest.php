@@ -340,7 +340,9 @@ class ProfileFixturesTest extends IntegrationTestCase
             $this->assertSame($rows, (int) $count[0]['n'], "{$label}: {$table} rows");
         }
 
-        $this->assertSame(10, $lookup['wc_product_meta_lookup'] ?? null, "{$label}: every product (the draft one included) and variation has a meta lookup row");
+        $products = $this->woo($label)['products'];
+        $this->assertIsArray($products);
+        $this->assertSame(count($products) + 1, $lookup['wc_product_meta_lookup'] ?? null, "{$label}: every product (the draft one included) and variation has a meta lookup row");
 
         if (array_key_exists('wc_customer_lookup', $lookup)) {
             $this->assertGreaterThan(0, $lookup['wc_customer_lookup'], "{$label}: customer lookup is populated");
@@ -359,7 +361,10 @@ class ProfileFixturesTest extends IntegrationTestCase
         $products = $this->woo($label)['products'];
         $this->assertIsArray($products);
         $this->assertSame(
-            ['PB-CHILD-1', 'PB-CHILD-2', 'PB-EXTERNAL', 'PB-GROUPED', 'PB-OOS', 'PB-SIMPLE', 'PB-VARIABLE', 'PB-VARIABLE-BLUE', 'PB-VARIABLE-RED'],
+            [
+                'PB-CHILD-1', 'PB-CHILD-2', 'PB-EXTERNAL', 'PB-GROUPED', 'PB-OOS', 'PB-SALE-FUTURE', 'PB-SALE-OPEN', 'PB-SALE-PAST', 'PB-SIMPLE',
+                'PB-VARIABLE', 'PB-VARIABLE-BLUE', 'PB-VARIABLE-RED', 'PB-VARIABLE-SALE', 'PB-VARIABLE-SALE-BLUE', 'PB-VARIABLE-SALE-RED',
+            ],
             (function (array $skus): array {
                 sort($skus);
 
@@ -367,7 +372,7 @@ class ProfileFixturesTest extends IntegrationTestCase
             })(array_keys($products))
         );
 
-        $sql = "SELECT s.meta_value AS sku, p.ID, p.post_type, p.post_parent, t.slug AS product_type, r.meta_value AS regular_price, sp.meta_value AS sale_price, k.meta_value AS stock
+        $sql = "SELECT s.meta_value AS sku, p.ID, p.post_type, p.post_parent, t.slug AS product_type, r.meta_value AS regular_price, sp.meta_value AS sale_price, k.meta_value AS stock, sf.meta_value AS sale_from, st.meta_value AS sale_to
             FROM `{$prefix}postmeta` s
             JOIN `{$prefix}posts` p ON p.ID = s.post_id
             LEFT JOIN `{$prefix}term_relationships` tr ON tr.object_id = p.ID AND tr.term_taxonomy_id IN (SELECT term_taxonomy_id FROM `{$prefix}term_taxonomy` WHERE taxonomy = 'product_type')
@@ -376,6 +381,8 @@ class ProfileFixturesTest extends IntegrationTestCase
             LEFT JOIN `{$prefix}postmeta` r ON r.post_id = p.ID AND r.meta_key = '_regular_price'
             LEFT JOIN `{$prefix}postmeta` sp ON sp.post_id = p.ID AND sp.meta_key = '_sale_price'
             LEFT JOIN `{$prefix}postmeta` k ON k.post_id = p.ID AND k.meta_key = '_stock'
+            LEFT JOIN `{$prefix}postmeta` sf ON sf.post_id = p.ID AND sf.meta_key = '_sale_price_dates_from'
+            LEFT JOIN `{$prefix}postmeta` st ON st.post_id = p.ID AND st.meta_key = '_sale_price_dates_to'
             WHERE s.meta_key = '_sku' AND s.meta_value LIKE 'PB-%'";
 
         $actual = [];
@@ -408,12 +415,28 @@ class ProfileFixturesTest extends IntegrationTestCase
             if ($product['stock'] !== null) {
                 $this->assertSame($product['stock'], (int) $row['stock'], "{$label}: {$sku} stock");
             }
+
+            $this->assertIsBool($product['on_sale'], "{$label}: {$sku} on sale");
+            $this->assertSame($product['sale_from'], $row['sale_from'], "{$label}: {$sku} raw sale start");
+            $this->assertSame($product['sale_to'], $row['sale_to'], "{$label}: {$sku} raw sale end");
+            $this->assertIsArray($product['attributes'], "{$label}: {$sku} attributes");
         }
 
         $this->assertSame($products['PB-VARIABLE']['id'] ?? null, $products['PB-VARIABLE-RED']['parent'] ?? null);
         $this->assertSame([$products['PB-CHILD-1']['id'] ?? null, $products['PB-CHILD-2']['id'] ?? null], $products['PB-GROUPED']['children'] ?? null);
         $this->assertSame('outofstock', $products['PB-OOS']['stock_status'] ?? null);
         $this->assertSame('15.00', $products['PB-SIMPLE']['sale_price'] ?? null, "{$label}: PB-SIMPLE is on sale");
+
+        // Scheduled sales, as WooCommerce itself reports them.
+        $expected = ['PB-SALE-PAST' => false, 'PB-SALE-FUTURE' => false, 'PB-SALE-OPEN' => true, 'PB-SIMPLE' => true, 'PB-VARIABLE' => false, 'PB-VARIABLE-SALE' => true, 'PB-VARIABLE-SALE-RED' => true, 'PB-VARIABLE-SALE-BLUE' => false];
+        $onSale = [];
+        foreach (array_keys($expected) as $sku) {
+            $onSale[$sku] = $products[$sku]['on_sale'] ?? null;
+        }
+        $this->assertSame($expected, $onSale, "{$label}: on sale");
+        $this->assertNull($products['PB-SALE-OPEN']['sale_from'] ?? null, "{$label}: PB-SALE-OPEN has no sale start");
+        $this->assertSame(['pa_color' => ['blue', 'red']], $products['PB-VARIABLE-SALE']['attributes'] ?? null, "{$label}: PB-VARIABLE-SALE attributes");
+        $this->assertSame(['pa_color' => ['red']], $products['PB-VARIABLE-SALE-RED']['attributes'] ?? null, "{$label}: PB-VARIABLE-SALE-RED attributes");
     }
 
     /**
