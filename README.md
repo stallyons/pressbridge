@@ -287,7 +287,7 @@ Please report vulnerabilities privately; see [SECURITY.md](SECURITY.md). Don't o
 
 ## Need help with Laravel and WordPress?
 
-PressBridge is built and maintained by [STALLYONS TECHNOLOGIES](https://www.stallyons.com/?utm_source=github&utm_medium=readme&utm_campaign=pressbridge). We build Laravel and WordPress applications: headless WordPress and WooCommerce, integrations between the two, and moves from WordPress to Laravel. If you need this built, or want priority help with PressBridge, [get in touch](https://www.stallyons.com/?utm_source=github&utm_medium=readme&utm_campaign=pressbridge).
+PressBridge is built and maintained by [STALLYONS TECHNOLOGIES](https://www.stallyons.com/?utm_source=github&utm_medium=readme&utm_campaign=pressbridge). We build Laravel and WordPress applications: headless WordPress and WooCommerce, integrations between the two, and moves from WordPress to Laravel. If you need this built, or want priority help with PressBridge, [get in touch](https://www.stallyons.com/?utm_source=github&utm_medium=readme&utm_campaign=pressbridge) or email [hello@stallyons.com](mailto:hello@stallyons.com).
 
 ## Credits
 
