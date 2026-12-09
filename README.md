@@ -1212,7 +1212,7 @@ PRESSBRIDGE_BENCHMARKS=1 PRESSBRIDGE_REQUIRE_DB=1 composer benchmarks
 
 ```bash
 composer roundtrip 7.1                     # needs Docker; starts the database and the WP-CLI container
-composer roundtrip 4.4 -- --db=mysql:8.4   # another local database service
+composer roundtrip 7.1 -- --db=mysql:8.4   # another local database service
 ```
 
 Both run in CI on every push to `develop`.
