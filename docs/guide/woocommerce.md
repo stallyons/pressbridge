@@ -32,6 +32,8 @@ $product->groupedProducts(); // a grouped product's products, in stored order (e
 $product->product_url;    // an external product's link; button_text is its button label
 ```
 
+The price, stock, shipping and tax fields come from the `ProductPricing` trait, which `Product` and `ProductVariation` share. Product queries are `ProductBuilder` instances: the post scopes plus `productType()` and `productTypeIn()`.
+
 **Models:** `Product`, `ProductVariation`, `ProductAttribute`, and the taxonomies `ProductCategory`, `ProductTag` and `ProductType`, all in `Stallyons\PressBridge\WooCommerce\Model`.
 
 **Filtering by product type:** `productType('variable')` and `productTypeIn(['simple', 'external'])`. `type()` and `typeIn()` stay the post type filters they are on every post.
@@ -100,7 +102,7 @@ $order->items;            // the order's items; billing_address and shipping_add
 $order->getMeta('_billing_address_index'); // any other field kept in order meta
 ```
 
-**Scopes:** `status('completed')` (with or without `wc-`, or a list), the status shortcuts `completed()`, `processing()`, `onHold()`, `pending()`, `cancelled()`, `failed()` and `refunded()`, `customer($userId)`, and `latest()` / `oldest()`, which order by the creation date when no column is given. Refunds and the placeholder posts WooCommerce writes on HPOS stores are never returned. A placeholder post has the same ID as its order, so don't join orders to `wp_posts` by ID on an HPOS store.
+**Scopes** (order queries are `OrderBuilder` instances): `status('completed')` (with or without `wc-`, or a list), the status shortcuts `completed()`, `processing()`, `onHold()`, `pending()`, `cancelled()`, `failed()` and `refunded()`, `customer($userId)`, and `latest()` / `oldest()`, which order by the creation date when no column is given. Refunds and the placeholder posts WooCommerce writes on HPOS stores are never returned. A placeholder post has the same ID as its order, so don't join orders to `wp_posts` by ID on an HPOS store.
 
 Filter by customer with `Order::query()->customer($userId)` (or after another scope: `Order::completed()->customer($userId)`). A static `Order::customer($userId)` doesn't work: `customer()` is the relation method, and PHP refuses to call it statically. Read an order's customer with `$order->customer`.
 
@@ -125,7 +127,7 @@ On an HPOS store with compatibility sync turned on, `posts` reads the synced pos
 
 **Money:** amounts are decimal strings rounded to the store's price decimals (option `woocommerce_price_num_decimals`, 2 when missing), so both storages give `"57.00"` where one stores `57.00000000` and the other `57.00`. A missing or non-numeric amount is null. The stored value stays reachable with `getMeta('_order_total')` on posts and `getRawOriginal('total_amount')` on HPOS.
 
-**Meta:** which fields are meta depends on the storage. On HPOS most fields are columns (`_order_key`, `_billing_city` and the other addresses live in `wc_orders`, `wc_order_operational_data` and `wc_order_addresses`), so `getMeta()` reads only what WooCommerce left in `wc_orders_meta`, such as `_billing_address_index`. Prefer the accessors.
+**Meta:** which fields are meta depends on the storage. On HPOS most fields are columns (`_order_key`, `_billing_city` and the other addresses live in `wc_orders`, `wc_order_operational_data` and `wc_order_addresses`), so `getMeta()` reads only what WooCommerce left in `wc_orders_meta` (as `OrderMeta` rows), such as `_billing_address_index`. Prefer the accessors.
 
 **Empty values:** `currency`, `billing_email`, `customer_note` and the payment fields are null when empty. HPOS stores `''` where classic storage stores nothing, and both read the same.
 

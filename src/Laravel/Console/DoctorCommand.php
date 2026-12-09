@@ -20,6 +20,10 @@ class DoctorCommand extends Command
     /** @var string */
     protected $description = 'Check the WordPress database connection, tables and data formats (read-only; never prints secrets)';
 
+    /**
+     * Prints the doctor report as a table. Returns 1 when a check failed,
+     * otherwise 0.
+     */
     public function handle(): int
     {
         $connection = $this->option('connection');

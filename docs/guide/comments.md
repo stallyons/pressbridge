@@ -22,14 +22,15 @@ $comment->parent;                               // the comment it replies to (al
 $comment->replies;                              // direct replies, any status
 $comment->user;                                 // the registered User who wrote it (null for visitors)
 $comment->isApproved(); $comment->isReply(); $comment->hasReplies();
-$comment->meta;                                 // commentmeta; saveMeta(), createMeta() and deleteMeta() work as on posts
+$comment->meta;                                 // CommentMeta rows; saveMeta(), createMeta() and deleteMeta() work as on posts
 $user->comments;                                // a User's comments
 ```
 
+- Comment queries are `CommentBuilder` instances, so these scopes work on `Comment::query()` and through relations such as `$post->comments()`.
 - `inTrash()` matches trashed comments. It is not called `trashed()` because Laravel's soft deletes own that name.
 - `ofType('comment')` matches only rows stored as `comment`. Databases from before WordPress 5.5 may store `''` for plain comments, so use `ofType(['comment', ''])` there.
 
-`Comment::compose()` writes a comment the way WordPress writes one and keeps the post's `comment_count` right:
+`Comment::compose()` returns a `CommentComposer`, which writes a comment the way WordPress writes one and keeps the post's `comment_count` right:
 
 ```php
 $comment = Comment::compose()

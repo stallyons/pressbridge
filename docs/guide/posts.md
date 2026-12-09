@@ -18,6 +18,8 @@ foreach ($posts as $post) {
 }
 ```
 
+The date columns (`post_date`, `post_date_gmt`, `post_modified`, `post_modified_gmt`) use the `WordPressDate` cast (`Stallyons\PressBridge\Casts\WordPressDate`): they read as `Carbon` in the app's timezone, or `null` for WordPress's "no date" value `0000-00-00 00:00:00`, and are written as `Y-m-d H:i:s`. Put it in `$casts` for other WordPress date columns in your own models.
+
 ## Scopes
 
 ```php
@@ -48,9 +50,11 @@ Video::published()->get();                      // only video rows
 Post::registerPostType('video', Video::class);  // or 'post_types' => ['video' => Video::class] in config/pressbridge.php
 ```
 
+Attribute aliases such as `title` (for `post_title`) come from the `Aliases` trait. Add your own in a `protected static $aliases` array (`['headline' => 'post_title']`) or with `Video::addAlias('headline', 'post_title')`; subclasses inherit them.
+
 ## Creating and updating posts
 
-`Post::compose()` writes a post the way WordPress would, with its terms, featured image and meta, in one call:
+`Post::compose()` returns a `PostComposer`, which writes a post the way WordPress would, with its terms, featured image and meta, in one call:
 
 ```php
 $post = Post::compose()

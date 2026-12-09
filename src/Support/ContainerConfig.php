@@ -10,6 +10,8 @@ use Illuminate\Contracts\Config\Repository;
 /**
  * The application's config repository, or null when there is none (plain
  * Capsule use, without Laravel's config).
+ *
+ * @internal
  */
 final class ContainerConfig
 {

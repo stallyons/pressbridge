@@ -48,6 +48,7 @@ $genre->term_id = 7;
 $genre->save();                                 // the taxonomy column is filled with "genre"
 ```
 
+- Taxonomy queries are `TaxonomyBuilder` instances, which add the `category()`, `menu()`, `name()`, `slug()`, `term()` and `childrenOf()` scopes.
 - The constraint is a global scope named `taxonomy` (`Taxonomy::SCOPE`), so it also applies through relations and eager loading.
 - `Taxonomy::slug('news')` and `Taxonomy::query()->term('news')` filter by term slug. Call `term()` on a query, not statically: `Taxonomy::term(...)` would call the `term()` relation, as it does in Corcel.
 - `$taxonomy->parent` is the `parent` column (the parent term's `term_id`, `0` at the top). The parent model is `$taxonomy->parent()->first()`, or `$taxonomy->getRelation('parent')` after `with('parent')`. Eager-loading `parent` puts the model under the `parent` key of `toArray()`, as in Laravel.
@@ -82,7 +83,7 @@ Post::notInCategories('sport')->get();          // in none of them
 Post::published()->byAuthors([1, 2])->notByAuthors(3)->get();
 ```
 
-- The tree follows the `parent` column, which holds the parent term's `term_id`. `parent()` and `children()` stay in the row's taxonomy and return the row's class, so a `Category` has `Category` children. They can be eager-loaded (`Category::with('children')`).
+- The tree follows the `parent` column, which holds the parent term's `term_id`. `parent()` and `children()` stay in the row's taxonomy and return the row's class, so a `Category` has `Category` children. They can be eager-loaded (`Category::with('children')`). `parent()` returns a `TaxonomyParent` (a Laravel `BelongsTo`) and `children()` a `TaxonomyChildren` (a `HasMany`); both match on the taxonomy as well as the `term_id`.
 - `ancestors()` and `descendants()` run one query per level and return a collection of the row's class. They stop at a cycle, a missing parent, or after 100 levels.
 - `childrenOf()` given a model matches only that model's taxonomy. Given an `int` (a `term_id`), it matches children in **every** taxonomy, because a term can sit in several; chain `category()` or start from a taxonomy class to narrow it.
 - `whereMeta()` is another name for `hasMeta()`, on posts and terms. `Term::inTaxonomy()` takes one taxonomy or a list; a term in several of them appears once.

@@ -170,16 +170,27 @@ class Comment extends Model
         return $this->belongsTo(User::class, 'user_id');
     }
 
+    /**
+     * Whether comment_approved is "1"; pending, spam and trashed comments
+     * are not approved.
+     */
     public function isApproved(): bool
     {
         return (string) $this->getAttribute('comment_approved') === '1';
     }
 
+    /**
+     * Whether the comment answers another comment (comment_parent is set).
+     */
     public function isReply(): bool
     {
         return (int) $this->getAttribute('comment_parent') > 0;
     }
 
+    /**
+     * Whether any comment replies to this one, whatever its status. Loads
+     * the replies relation when it is not loaded yet.
+     */
     public function hasReplies(): bool
     {
         return $this->replies->count() > 0;

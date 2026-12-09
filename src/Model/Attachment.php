@@ -191,6 +191,9 @@ class Attachment extends Post
         return implode(', ', $candidates);
     }
 
+    /**
+     * Whether the attachment's MIME type is an image/* type.
+     */
     public function isImage(): bool
     {
         return str_starts_with($this->mimeType() ?? '', 'image/');

@@ -38,6 +38,7 @@ trait ProductPricing
         return $this->scalarMeta('_price');
     }
 
+    /** The price before any sale (meta _regular_price), as stored. */
     public function getRegularPriceAttribute(): ?string
     {
         return $this->scalarMeta('_regular_price');
@@ -60,6 +61,7 @@ trait ProductPricing
         return $this->onSaleByOwnPrices();
     }
 
+    /** The stock-keeping unit (meta _sku), as stored. */
     public function getSkuAttribute(): ?string
     {
         return $this->scalarMeta('_sku');
@@ -71,36 +73,43 @@ trait ProductPricing
         return $this->scalarMeta('_tax_status');
     }
 
+    /** Whether _tax_status is "taxable"; "shipping" and "none" are not. */
     public function getIsTaxableAttribute(): bool
     {
         return $this->scalarMeta('_tax_status') === 'taxable';
     }
 
+    /** The weight (meta _weight) in the store's weight unit, as stored. */
     public function getWeightAttribute(): ?string
     {
         return $this->scalarMeta('_weight');
     }
 
+    /** The length (meta _length) in the store's dimension unit, as stored. */
     public function getLengthAttribute(): ?string
     {
         return $this->scalarMeta('_length');
     }
 
+    /** The width (meta _width) in the store's dimension unit, as stored. */
     public function getWidthAttribute(): ?string
     {
         return $this->scalarMeta('_width');
     }
 
+    /** The height (meta _height) in the store's dimension unit, as stored. */
     public function getHeightAttribute(): ?string
     {
         return $this->scalarMeta('_height');
     }
 
+    /** Whether _virtual is "yes" (nothing to ship). */
     public function getIsVirtualAttribute(): bool
     {
         return $this->scalarMeta('_virtual') === 'yes';
     }
 
+    /** Whether _downloadable is "yes". */
     public function getIsDownloadableAttribute(): bool
     {
         return $this->scalarMeta('_downloadable') === 'yes';
@@ -112,6 +121,7 @@ trait ProductPricing
         return $this->scalarMeta('_stock');
     }
 
+    /** Whether _stock_status is "instock"; "onbackorder" does not count. */
     public function getInStockAttribute(): bool
     {
         return $this->scalarMeta('_stock_status') === 'instock';

@@ -43,6 +43,7 @@ $user->assignRole('author');                    // returns the user
 $user->removeRole('editor')->assignRole('contributor');
 ```
 
+- These methods come from the `HasRoles` trait, which `User` uses; a model of your own on the users table can use it too.
 - Roles come from the site's `<prefix>user_roles` option, and the user's roles and own capabilities from the `<prefix>capabilities` usermeta row, as WordPress stores them. Custom roles work the same way as the built-in ones.
 - `capabilities()` merges, in this order: the capabilities of each role held (a later role overrides an earlier one), then the user's own entries, which override the roles. A role the user holds is a capability too, so `hasCapability('editor')` is true for an editor. An entry stored as `false` denies the capability even when a role grants it.
 - `roles()` and `hasRole()` list only roles that are still defined. A role that was deleted from the site is left out, but its name still counts as one of the user's own entries in `capabilities()`.
@@ -114,6 +115,7 @@ WordPress 6.8 and later upgrade phpass hashes to `$wp$2y$` at the user's next lo
 - `make()` trims surrounding whitespace, as WordPress does. `check()` does not, so pass what the user typed after trimming it yourself if you want the same behaviour.
 - Passwords are limited to 4,096 bytes: `make()` throws an `InvalidArgumentException`, and `check()` returns `false` for a longer value in every format.
 - The `$options` argument of `make()` is ignored. The bcrypt cost is PHP's default, as in WordPress.
+- Two formats are also available on their own, in `Stallyons\PressBridge\Hashing`, each with static `hash()` and `check()` methods: `Phpass` for portable phpass (`$P$`, `$H$`), and `FastHash` for the `$generic$` hash WordPress 6.8+ uses for application passwords (meant for long random secrets, never for passwords people choose; it needs sodium, see below).
 
 ## Logging in Laravel users
 
@@ -134,6 +136,7 @@ Auth::attempt(['email' => 'jane@example.com', 'password' => 'secret']);        /
 Auth::attempt(['username' => 'jane', 'password' => 'secret'], $remember);      // login name, or the email as a fallback
 ```
 
+- The `pressbridge` driver is `AuthUserProvider` (`Stallyons\PressBridge\Laravel\Auth\AuthUserProvider`). It takes the provider's config array, so `new AuthUserProvider(['model' => User::class])` works outside `config/auth.php` too.
 - Credential keys: `email` / `user_email`, `username` / `login` / `user_login`, `ID` / `id`, and a closure. Any other key throws an `InvalidArgumentException` (it is not silently dropped, so an `'active' => 1` constraint can't go missing).
 - Remember-me tokens are stored in the usermeta row `pressbridge_remember_token`, because the WordPress users table has no `remember_token` column. The users row is never touched.
 - Each remember-me token is bound to the user's password hash. When the password changes, in Laravel or in WordPress, the token stops working and the user logs in again, as after a Laravel password reset. Two consequences:
@@ -189,6 +192,7 @@ Route::middleware('auth:api')->get('/me', function (Request $request) {
 curl -u editor1:'abcd efgh ijkl mnop qrst uvwx' -H 'Accept: application/json' https://example.com/api/me
 ```
 
+- `Auth::guard('api')` returns an `ApplicationPasswordGuard` (`Stallyons\PressBridge\Laravel\Auth\ApplicationPasswordGuard`).
 - The user name is the login name, or the email address.
 - Paste the password as WordPress shows it: the spaces (and any other character outside A–Z, a–z and 0–9) are ignored.
 - Only application passwords are accepted. The user's account password is refused, as WordPress's REST API refuses it.

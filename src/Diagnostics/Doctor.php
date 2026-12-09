@@ -65,6 +65,11 @@ final class Doctor
 
     private const SKIPPED = 'skipped, no connection';
 
+    /**
+     * Runs every check against the named connection, or against the one
+     * PressBridge models use when none is given. A check that cannot run
+     * is reported, never thrown.
+     */
     public function run(?string $connection = null): Report
     {
         $context = new Option;

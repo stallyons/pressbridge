@@ -32,7 +32,7 @@ $menu->items;                                  // every MenuItem, any status, in
 foreach ($menu->tree() as $node) {             // what visitors see, nested
     $node->item->label();                      // the navigation label
     $node->item->instance();                   // Page, Post, Taxonomy, CustomLink or null
-    $node->children;                           // MenuNode entries below, in menu_order
+    $node->children;                           // the MenuNode entries below, in menu_order
 }
 
 $item = $menu->items->first();
@@ -49,7 +49,7 @@ if ($link instanceof CustomLink) {
 return $menu->tree();                          // from a controller: JSON
 ```
 
-`tree()` serializes to plain data, one entry per item, with no relations. `parent_id` is the entry above in the tree, so it is null for every top-level entry, including an item moved to the top level (see below). `url` is set for custom links only; it is null for post and term items, because their permalinks depend on WordPress's rewrite rules, which PressBridge does not run. Build those URLs yourself from `instance()`.
+`tree()` returns `MenuNode` entries (`item`, `children` and `parentId`) and serializes to plain data, one entry per item, with no relations. `parent_id` is the entry above in the tree, so it is null for every top-level entry, including an item moved to the top level (see below). `url` is set for custom links only; it is null for post and term items, because their permalinks depend on WordPress's rewrite rules, which PressBridge does not run. Build those URLs yourself from `instance()`.
 
 ```json
 [

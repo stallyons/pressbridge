@@ -130,11 +130,17 @@ class ApplicationPasswordGuard implements Guard
         return $this->user;
     }
 
+    /**
+     * Whether the request carries a valid application password.
+     */
     public function check(): bool
     {
         return $this->user() !== null;
     }
 
+    /**
+     * Whether the request carries no valid application password.
+     */
     public function guest(): bool
     {
         return ! $this->check();
@@ -174,6 +180,10 @@ class ApplicationPasswordGuard implements Guard
         return $this->attempt($login, $password, null) !== null;
     }
 
+    /**
+     * Whether a user is already known (set, or found from the request),
+     * without reading the request's credentials.
+     */
     public function hasUser(): bool
     {
         return $this->user !== null;
@@ -218,6 +228,9 @@ class ApplicationPasswordGuard implements Guard
         return $this->applicationPassword;
     }
 
+    /**
+     * The user provider the guard looks users up with.
+     */
     public function getProvider(): AuthUserProvider
     {
         return $this->provider;

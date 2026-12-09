@@ -170,21 +170,37 @@ class User extends Model implements Authenticatable, CanResetPassword
         return $this->hasMany(Comment::class, 'user_id');
     }
 
+    /**
+     * The "nickname" usermeta value as a string, or null when it is missing or
+     * holds an array or object.
+     */
     public function getNicknameAttribute(): ?string
     {
         return $this->stringMeta('nickname');
     }
 
+    /**
+     * The "first_name" usermeta value as a string, or null when it is missing or
+     * holds an array or object.
+     */
     public function getFirstNameAttribute(): ?string
     {
         return $this->stringMeta('first_name');
     }
 
+    /**
+     * The "last_name" usermeta value as a string, or null when it is missing or
+     * holds an array or object.
+     */
     public function getLastNameAttribute(): ?string
     {
         return $this->stringMeta('last_name');
     }
 
+    /**
+     * The "description" usermeta value as a string, or null when it is missing or
+     * holds an array or object.
+     */
     public function getDescriptionAttribute(): ?string
     {
         return $this->stringMeta('description');
@@ -299,6 +315,9 @@ class User extends Model implements Authenticatable, CanResetPassword
         $this->attributes['user_activation_key'] = '';
     }
 
+    /**
+     * Laravel auth identifies users by the users table's "ID" column.
+     */
     public function getAuthIdentifierName(): string
     {
         return 'ID';
@@ -312,6 +331,9 @@ class User extends Model implements Authenticatable, CanResetPassword
         return $this->getAttribute($this->getAuthIdentifierName());
     }
 
+    /**
+     * The column that holds the password hash: "user_pass".
+     */
     public function getAuthPasswordName(): string
     {
         return 'user_pass';
@@ -327,6 +349,10 @@ class User extends Model implements Authenticatable, CanResetPassword
         return is_string($hash) ? $hash : '';
     }
 
+    /**
+     * The usermeta key that holds the remember-me token
+     * ("pressbridge_remember_token"); the users table has no such column.
+     */
     public function getRememberTokenName(): string
     {
         return self::REMEMBER_TOKEN_KEY;
@@ -411,6 +437,9 @@ class User extends Model implements Authenticatable, CanResetPassword
         $this->setRememberToken(is_scalar($value) ? (string) $value : null);
     }
 
+    /**
+     * The user_email column, or an empty string when it is not set.
+     */
     public function getEmailForPasswordReset(): string
     {
         $email = $this->getAttribute('user_email');

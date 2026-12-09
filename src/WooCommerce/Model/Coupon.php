@@ -52,6 +52,9 @@ class Coupon extends Post
         $query->where(new Expression($column), '=', mb_strtolower($code));
     }
 
+    /**
+     * The code customers type, as stored in post_title, or null when empty.
+     */
     public function getCodeAttribute(): ?string
     {
         $title = $this->getAttributeFromArray('post_title');
@@ -59,6 +62,11 @@ class Coupon extends Post
         return is_string($title) && $title !== '' ? $title : null;
     }
 
+    /**
+     * The discount (meta coupon_amount) as a decimal string rounded to the
+     * store's price decimals: a fixed amount or a percentage, depending on
+     * discount_type. Null when missing or not a number.
+     */
     public function getAmountAttribute(): ?string
     {
         $amount = $this->getRawMeta('coupon_amount');
@@ -66,6 +74,10 @@ class Coupon extends Post
         return $amount === null ? null : Money::format($amount, OrderStorage::for($this)->priceDecimals());
     }
 
+    /**
+     * "percent", "fixed_cart" or "fixed_product" as stored, or null when
+     * empty.
+     */
     public function getDiscountTypeAttribute(): ?string
     {
         $type = $this->getRawMeta('discount_type');
@@ -107,11 +119,18 @@ class Coupon extends Post
         return Carbon::createFromTimestamp($seconds, 'UTC');
     }
 
+    /**
+     * Whether the coupon cannot be combined with other coupons
+     * (individual_use is "yes").
+     */
     public function getIndividualUseAttribute(): bool
     {
         return $this->getRawMeta('individual_use') === 'yes';
     }
 
+    /**
+     * Whether the coupon grants free shipping (free_shipping is "yes").
+     */
     public function getFreeShippingAttribute(): bool
     {
         return $this->getRawMeta('free_shipping') === 'yes';

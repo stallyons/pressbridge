@@ -59,6 +59,10 @@ trait Aliases
         return self::$resolvedAliases[static::class] = $aliases;
     }
 
+    /**
+     * Makes $alias read and write $column on this class and its subclasses,
+     * from now on. A later call for the same alias replaces the column.
+     */
     public static function addAlias(string $alias, string $column): void
     {
         static::$aliases[$alias] = $column;

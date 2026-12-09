@@ -16,6 +16,8 @@ use Throwable;
  * The rules in isSerialized() are derived only from recorded black-box
  * vectors in tests/fixtures/serialization/ (the outputs WordPress produced
  * for a fixed list of input strings); no other source was used.
+ *
+ * @internal
  */
 final class Serialization
 {

@@ -92,11 +92,17 @@ class Customer extends User implements AddressSource
         return $count ?? self::wholeNumber($this->getAttributeFromArray('orders_count'));
     }
 
+    /**
+     * The customer's saved billing address, read from the billing_* usermeta.
+     */
     public function getBillingAddressAttribute(): BillingAddress
     {
         return new BillingAddress($this);
     }
 
+    /**
+     * The customer's saved shipping address, read from the shipping_* usermeta.
+     */
     public function getShippingAddressAttribute(): ShippingAddress
     {
         return new ShippingAddress($this);

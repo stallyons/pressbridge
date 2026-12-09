@@ -21,6 +21,9 @@ namespace Stallyons\PressBridge\WooCommerce\Support;
  */
 class ShippingAddress extends Address
 {
+    /**
+     * @param  AddressSource  $source  the order or customer whose shipping_* fields are read
+     */
     public function __construct(AddressSource $source)
     {
         parent::__construct($source, self::SHIPPING);

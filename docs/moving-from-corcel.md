@@ -47,7 +47,7 @@ WooCommerce support is built in, so there is no extra package to install for it.
 - **Morph maps:** polymorphic rows stored with the type `Corcel\Model\Post` (or another Corcel class) won't match the PressBridge class. Register a morph map for those names, for example `Relation::morphMap(['Corcel\Model\Post' => \Stallyons\PressBridge\Model\Post::class])`.
 - **Off while Corcel is installed:** if `jgrossi/corcel` is still in `vendor/`, nothing is aliased and the `corcel` auth driver is not added. Every console boot logs a warning, including `schedule:run` and each queue worker start. Remove Corcel first.
 
-If you have no `config/pressbridge.php` yet, PressBridge reads your old `config/corcel.php` automatically. If your `config/corcel.php` names no connection, models use your app's default connection, as they did with Corcel. Without either file, PressBridge uses the connection named `wordpress`.
+If you have no `config/pressbridge.php` yet, PressBridge reads your old `config/corcel.php` automatically (`CorcelConfigFallback` copies its `connection`, `post_types`, `shortcodes` and `shortcode_parser` keys when the service provider registers). If your `config/corcel.php` names no connection, models use your app's default connection, as they did with Corcel. Without either file, PressBridge uses the connection named `wordpress`.
 
 ## 3. What works the same
 - Every model: `Post`, `Page`, `Attachment`, `Comment`, `User`, `Term`, `Taxonomy`, `Category`, `Tag`, `TermRelationship`, `Option`, `Menu`, `MenuItem`, `CustomLink`, and all `Meta` classes.

@@ -105,6 +105,9 @@ final class HashFormat
         return $cached ? WordPressHasher::FORMAT_WP_BCRYPT : WordPressHasher::FORMAT_PHPASS;
     }
 
+    /**
+     * A hasher that writes the format chosen for the model's site (see for()).
+     */
     public static function hasherFor(Model $model): WordPressHasher
     {
         return new WordPressHasher(self::for($model));

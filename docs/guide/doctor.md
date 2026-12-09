@@ -9,7 +9,7 @@ php artisan pressbridge:doctor
 php artisan pressbridge:doctor --connection=wordpress_shop
 ```
 
-Without `--connection`, it checks the connection PressBridge models use. It reports:
+The command (`DoctorCommand`) is registered by the service provider in the console. Without `--connection`, it checks the connection PressBridge models use. It reports:
 
 | Check | What it shows |
 |---|---|
@@ -40,3 +40,5 @@ foreach ($report->checks() as $check) {
 
 exit($report->passed() ? 0 : 1);
 ```
+
+`run()` returns a `Report`, and `passed()` is true when no row failed. Each row is a `Check`: `name()`, `detail()` and `status()`, which is one of `Check::OK`, `Check::WARN`, `Check::FAIL` and `Check::INFO` (`ok`, `warn`, `fail`, `info`).

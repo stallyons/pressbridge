@@ -4,6 +4,8 @@
 
 Read, write, cast and query post meta. Users, terms and comments use the same meta API.
 
+The rows are `PostMeta`, `UserMeta`, `TermMeta` and `CommentMeta` models, all extending `Meta`. The `meta()` relation is a `MetaRelation`, a Laravel `HasMany` that also remembers which keys `withMeta()` loaded (see [Eager loading](#eager-loading)).
+
 ## Meta
 
 ```php

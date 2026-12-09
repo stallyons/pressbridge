@@ -147,41 +147,72 @@ class Item extends Model
         return $this->metaRelationValue($key);
     }
 
+    /**
+     * The ordered product's ID (meta _product_id), or null when there is
+     * none ("0", empty, or not a product line).
+     */
     public function getProductIdAttribute(): ?int
     {
         return $this->idMeta('_product_id');
     }
 
+    /**
+     * The ordered variation's ID (meta _variation_id), or null for a simple
+     * product or a non-product line.
+     */
     public function getVariationIdAttribute(): ?int
     {
         return $this->idMeta('_variation_id');
     }
 
+    /**
+     * The quantity (meta _qty) as stored.
+     */
     public function getQuantityAttribute(): ?string
     {
         return $this->textMeta('_qty');
     }
 
+    /**
+     * The tax class (meta _tax_class) as stored; "" is the standard rate.
+     */
     public function getTaxClassAttribute(): ?string
     {
         return $this->textMeta('_tax_class');
     }
 
+    /**
+     * The line before discounts, without tax (meta _line_subtotal), rounded to the store's price decimals, or null when missing or not a
+     * number.
+     */
     public function getLineSubtotalAttribute(): ?string
     {
         return $this->money($this->getRawMeta('_line_subtotal'));
     }
 
+    /**
+     * The tax on the line before discounts (meta _line_subtotal_tax),
+     * rounded to the store's price decimals, or null when missing or not a
+     * number.
+     */
     public function getLineSubtotalTaxAttribute(): ?string
     {
         return $this->money($this->getRawMeta('_line_subtotal_tax'));
     }
 
+    /**
+     * The line after discounts, without tax (meta _line_total), rounded to the store's price decimals, or null when missing or not a
+     * number.
+     */
     public function getLineTotalAttribute(): ?string
     {
         return $this->money($this->getRawMeta('_line_total'));
     }
 
+    /**
+     * The tax on the line after discounts (meta _line_tax), rounded to the store's price decimals, or null when missing or not a
+     * number.
+     */
     public function getLineTaxAttribute(): ?string
     {
         return $this->money($this->getRawMeta('_line_tax'));

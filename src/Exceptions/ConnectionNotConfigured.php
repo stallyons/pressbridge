@@ -14,6 +14,9 @@ class ConnectionNotConfigured extends InvalidArgumentException
 {
     private string $connection;
 
+    /**
+     * @param  string  $connection  the connection name that is missing from config/database.php
+     */
     public function __construct(string $connection, ?Throwable $previous = null)
     {
         $this->connection = $connection;
@@ -24,6 +27,9 @@ class ConnectionNotConfigured extends InvalidArgumentException
         ), 0, $previous);
     }
 
+    /**
+     * The connection name that was asked for.
+     */
     public function connection(): string
     {
         return $this->connection;

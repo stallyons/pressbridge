@@ -201,21 +201,35 @@ class ProductAttribute extends Model
         return $options;
     }
 
+    /**
+     * The attribute's place in the product's attribute list, as stored
+     * (lower comes first).
+     */
     public function getPositionAttribute(): int
     {
         return $this->productSettings['position'];
     }
 
+    /**
+     * Whether the attribute is marked "Visible on the product page".
+     */
     public function getIsVisibleAttribute(): bool
     {
         return $this->productSettings['visible'];
     }
 
+    /**
+     * Whether the product's variations are made from this attribute.
+     */
     public function getIsVariationAttribute(): bool
     {
         return $this->productSettings['variation'];
     }
 
+    /**
+     * Whether this is a global attribute (pa_* terms) rather than one typed
+     * into the product.
+     */
     public function getIsTaxonomyAttribute(): bool
     {
         return $this->isTaxonomy;

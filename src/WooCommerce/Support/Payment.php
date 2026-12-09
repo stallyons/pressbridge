@@ -28,6 +28,10 @@ class Payment implements Arrayable, Jsonable
     /** The payment gateway's transaction id. */
     public ?string $transaction_id = null;
 
+    /**
+     * Reads the payment fields of the order, from either storage. Empty
+     * fields are null.
+     */
     public function __construct(Order $order)
     {
         $this->method = $order->fieldText('payment_method');

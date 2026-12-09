@@ -370,6 +370,10 @@ class Order extends Model implements AddressSource
         return $this->metaRelationValue($key);
     }
 
+    /**
+     * Where this order was read from: "hpos" (WooCommerce's order tables)
+     * or "posts" (shop_order posts).
+     */
     public function getStorageAttribute(): string
     {
         return $this->orderStore()->name();
@@ -385,31 +389,59 @@ class Order extends Model implements AddressSource
         return str_starts_with($status, 'wc-') ? substr($status, 3) : $status;
     }
 
+    /**
+     * The order's currency code, such as "USD", or null when empty.
+     */
     public function getCurrencyAttribute(): ?string
     {
         return $this->fieldText('currency');
     }
 
+    /**
+     * What the customer paid, taxes and shipping included, as a decimal string
+     * rounded to the store's price decimals, or null when missing or not a
+     * number. The same on both storages.
+     */
     public function getTotalAttribute(): ?string
     {
         return $this->amount('total');
     }
 
+    /**
+     * The tax on the items (shipping tax not included), as a decimal string
+     * rounded to the store's price decimals, or null when missing or not a
+     * number. The same on both storages.
+     */
     public function getTaxAttribute(): ?string
     {
         return $this->amount('tax');
     }
 
+    /**
+     * The shipping cost, without tax, as a decimal string
+     * rounded to the store's price decimals, or null when missing or not a
+     * number. The same on both storages.
+     */
     public function getShippingAttribute(): ?string
     {
         return $this->amount('shipping');
     }
 
+    /**
+     * The tax on shipping, as a decimal string
+     * rounded to the store's price decimals, or null when missing or not a
+     * number. The same on both storages.
+     */
     public function getShippingTaxAttribute(): ?string
     {
         return $this->amount('shipping_tax');
     }
 
+    /**
+     * The coupon discount, without tax, as a decimal string
+     * rounded to the store's price decimals, or null when missing or not a
+     * number. The same on both storages.
+     */
     public function getDiscountTotalAttribute(): ?string
     {
         return $this->amount('discount_total');
@@ -423,6 +455,9 @@ class Order extends Model implements AddressSource
         return self::id($this->field('customer_id'));
     }
 
+    /**
+     * The billing email address, or null when empty.
+     */
     public function getBillingEmailAttribute(): ?string
     {
         return $this->fieldText('billing_email');
@@ -436,36 +471,60 @@ class Order extends Model implements AddressSource
         return self::id($this->field('parent_id'));
     }
 
+    /**
+     * The note the customer left at checkout, or null when empty.
+     */
     public function getCustomerNoteAttribute(): ?string
     {
         return $this->fieldText('customer_note');
     }
 
+    /**
+     * When the order was created, in UTC, or null when the stored date is
+     * zero or malformed.
+     */
     public function getDateCreatedAttribute(): ?Carbon
     {
         return $this->date('date_created');
     }
 
+    /**
+     * When the order was paid, in UTC, or null when it was not (or the date
+     * is unreadable).
+     */
     public function getDatePaidAttribute(): ?Carbon
     {
         return $this->date('date_paid');
     }
 
+    /**
+     * When the order was completed, in UTC, or null when it was not (or the
+     * date is unreadable).
+     */
     public function getDateCompletedAttribute(): ?Carbon
     {
         return $this->date('date_completed');
     }
 
+    /**
+     * The payment method, its title and the transaction ID.
+     */
     public function getPaymentAttribute(): Payment
     {
         return new Payment($this);
     }
 
+    /**
+     * The order's billing address, from either storage.
+     */
     public function getBillingAddressAttribute(): BillingAddress
     {
         return new BillingAddress($this);
     }
 
+    /**
+     * The order's shipping address, from either storage.
+     */
     public function getShippingAddressAttribute(): ShippingAddress
     {
         return new ShippingAddress($this);

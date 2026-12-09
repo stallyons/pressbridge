@@ -23,6 +23,9 @@ namespace Stallyons\PressBridge\WooCommerce\Support;
  */
 class BillingAddress extends Address
 {
+    /**
+     * @param  AddressSource  $source  the order or customer whose billing_* fields are read
+     */
     public function __construct(AddressSource $source)
     {
         parent::__construct($source, self::BILLING);

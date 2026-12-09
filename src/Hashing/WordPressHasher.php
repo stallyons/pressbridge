@@ -37,6 +37,12 @@ final class WordPressHasher implements Hasher
 
     private string $format;
 
+    /**
+     * @param  string  $format  the format make() writes: FORMAT_PHPASS (every WordPress
+     *                          version reads it) or FORMAT_WP_BCRYPT (WordPress 6.8+)
+     *
+     * @throws InvalidArgumentException for any other format
+     */
     public function __construct(string $format = self::FORMAT_PHPASS)
     {
         if ($format !== self::FORMAT_WP_BCRYPT && $format !== self::FORMAT_PHPASS) {
@@ -46,6 +52,9 @@ final class WordPressHasher implements Hasher
         $this->format = $format;
     }
 
+    /**
+     * The format make() writes and needsRehash() expects.
+     */
     public function format(): string
     {
         return $this->format;
