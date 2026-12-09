@@ -18,6 +18,7 @@ use Stallyons\PressBridge\Hashing\WordPressHasher;
 use Stallyons\PressBridge\Laravel\Auth\ResetsPasswords;
 use Stallyons\PressBridge\Laravel\PressBridgeServiceProvider;
 use Stallyons\PressBridge\Model\User;
+use Stallyons\PressBridge\Tests\Support\LaravelGlobals;
 use Stallyons\PressBridge\Tests\Support\UsesTestDatabase;
 
 /**
@@ -58,6 +59,7 @@ class AuthFixtureTest extends Orchestra
 
         HashFormat::flush();
         parent::tearDown();
+        LaravelGlobals::forgetPaginationResolvers();
     }
 
     private function open(string $label): void
@@ -68,6 +70,8 @@ class AuthFixtureTest extends Orchestra
         $config->set('database.connections.wordpress', $this->connectionParams($fixture));
         $config->set('database.connections.pb_tokens', ['driver' => 'sqlite', 'database' => ':memory:', 'prefix' => '']);
         $config->set('database.default', 'pb_tokens');
+        // The password broker signs reset tokens with the app key.
+        $config->set('app.key', 'base64:'.base64_encode(str_repeat('k', 32)));
         $config->set('pressbridge.connection', 'wordpress');
         $config->set('auth.providers.users', ['driver' => 'pressbridge', 'model' => User::class]);
 
