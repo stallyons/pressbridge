@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace Stallyons\PressBridge\Laravel;
 
+use Illuminate\Contracts\Config\Repository;
+use Illuminate\Contracts\Container\Container;
 use Illuminate\Contracts\Foundation\CachesConfiguration;
 use Illuminate\Support\ServiceProvider;
+use Stallyons\PressBridge\Laravel\Auth\AuthUserProvider;
 
 class PressBridgeServiceProvider extends ServiceProvider
 {
@@ -13,6 +16,8 @@ class PressBridgeServiceProvider extends ServiceProvider
 
     public function register(): void
     {
+        $this->registerAuthDrivers();
+
         if ($this->app instanceof CachesConfiguration && $this->app->configurationIsCached()) {
             return;
         }
@@ -42,6 +47,29 @@ class PressBridgeServiceProvider extends ServiceProvider
                 'PressBridge is using config/corcel.php. Run "php artisan vendor:publish --tag=pressbridge-config" to switch to config/pressbridge.php.'
             );
         }
+    }
+
+    /**
+     * Adds the "pressbridge" user provider driver (and "corcel" with the
+     * compat switch on) once the app's auth manager is resolved. Auth itself
+     * is never resolved or bound here, so apps without it are unaffected.
+     */
+    private function registerAuthDrivers(): void
+    {
+        $this->callAfterResolving('auth', static function ($auth, $app): void {
+            if (! is_object($auth) || ! method_exists($auth, 'provider')) {
+                return;
+            }
+
+            $driver = static fn ($app, array $config): AuthUserProvider => new AuthUserProvider($config);
+            $auth->provider('pressbridge', $driver);
+
+            $config = $app instanceof Container && $app->bound('config') ? $app->make('config') : null;
+
+            if ($config instanceof Repository && filter_var($config->get('pressbridge.compat.corcel_aliases'), FILTER_VALIDATE_BOOLEAN)) {
+                $auth->provider('corcel', $driver);
+            }
+        });
     }
 
     private function configPath(): string

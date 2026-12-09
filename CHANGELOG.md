@@ -8,6 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 Work towards **2.0.0** (Laravel 9–13, PHP 8.0–8.5).
 
 ### Added
+- Laravel login with WordPress users: the `pressbridge` auth provider driver (`corcel` too with the compat switch), `AuthUserProvider` (log in by `email`, `username` or `ID`; unknown credential keys throw; multisite spam and deleted users refused; optional `rehash_on_login`), the `ResetsPasswords` trait, and `User` as an authenticatable user with its remember token stored in usermeta `pressbridge_remember_token`. Resets through Laravel's broker or Breeze leave a hash WordPress can read.
 - Automatic password hash format: new hashes use `$wp$2y$` only when the site is known to run WordPress 6.8+, otherwise phpass (`pressbridge.auth.hash_format`, `pressbridge.auth.wordpress_version`). `User` hashes `password` and `user_pass` on assignment (an existing well-formed hash is kept), adds `checkPassword()` and `passwordNeedsRehash()`, and allows mass assignment of its user columns (`user_login`, `user_nicename`, `user_email`, `user_url`, `display_name`, `password`, `login`, `email`, `slug`, `url`; not `user_pass`). `PasswordService::makeHash()` now follows the same rule and may write `$wp$2y$`, where Corcel always wrote phpass.
 - `WordPressHasher` (verifies WordPress 6.8+ `$wp$2y$` bcrypt, bcrypt, Argon2, phpass and MD5; writes phpass or `$wp$2y$`; `needsRehash()`) and the Corcel-compatible `PasswordService`. The `hautelook/phpass` dependency is gone.
 - Package scaffold: Composer manifest, README, Moving from Corcel guide, ADRs 0001–0004, CI workflows.
@@ -43,6 +44,9 @@ Work towards **2.0.0** (Laravel 9–13, PHP 8.0–8.5).
 - `hasCapability()` denies the capabilities WordPress decides from its configuration (`do_not_allow`, file editing, plugin, theme, core and language updates, unfiltered HTML and uploads) unless they are listed in the new config key `capabilities.allow`, and on a multisite database also the user, plugin, theme, core and `unfiltered_html` capabilities WordPress keeps for super admins.
 - Comments: the `Comment` model with Corcel's `findByPostId()`, `post`, `parent` / `original`, `replies`, `isApproved()`, `isReply()`, `hasReplies()` and the `approved()` scope, plus the new `pending()`, `spam()`, `inTrash()`, `ofType()` and `topLevel()` scopes, `$comment->user`, commentmeta, `$post->comments` and `$user->comments`.
 - `Comment::compose()` writes a comment the way WordPress writes one (every column, both dates, meta) and updates the post's `comment_count`, in one transaction; the status defaults to pending. `$post->recountComments()` recomputes the count.
+
+### Changed
+- `User::password` keeps a hash WordPress can read (bcrypt and phpass always; `$wp$2y$` and Argon2 only on 6.8+ sites) instead of hashing it again, and setting `password` or `user_pass` clears `user_activation_key`.
 
 ### Fixed
 - A meta insert cancelled by a `creating` or `saving` listener is reported: `saveMeta()` returns `false`, `createMeta()` and `setThumbnail()` throw a `RuntimeException`, and `Post::compose()` (with `meta()` or `featuredImage()`) throws and rolls the whole post back. Before, the cancelled row was silently skipped.

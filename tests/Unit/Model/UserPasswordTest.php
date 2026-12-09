@@ -110,13 +110,12 @@ class UserPasswordTest extends TestCase
         $this->assertNotSame('secret', $user->getAttributes()['user_pass']);
     }
 
-    public function test_password_always_hashes_even_an_existing_hash(): void
+    public function test_password_keeps_a_hash_every_wordpress_reads(): void
     {
         $user = new User;
         $user->password = '$P$BRJD29wXArrPhDI36t4xoMoJRV6WSq1';
 
-        $this->assertNotSame('$P$BRJD29wXArrPhDI36t4xoMoJRV6WSq1', $user->user_pass);
-        $this->assertTrue($user->checkPassword('$P$BRJD29wXArrPhDI36t4xoMoJRV6WSq1'));
+        $this->assertSame('$P$BRJD29wXArrPhDI36t4xoMoJRV6WSq1', $user->user_pass);
     }
 
     /**

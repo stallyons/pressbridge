@@ -538,13 +538,13 @@ Which format a `User` writes is chosen for you (`pressbridge.auth.hash_format`, 
 
 ```php
 $user = User::create(['user_login' => 'jane', 'user_email' => 'jane@example.com', 'password' => 'secret']); // hashed
-$user->password = 'new-secret';           // always hashed
+$user->password = 'new-secret';           // plaintext is hashed; a hash WordPress can read is kept
 $user->user_pass = $existingHash;         // for imports: a well-formed hash is kept as it is
 $user->checkPassword('secret');           // true or false, any WordPress format
 $user->passwordNeedsRehash();             // true when the stored hash is not in this site's format
 ```
 
-Pass user input through `password`, which always hashes; `user_pass` is not mass assignable and is meant for importing existing hashes. An invalid `hash_format` throws an `InvalidArgumentException`. A site downgraded below 6.8, or restored from an older backup, keeps `$wp$` rows that hold `auto` on wp-bcrypt: set `wordpress_version` or `hash_format` to `phpass` there.
+Pass user input through `password`, which hashes plaintext and keeps a hash WordPress can read (bcrypt and phpass always; `$wp$2y$` and Argon2 only on WordPress 6.8+ sites, otherwise an `InvalidArgumentException`); `user_pass` is not mass assignable and is meant for importing existing hashes. An invalid `hash_format` throws an `InvalidArgumentException`. A site downgraded below 6.8, or restored from an older backup, keeps `$wp$` rows that hold `auto` on wp-bcrypt: set `wordpress_version` or `hash_format` to `phpass` there.
 
 WordPress 6.8 and later upgrade phpass hashes to `$wp$2y$` at the user's next login.
 
@@ -552,21 +552,46 @@ WordPress 6.8 and later upgrade phpass hashes to `$wp$2y$` at the user's next lo
 - Passwords are limited to 4,096 bytes: `make()` throws an `InvalidArgumentException`, and `check()` returns `false` for a longer value in every format.
 - The `$options` argument of `make()` is ignored. The bcrypt cost is PHP's default, as in WordPress.
 
-### Log in WordPress users to Laravel
+### Logging in Laravel users
+
+Point an auth provider at the PressBridge driver (`corcel` is accepted too when `pressbridge.compat.corcel_aliases` is on):
 
 ```php
 // config/auth.php
 'providers' => [
     'users' => [
         'driver' => 'pressbridge',
-        'model'  => Stallyons\PressBridge\Model\User::class,
+        'model'  => Stallyons\PressBridge\Model\User::class,   // or a subclass
     ],
 ],
 ```
 
 ```php
-Auth::attempt(['email' => 'jane@example.com', 'password' => 'secret']); // any WordPress hash format
+Auth::attempt(['email' => 'jane@example.com', 'password' => 'secret']);        // any WordPress hash format
+Auth::attempt(['username' => 'jane', 'password' => 'secret'], $remember);      // login name, or the email as a fallback
 ```
+
+- Credential keys: `email` / `user_email`, `username` / `login` / `user_login`, `ID` / `id`, and a closure. Any other key throws an `InvalidArgumentException` (it is not silently dropped, so an `'active' => 1` constraint can't go missing).
+- Remember-me tokens are stored in the usermeta row `pressbridge_remember_token`, because the WordPress users table has no `remember_token` column. The users row is never touched.
+- Users that a multisite network marked as spam or deleted are refused, as WordPress refuses them, including on later requests.
+- Set `pressbridge.auth.rehash_on_login` to `true` to move a user's old hash to the site's format after a successful login. It works on every Laravel version and only this switch matters (Laravel's `hashing.rehash_on_login` is not needed); it defaults to `false` because the users table belongs to WordPress.
+- On a WordPress 6.8+ site whose users still hold older hashes, a failed login can take a different time for "no such user" than for "wrong password" for those users. Turning on `rehash_on_login` moves them to the new format as they log in.
+
+**Password resets.** Laravel's password broker, Breeze and Fortify work as they are. `Hash::make()` output is kept when WordPress can read it (bcrypt on every version; Argon2 only when the site is known to run WordPress 6.8+: a `$wp$` hash exists in the users table, or `wordpress_version` is set, otherwise an `InvalidArgumentException`), and a pending WordPress reset key is cleared. The broker still finds spam and deleted users, so they can receive reset links and a Breeze-style callback can reset their password, but they still can't log in. To use PressBridge's own `resetPassword()` in a Laravel reset controller, which stores the password in the site's format, use the trait next to Laravel's:
+
+```php
+use Illuminate\Foundation\Auth\ResetsPasswords;
+use Stallyons\PressBridge\Laravel\Auth\ResetsPasswords as PressBridgeResetsPasswords;
+
+class ResetPasswordController extends Controller
+{
+    use ResetsPasswords, PressBridgeResetsPasswords {
+        PressBridgeResetsPasswords::resetPassword insteadof ResetsPasswords;
+    }
+}
+```
+
+The trait does not define `guard()`, so it does not collide with Laravel's. It refuses users marked as spam or deleted.
 
 ### WooCommerce orders (HPOS or classic storage, same code)
 
