@@ -32,7 +32,7 @@ Posts, pages, meta, taxonomies, users, comments, menus and WooCommerce (includin
 | WooCommerce HPOS orders | ❌ | ✅ |
 | ACF fields | separate package, last released 2020 | planned for 2.1 |
 | Application-password API auth | ❌ | ✅ |
-| `deleteMeta`, `orderByMeta`, meta operators | ❌ | ✅ |
+| `deleteMeta`, `orderByMeta`, meta casts | ❌ | ✅ |
 | Roles and capabilities | ❌ | ✅ |
 | Same class and method names as Corcel | | ✅ [switch in minutes](docs/moving-from-corcel.md) |
 
@@ -98,10 +98,12 @@ use Stallyons\PressBridge\Model\Post;
 Route::get('/posts', fn () => Post::published()->type('post')->newest()->take(10)->pluck('post_title'));
 ```
 
-Start the app and open `/posts`:
+Start the app, then open `http://127.0.0.1:8000/posts` in a browser, or request it from a second terminal:
 
 ```bash
 php artisan serve
+
+# in a second terminal
 curl http://127.0.0.1:8000/posts
 ```
 

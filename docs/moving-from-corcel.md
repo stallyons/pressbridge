@@ -14,7 +14,7 @@ php artisan vendor:publish --tag=pressbridge-config
 
 Composer skips the add-ons you never installed, with a "not required" notice.
 
-**Copy your Corcel settings into `config/pressbridge.php` now.** Once that file exists, `config/corcel.php` is no longer read, and the published file uses a connection named `wordpress`. If your app has no such connection, every query fails with `ConnectionNotConfigured: PressBridge connection [wordpress] is not defined`. Set `connection` to the value from your `config/corcel.php` (`'corcel'` in the file Corcel publishes), and copy any `post_types`, `shortcodes` and `shortcode_parser` entries you changed. You can then delete `config/corcel.php`.
+**Copy your Corcel settings into `config/pressbridge.php` now.** Once that file exists, `config/corcel.php` is no longer read, and the published file uses a connection named `wordpress`. If your app has no such connection, every query fails with `ConnectionNotConfigured: PressBridge connection [wordpress] is not defined`. Set `connection` to the value from your `config/corcel.php` (`'corcel'` in the file Corcel publishes), or to `null` if your `config/corcel.php` names no connection (models then use your app's default connection, as with Corcel), and copy any `post_types`, `shortcodes` and `shortcode_parser` entries you changed. You can then delete `config/corcel.php`.
 
 WooCommerce support is built in, so there is no extra package to install for it. ACF support is not in 2.0; it is planned for 2.1. Until then, read ACF values from meta (`$post->meta->field_name`); see the ACF row in [What is different](#4-what-is-different-on-purpose).
 
@@ -33,7 +33,7 @@ WooCommerce support is built in, so there is no extra package to install for it.
 | `'driver' => 'corcel'` (config/auth.php) | `'driver' => 'pressbridge'` |
 | `config/corcel.php` | `config/pressbridge.php`, with the same keys and your values (`connection`, `post_types`, `shortcodes`, `shortcode_parser`); see section 1 |
 
-**Shortcut:** run `php artisan pressbridge:from-corcel --dry-run` to list every reference, then run it without `--dry-run` to rewrite them (available from 2.1).
+**From 2.1 (planned, not in 2.0):** a `php artisan pressbridge:from-corcel --dry-run` command will list every reference, and running it without `--dry-run` will rewrite them. In 2.0, use the table above.
 
 ### Moving from Corcel without code changes
 
