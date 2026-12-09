@@ -32,7 +32,7 @@ use Stallyons\PressBridge\WooCommerce\Support\Payment;
  * accessors below are read with getMeta().
  *
  * - Amounts are decimal strings with the site's price decimals ("57.00"),
- *   rounded half up; null when missing or not a number.
+ *   rounded half away from zero; null when missing or not a number.
  * - Dates are Carbon instances in UTC; null when missing or zero.
  * - Refunds and placeholder rows are never returned.
  *
@@ -63,7 +63,7 @@ use Stallyons\PressBridge\WooCommerce\Support\Payment;
  * @property-read User|null $customer
  *
  * @method static OrderBuilder<static> query()
- * @method static OrderBuilder<static> status(string|array<array-key, string> $status)
+ * @method static OrderBuilder<static> status(string|array<array-key, string|int> $status)
  * @method static OrderBuilder<static> cancelled()
  * @method static OrderBuilder<static> completed()
  * @method static OrderBuilder<static> failed()
@@ -413,7 +413,9 @@ class Order extends Model
     /**
      * A date field in UTC. Columns hold UTC; a meta date holds a Unix
      * timestamp, or else (older orders) a site-time string under its
-     * fallback key.
+     * fallback key. A timestamp that is not positive or lies after the
+     * year 9999 falls back to that string key too, and otherwise gives
+     * null.
      */
     private function date(string $name): ?Carbon
     {

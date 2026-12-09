@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace Stallyons\PressBridge\WooCommerce\Model\Builder;
 
-use Illuminate\Contracts\Database\Query\Expression;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Query\Expression;
 use Stallyons\PressBridge\WooCommerce\Model\Order;
 use Stallyons\PressBridge\WooCommerce\Storage\OrderStorage;
 use Stallyons\PressBridge\WooCommerce\Storage\OrderStore;
@@ -33,7 +33,7 @@ class OrderBuilder extends Builder
      * given with or without its "wc-" prefix ("completed" or
      * "wc-completed"). An empty list matches nothing.
      *
-     * @param  string|array<array-key, string>  $status
+     * @param  string|array<array-key, string|int>  $status
      * @return $this
      */
     public function status(string|array $status): static
@@ -41,6 +41,7 @@ class OrderBuilder extends Builder
         $values = [];
 
         foreach ((array) $status as $name) {
+            $name = (string) $name;
             $name = str_starts_with($name, self::STATUS_PREFIX) ? substr($name, strlen(self::STATUS_PREFIX)) : $name;
             $values[] = self::STATUS_PREFIX.$name;
             $values[] = $name;
@@ -135,7 +136,7 @@ class OrderBuilder extends Builder
      * Newest first. Without a column, or with "date_created", by the
      * creation date.
      *
-     * @param  Expression|string|null  $column
+     * @param  Expression<float|int|string>|string|null  $column
      * @return $this
      */
     public function latest($column = null)
@@ -147,7 +148,7 @@ class OrderBuilder extends Builder
      * Oldest first. Without a column, or with "date_created", by the
      * creation date.
      *
-     * @param  Expression|string|null  $column
+     * @param  Expression<float|int|string>|string|null  $column
      * @return $this
      */
     public function oldest($column = null)
@@ -193,8 +194,8 @@ class OrderBuilder extends Builder
     }
 
     /**
-     * @param  Expression|string|null  $column
-     * @return Expression|string
+     * @param  Expression<float|int|string>|string|null  $column
+     * @return Expression<float|int|string>|string
      */
     private function dateColumn($column)
     {

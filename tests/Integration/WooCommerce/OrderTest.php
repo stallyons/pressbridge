@@ -263,14 +263,14 @@ class OrderTest extends IntegrationTestCase
         }
 
         foreach ($placeholders as $id) {
+            // A placeholder reserves its order's ID: find() returns that order,
+            // read from the order table.
             $found = Order::query()->find($id);
 
-            if ($found !== null) {
-                // Same ID as a real order: it must be that order, read from the order table.
-                $this->assertContains($id, array_column($woo['orders'], 'id'), "{$label}: placeholder {$id}");
-                $this->assertSame('hpos', $found->storage, "{$label}: placeholder {$id}");
-                $this->assertSame('shop_order', $found->getAttributes()['type'] ?? null, "{$label}: placeholder {$id}");
-            }
+            $this->assertNotNull($found, "{$label}: placeholder {$id}");
+            $this->assertContains($id, array_column($woo['orders'], 'id'), "{$label}: placeholder {$id}");
+            $this->assertSame('hpos', $found->storage, "{$label}: placeholder {$id}");
+            $this->assertSame('shop_order', $found->getAttributes()['type'] ?? null, "{$label}: placeholder {$id}");
         }
     }
 

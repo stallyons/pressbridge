@@ -536,6 +536,18 @@ class OrderTest extends TestCase
 
     /**
      * @group TC-104
+     */
+    #[Group('TC-104')]
+    public function test_the_last_second_of_the_year_9999_is_still_a_date(): void
+    {
+        $this->useStore('posts');
+        $this->order('posts', 81, [], ['_date_paid' => '253402300799']);
+
+        $this->assertDate('9999-12-31 23:59:59', $this->find(81)->date_paid);
+    }
+
+    /**
+     * @group TC-104
      *
      * @dataProvider outOfRangeTimestamps
      */
@@ -748,6 +760,24 @@ class OrderTest extends TestCase
         $this->assertSame([112], Order::query()->status('shipped')->get()->modelKeys());
         $this->assertSame([113], Order::query()->status('trash')->get()->modelKeys());
         $this->assertSame([], Order::query()->status([])->get()->modelKeys());
+    }
+
+    /**
+     * @group TC-103
+     * @group TC-104
+     *
+     * @dataProvider stores
+     */
+    #[Group('TC-103')]
+    #[Group('TC-104')]
+    #[DataProvider('stores')]
+    public function test_status_casts_each_name_to_text(string $storage): void
+    {
+        $this->useStore($storage);
+        $this->order($storage, 114, ['status' => '1']);
+        $this->order($storage, 115, ['status' => 'wc-completed']);
+
+        $this->assertSame([114], Order::query()->status([1])->get()->modelKeys());
     }
 
     /**
@@ -1098,7 +1128,7 @@ class OrderTest extends TestCase
         $this->useStore('posts');
         $this->useStore('hpos', 'wordpress', 'wp_2_');
         $this->order('posts', 400);
-        $this->order('hpos', 500, ['status' => 'wc-completed'], [], 'wordpress', 'wp_2_');
+        $this->order('hpos', 500, ['status' => 'wc-completed', 'shipping' => '4.5'], [], 'wordpress', 'wp_2_');
         $this->order('hpos', 501, ['status' => 'wc-completed'], [], 'wordpress', 'wp_2_', 'shop_order_refund');
 
         $site = (new Order)->setTablePrefix('wp_2_');
@@ -1106,6 +1136,8 @@ class OrderTest extends TestCase
 
         $this->assertSame([500], $orders->modelKeys());
         $this->assertSame('hpos', $orders[0]->storage);
+        // The operational data row comes from the site's own table.
+        $this->assertSame('4.50', $orders[0]->shipping);
         $this->assertSame('posts', (new Order)->storage);
         $this->assertSame([400], Order::completed()->get()->modelKeys());
 
