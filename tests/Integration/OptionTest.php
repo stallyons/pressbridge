@@ -61,7 +61,9 @@ class OptionTest extends IntegrationTestCase
         $this->assertSame(['enabled' => true, 'items' => ['one', 'two'], 'count' => 3], Option::get('pb_array_option'));
 
         $both = Option::asArray(['pb_scalar_option', 'pb_array_option']);
-        $this->assertSame(['pb_scalar_option', 'pb_array_option'], array_keys($both));
+        $this->assertEqualsCanonicalizing(['pb_scalar_option', 'pb_array_option'], array_keys($both));
+        $this->assertSame('pb option value', $both['pb_scalar_option']);
+        $this->assertSame(['enabled' => true, 'items' => ['one', 'two'], 'count' => 3], $both['pb_array_option']);
     }
 
     /**
