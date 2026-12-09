@@ -1,0 +1,108 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Stallyons\PressBridge\Acf;
+
+use Stallyons\PressBridge\Support\ContainerConfig;
+
+/**
+ * Process-wide ACF settings: field groups registered in PHP, the local JSON
+ * folders, and the caches built from them.
+ */
+final class Acf
+{
+    /** @var list<array<array-key, mixed>> */
+    private static array $groups = [];
+
+    /** @var list<string> */
+    private static array $jsonPaths = [];
+
+    /**
+     * Registers a field group in PHP, with the same array shape ACF's local
+     * field groups use ("fields", each with "key", "name", "type" and, for a
+     * group field, "sub_fields"). Definitions in the database and in local
+     * JSON win over these for the same field key.
+     *
+     * @param  array<array-key, mixed>  $group
+     */
+    public static function registerFieldGroup(array $group): void
+    {
+        self::$groups[] = $group;
+    }
+
+    /**
+     * The folders of ACF local JSON to read, for use without Laravel. The
+     * Laravel config key pressbridge.acf.json_paths wins when it is set.
+     *
+     * @param  array<array-key, mixed>  $paths
+     */
+    public static function useJsonPaths(array $paths): void
+    {
+        self::$jsonPaths = self::strings($paths);
+    }
+
+    /**
+     * The local JSON folders: pressbridge.acf.json_paths when it lists any,
+     * else the ones given to useJsonPaths().
+     *
+     * @return list<string>
+     */
+    public static function jsonPaths(): array
+    {
+        $configured = ContainerConfig::repository()?->get('pressbridge.acf.json_paths');
+
+        if (is_array($configured)) {
+            $paths = self::strings($configured);
+
+            if ($paths !== []) {
+                return $paths;
+            }
+        }
+
+        return self::$jsonPaths;
+    }
+
+    /**
+     * Forgets the cached field definitions and the PHP-registered groups,
+     * for long-running workers and tests.
+     */
+    public static function flush(): void
+    {
+        self::$groups = [];
+        FieldDefinitions::forget();
+    }
+
+    /**
+     * Whether the ACF reader is on (pressbridge.acf.enabled, default true).
+     */
+    public static function enabled(): bool
+    {
+        $value = ContainerConfig::repository()?->get('pressbridge.acf.enabled');
+
+        if ($value === null) {
+            return true;
+        }
+
+        return filter_var($value, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE) ?? true;
+    }
+
+    /**
+     * @internal
+     *
+     * @return list<array<array-key, mixed>>
+     */
+    public static function fieldGroups(): array
+    {
+        return self::$groups;
+    }
+
+    /**
+     * @param  array<array-key, mixed>  $values
+     * @return list<string>
+     */
+    private static function strings(array $values): array
+    {
+        return array_values(array_filter($values, static fn ($value): bool => is_string($value) && $value !== ''));
+    }
+}

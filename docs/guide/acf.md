@@ -1,0 +1,39 @@
+# ACF fields
+
+[Back to the docs index](../README.md)
+
+## Where field definitions come from
+
+To know a field's type, PressBridge looks up its definition by field key (`field_…`) in three places, in this order:
+
+1. **The database:** the `acf-field` posts ACF writes when you build field groups in the admin. All of them are read in one query the first time a definition is needed, then kept for the process, per connection and table prefix (each multisite site has its own).
+2. **Local JSON:** the field-group files ACF saves to an `acf-json` folder. Only `*.json` files with a `fields` list are read; a missing folder or a file that isn't valid JSON is skipped.
+3. **PHP groups:** field groups you register in code, in the same array shape as ACF's local field groups.
+
+Point PressBridge at your JSON folders in `config/pressbridge.php`:
+
+```php
+'acf' => [
+    'json_paths' => [base_path('../wordpress/wp-content/themes/my-theme/acf-json')],
+],
+```
+
+Without Laravel, or to register groups in code, use the `Acf` class:
+
+```php
+use Stallyons\PressBridge\Acf\Acf;
+
+Acf::useJsonPaths(['/var/www/wordpress/wp-content/themes/my-theme/acf-json']);
+
+Acf::registerFieldGroup([
+    'key' => 'group_event',
+    'title' => 'Event',
+    'fields' => [
+        ['key' => 'field_event_date', 'name' => 'event_date', 'type' => 'date_picker'],
+    ],
+]);
+
+Acf::flush(); // forget cached definitions and registered groups (long-running workers, tests)
+```
+
+When `json_paths` in the config lists folders, it wins over `Acf::useJsonPaths()`.
