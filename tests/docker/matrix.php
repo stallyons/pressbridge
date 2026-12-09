@@ -124,7 +124,7 @@ function runCell(string $root, array $cell): bool
 
     // A previous run interrupted with Ctrl+C can leave this exact container
     // behind. Remove it (exit code ignored: it usually does not exist).
-    run(['docker', 'rm', '-f', $name], true);
+    run(['docker', 'rm', '-f', '-v', $name], true);
 
     return run([
         'docker', 'run', '--rm', '--name', $name,
@@ -151,7 +151,7 @@ function usage(): int
         '  composer matrix cell <php> <laravel> <db>   e.g. cell 8.0 9 mysql:5.7',
         '  composer matrix smoke                       the smoke set from tests/docker/matrix.json',
         '  composer matrix full                        every cell in tests/docker/matrix.json',
-        '  composer matrix down                        stop and remove the pressbridge database containers',
+        '  composer matrix down                        stop and remove the pressbridge database containers and their data volumes',
     ]).PHP_EOL);
 
     return 2;
@@ -165,7 +165,13 @@ function main(string $root, array $args): int
     $command = $args[0] ?? '';
 
     if ($command === 'down') {
-        return run(array_merge(compose($root), ['down']));
+        foreach (Matrix::downSteps() as $step) {
+            if (run(array_merge(compose($root), $step)) !== 0) {
+                return 1;
+            }
+        }
+
+        return 0;
     }
 
     try {
