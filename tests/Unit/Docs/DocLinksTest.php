@@ -238,9 +238,7 @@ class DocLinksTest extends TestCase
                 continue;
             }
 
-            if ($fence === null) {
-                $lines[] = $line;
-            }
+            $lines[] = $line;
         }
 
         return $lines;
