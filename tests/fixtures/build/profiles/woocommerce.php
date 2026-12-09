@@ -375,7 +375,8 @@ if ($pb_mode === 'seed') {
 
     // 7. Orders, in this order: three for customer1 (completed, processing,
     //    on-hold) and one guest order (pending). The first has two line
-    //    items, a shipping line, a fee, the coupon and notes.
+    //    items, a shipping line, a fee, the coupon and notes. A fifth,
+    //    taxed order is seeded last (step 11).
     // Order keys: WooCommerce's format (wc_order_ + 13 characters) with a
     // fixed value per order, through its documented key filter, instead of
     // a random one.
@@ -442,27 +443,31 @@ if ($pb_mode === 'seed') {
     $pb_finish($pb_order(0, $pb_guest, ['PB-CHILD-2' => 3], 'pending'), 'pending');
 
     // 8. WooCommerce's own background work: lookup tables and analytics.
-    //    Its output is WooCommerce's, not recorded as seeded.
-    $GLOBALS['pb_seeded_paused'] = true;
-    if (function_exists('wc_update_product_lookup_tables')) {
-        wc_update_product_lookup_tables();
-    }
-    $pb_ran = $pb_drain();
-    if ($pb_wanted === 'hpos-sync') {
-        $pb_cli('wc hpos sync');
-        $pb_ran += $pb_drain();
-    }
-    WP_CLI::log("Ran {$pb_ran} Action Scheduler actions.");
-    $pb_delete_woo_content();
+    //    Its output is WooCommerce's, not recorded as seeded. Run again
+    //    after the taxed order (step 11).
+    $pb_background = function () use ($wpdb, $pb_drain, $pb_cli, $pb_wanted, $pb_delete_woo_content) {
+        $GLOBALS['pb_seeded_paused'] = true;
+        if (function_exists('wc_update_product_lookup_tables')) {
+            wc_update_product_lookup_tables();
+        }
+        $ran = $pb_drain();
+        if ($pb_wanted === 'hpos-sync') {
+            $pb_cli('wc hpos sync');
+            $ran += $pb_drain();
+        }
+        WP_CLI::log("Ran {$ran} Action Scheduler actions.");
+        $pb_delete_woo_content();
 
-    // An order's post slug comes from the time the order was created
-    // ("order-<month>-<day>-<year>-<time>"); take it from the fixed title
-    // instead, as WooCommerce would have on that date.
-    foreach ($wpdb->get_results("SELECT ID, post_title FROM {$wpdb->posts} WHERE post_type IN ('shop_order', 'shop_order_placehold') AND post_name LIKE 'order-%'") as $pb_row) {
-        $wpdb->update($wpdb->posts, ['post_name' => sanitize_title($pb_row->post_title)], ['ID' => (int) $pb_row->ID]);
-    }
-    clean_post_cache(0);
-    $GLOBALS['pb_seeded_paused'] = false;
+        // An order's post slug comes from the time the order was created
+        // ("order-<month>-<day>-<year>-<time>"); take it from the fixed
+        // title instead, as WooCommerce would have on that date.
+        foreach ($wpdb->get_results("SELECT ID, post_title FROM {$wpdb->posts} WHERE post_type IN ('shop_order', 'shop_order_placehold') AND post_name LIKE 'order-%'") as $row) {
+            $wpdb->update($wpdb->posts, ['post_name' => sanitize_title($row->post_title)], ['ID' => (int) $row->ID]);
+        }
+        clean_post_cache(0);
+        $GLOBALS['pb_seeded_paused'] = false;
+    };
+    $pb_background();
 
     // 9. Term count evidence, appended so the rows above keep their ids: a
     //    draft product filed in the clothing category. It has no SKU, so it
@@ -486,6 +491,31 @@ if ($pb_mode === 'seed') {
         'menu-item-type' => 'taxonomy', 'menu-item-object' => 'product_cat', 'menu-item-object-id' => $pb_clothing,
         'menu-item-position' => $pb_main_items + 1, 'menu-item-status' => 'publish',
     ]));
+
+    // 11. Tax evidence, appended so the rows above keep their ids (and the
+    //     orders above their untaxed totals): taxes on, one standard 10%
+    //     rate for every country that also applies to shipping, and one
+    //     order for customer1 with one line item and one shipping line,
+    //     its taxes calculated by WooCommerce.
+    update_option('woocommerce_calc_taxes', 'yes');
+    update_option('woocommerce_prices_include_tax', 'no');
+    $pb_fail('tax rate PB Tax', WC_Tax::_insert_tax_rate([
+        'tax_rate_country' => '', 'tax_rate_state' => '', 'tax_rate' => '10.0000', 'tax_rate_name' => 'PB Tax',
+        'tax_rate_priority' => 1, 'tax_rate_compound' => 0, 'tax_rate_shipping' => 1, 'tax_rate_order' => 0, 'tax_rate_class' => '',
+    ]));
+    $pb_taxed = $pb_order($pb_customer_id, $pb_billing, ['PB-SIMPLE' => 1], 'processing');
+    $pb_shipping = new WC_Order_Item_Shipping();
+    $pb_shipping->set_method_title('Flat rate');
+    $pb_shipping->set_method_id('flat_rate');
+    $pb_shipping->set_total('5.00');
+    $pb_taxed->add_item($pb_shipping);
+    $pb_taxed->calculate_totals(true);
+    $pb_taxed->save();
+    if ((float) $pb_taxed->get_cart_tax() <= 0 || (float) $pb_taxed->get_shipping_tax() <= 0) {
+        WP_CLI::error('Seeding the taxed order failed: cart tax '.$pb_taxed->get_cart_tax().', shipping tax '.$pb_taxed->get_shipping_tax().'.');
+    }
+    $pb_finish($pb_taxed, 'processing');
+    $pb_background();
 
     WP_CLI::success('Seeded the WooCommerce shop ('.$pb_have.', WooCommerce '.WC()->version.').');
 } elseif ($pb_mode === 'manifest') {
@@ -571,6 +601,9 @@ if ($pb_mode === 'seed') {
             'total' => wc_format_decimal($pb_order->get_total(), 2),
             'discount_total' => wc_format_decimal($pb_order->get_discount_total(), 2),
             'shipping_total' => wc_format_decimal($pb_order->get_shipping_total(), 2),
+            'cart_tax' => wc_format_decimal($pb_order->get_cart_tax(), 2),
+            'shipping_tax' => wc_format_decimal($pb_order->get_shipping_tax(), 2),
+            'total_tax' => wc_format_decimal($pb_order->get_total_tax(), 2),
             'date_created' => gmdate('Y-m-d H:i:s', $pb_order->get_date_created()->getTimestamp()),
             'date_paid' => $pb_paid ? gmdate('Y-m-d H:i:s', $pb_paid->getTimestamp()) : null,
             'date_completed' => $pb_completed ? gmdate('Y-m-d H:i:s', $pb_completed->getTimestamp()) : null,
@@ -629,7 +662,7 @@ if ($pb_mode === 'seed') {
         ],
     ];
 
-    if (count($pb_products) !== 15 || count($pb_orders) !== 4 || ! isset($pb_coupons['pbsave10'],$pb_customers['customer1'])) {
+    if (count($pb_products) !== 15 || count($pb_orders) !== 5 || ! isset($pb_coupons['pbsave10'],$pb_customers['customer1'])) {
         WP_CLI::error('The WooCommerce shop is not as seeded: '.count($pb_products).' products, '.count($pb_orders).' orders.');
     }
 

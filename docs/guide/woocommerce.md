@@ -90,7 +90,7 @@ $order->storage;          // "hpos" or "posts"
 $order->status;           // "completed" (without the "wc-" prefix)
 $order->currency;         // "USD"
 $order->total;            // "57.00"
-$order->tax;              // "0.00"; also shipping, shipping_tax and discount_total
+$order->tax;              // "0.00": tax on the items, without shipping tax; also shipping, shipping_tax and discount_total
 $order->customer_id;      // 16, or null for a guest order
 $order->billing_email;    // "customer1@example.com"
 $order->parent_id;        // null when the order has no parent
@@ -101,6 +101,8 @@ $order->customer;         // the Customer who placed the order, or null for a gu
 $order->items;            // the order's items; billing_address and shipping_address too (see below)
 $order->getMeta('_billing_address_index'); // any other field kept in order meta
 ```
+
+**Tax:** `tax` is the tax on the order's items and `shipping_tax` the tax on shipping; together they make the order's total tax. Both storages hold the same split (`_order_tax` and `_order_shipping_tax` on classic storage, `tax_amount` in `wc_orders` and `shipping_tax_amount` in `wc_order_operational_data` on HPOS), so `tax` means the same on both.
 
 **Scopes** (order queries are `OrderBuilder` instances): `status('completed')` (with or without `wc-`, or a list), the status shortcuts `completed()`, `processing()`, `onHold()`, `pending()`, `cancelled()`, `failed()` and `refunded()`, `customer($userId)`, and `latest()` / `oldest()`, which order by the creation date when no column is given. Refunds and the placeholder posts WooCommerce writes on HPOS stores are never returned. A placeholder post has the same ID as its order, so don't join orders to `wp_posts` by ID on an HPOS store.
 

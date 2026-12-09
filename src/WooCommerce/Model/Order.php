@@ -408,11 +408,12 @@ class Order extends Model implements AddressSource
     }
 
     /**
-     * The order's tax amount as stored: the _order_tax meta on posts
-     * storage, the tax_amount column of wc_orders on HPOS. A decimal string
-     * rounded to the store's price decimals, or null when missing or not a
-     * number. The tax on shipping is also available on its own as
-     * shipping_tax.
+     * The tax on the order's items (cart tax), without the tax on
+     * shipping: the _order_tax meta on posts storage, the tax_amount column
+     * of wc_orders on HPOS, which hold the same amount. The tax on shipping
+     * is shipping_tax; together they make the order's total tax. A decimal
+     * string rounded to the store's price decimals, or null when missing or
+     * not a number.
      */
     public function getTaxAttribute(): ?string
     {

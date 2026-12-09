@@ -27,7 +27,7 @@ use Stallyons\PressBridge\WooCommerce\Storage\OrderStorage;
  * between profiles, so every expectation comes from the manifest.
  *
  * @phpstan-type ManifestItem array{id: int, name: string, type: string, product_id?: int, variation_id?: int, quantity?: int, total?: string, discount?: string}
- * @phpstan-type ManifestOrder array{id: int, customer_id: int, billing_email: string|null, total: string, shipping_total: string, discount_total: string, coupons: list<string>, items: list<ManifestItem>}
+ * @phpstan-type ManifestOrder array{id: int, customer_id: int, billing_email: string|null, total: string, shipping_total: string, discount_total: string, cart_tax: string, shipping_tax: string, total_tax: string, coupons: list<string>, items: list<ManifestItem>}
  * @phpstan-type Manifest array{storage: string, orders: list<ManifestOrder>, customers: array{customer1: array{id: int, email: string, billing_city: string, shipping_city: string}}, coupons: array<string, array{id: int, amount: string, discount_type: string, usage_count: int}>, products: array<string, array{id: int, type: string}>}
  */
 class OrderDetailsTest extends IntegrationTestCase
@@ -96,7 +96,12 @@ class OrderDetailsTest extends IntegrationTestCase
             }
 
             $this->assertSame($expected['coupons'], $order->coupons->map(static fn (Item $item): ?string => $item->name)->all(), "{$at} coupons");
-            $this->assertItemsMatch($at, $expected['items'], $order->items->all());
+            // The manifest records line, shipping, fee and coupon items; the
+            // taxed order also has one tax item (the rate's line).
+            $recorded = $order->items->filter(static fn (Item $item): bool => $item->type !== 'tax');
+            $taxItems = $order->items->filter(static fn (Item $item): bool => $item->type === 'tax');
+            $this->assertCount($expected['total_tax'] === '0.00' ? 0 : 1, $taxItems, "{$at} tax items");
+            $this->assertItemsMatch($at, $expected['items'], $recorded->values()->all());
             $this->assertIsArray($order->toArray(), "{$at} toArray");
         }
     }
@@ -123,7 +128,8 @@ class OrderDetailsTest extends IntegrationTestCase
                 $mine[] = $order['id'];
             }
         }
-        $this->assertCount(3, $mine, "{$label}: the manifest customer's orders");
+        // Three untaxed orders and the taxed one.
+        $this->assertCount(4, $mine, "{$label}: the manifest customer's orders");
 
         $customer = Customer::query()->find($id);
         $this->assertInstanceOf(Customer::class, $customer);
@@ -137,8 +143,8 @@ class OrderDetailsTest extends IntegrationTestCase
         $this->assertNotContains($id, $this->keys(Customer::doesntHave('orders')->get()->modelKeys()), "{$label}: doesn't have orders");
 
         $counted = Customer::query()->withCount('orders')->findOrFail($id);
-        $this->assertSame(3, (int) $counted->getAttribute('orders_count'), "{$label}: orders_count");
-        $this->assertSame(3, $counted->order_count, "{$label}: order_count");
+        $this->assertSame(4, (int) $counted->getAttribute('orders_count'), "{$label}: orders_count");
+        $this->assertSame(4, $counted->order_count, "{$label}: order_count");
 
         // Eager loading over every user: each gets exactly their orders.
         $users = Customer::query()->with('orders')->get();
