@@ -138,9 +138,9 @@ final class Types
     }
 
     /**
-     * The built-in scalar casters. Object types (image, file, post_object,
-     * relationship, page_link, taxonomy, user, group) are registered with
-     * the models they return.
+     * The built-in casters: the scalar types here, the object types (image,
+     * file, post_object, relationship, page_link, taxonomy, user) and groups
+     * from ObjectTypes.
      *
      * @return array<string, callable>
      */
@@ -174,7 +174,7 @@ final class Types
             'date_picker' => static fn (mixed $raw): ?Carbon => self::date('!Ymd', $raw),
             'date_time_picker' => static fn (mixed $raw): ?Carbon => self::date('!Y-m-d H:i:s', $raw),
             'time_picker' => static fn (mixed $raw): ?Carbon => self::date('H:i:s', $raw),
-        ];
+        ] + ObjectTypes::casters();
     }
 
     private static function number(mixed $raw): int|float|null
