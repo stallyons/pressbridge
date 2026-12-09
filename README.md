@@ -926,7 +926,17 @@ Customer::withCount('orders')->get();         // adds orders_count
 Customer::whereHas('orders', fn ($query) => $query->processing())->get();
 ```
 
-`order_count` is the `_order_count` usermeta when WooCommerce stored it, otherwise the `orders_count` that `withCount('orders')` loaded, otherwise null. It never counts the orders by itself. `toArray()` adds `order_count` and the two addresses, as in Corcel. A customer's orders come from the customer's site (its connection and table prefix) and that site's storage; one query or collection reads one site, so customers loaded together share their order storage.
+To list customers with their orders, load the orders' details with them:
+
+```php
+Customer::with(['meta', 'orders' => fn ($query) => $query->withDetails()])->get()->toJson();
+```
+
+`order_count` is the `_order_count` usermeta when WooCommerce stored it, otherwise the `orders_count` that `withCount('orders')` loaded, otherwise null. It never counts the orders by itself.
+
+`toArray()` adds `order_count` and the two addresses **instead of** `User`'s appended fields (`login`, `email`, `slug`, `url`, `nickname`, `first_name`, `last_name`, `description`, `avatar`, `created_at`), as Corcel's `Customer` did. The raw columns (`user_login`, `user_email`, ...) remain; `append()` adds any of the others back. `order_count` and the addresses read usermeta, so load `meta` (or `customer.meta` from an order) when serializing a list.
+
+A customer's orders come from the customer's connection and table prefix and that site's order storage; one query or collection reads one site, so customers loaded together share their order storage. **Multisite:** on a network, users live in the base prefix's tables (`wp_users`), so a `Customer` loaded the usual way uses the base prefix and reads the main site's orders. Reading a customer's orders on another site of the network comes with the multisite support; until then, a `Customer` whose prefix you set yourself (`setTablePrefix('wp_2_')`) reads both its user row and its orders with that prefix.
 
 **Product sales:** `$product->items` lists the order items that sold a product (a variable product's items include its variations' sales), and `$variation->items` the items that sold a variation. They work in existence queries:
 
@@ -943,11 +953,13 @@ Product::withCount('items')->get();    // adds items_count
 **Loading lists with details:** eager-load what you will read, so a list doesn't run queries per order:
 
 ```php
-Order::completed()->withDetails()->with(['items', 'customer'])->get()->toJson();
+Order::completed()->withDetails()->with(['items', 'customer.meta'])->get()->toJson();
 ```
 
 - `withDetails()` loads the order meta and, on HPOS, the operational data and address rows. Without it, `toArray()` on an HPOS order runs one query per order for the address rows.
 - `with('items')` loads the items; their meta comes with them (one more query per list). Items are not part of `withDetails()`.
+- `with('customer.meta')` loads the customers with the usermeta their `order_count` and addresses read. `with('customer')` alone runs one meta query per customer when serialized (and throws under `preventLazyLoading()`).
+- `with('orders')` on customers and `with('items')` on products bind every parent key twice: split eager loads of tens of thousands of parents with `chunkById()`.
 
 ### Options
 
