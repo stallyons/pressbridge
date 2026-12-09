@@ -3,7 +3,7 @@
 - Status: Accepted (2026-12-08)
 
 ## Context
-PressBridge is Stallyons' flagship open-source project; its goal is adoption and brand visibility. Laravel, most Laravel packages (Spatie, etc.) and Corcel are MIT. We want to be free to adapt Corcel code.
+PressBridge is STALLYONS TECHNOLOGIES' flagship open-source project; its goal is adoption and brand visibility. Laravel, most Laravel packages (Spatie, etc.) and Corcel are MIT. We want to be free to adapt Corcel code.
 
 ## Options considered
 | Option | Result |
@@ -13,7 +13,7 @@ PressBridge is Stallyons' flagship open-source project; its goal is adoption and
 | GPL/LGPL/AGPL | Would scare off commercial Laravel users, the exact audience we want to reach. |
 
 ## Decision
-MIT, copyright "Stallyons Technologies". Corcel's MIT notice is kept in `THIRD_PARTY_NOTICES.md`.
+MIT, copyright "STALLYONS TECHNOLOGIES". Corcel's MIT notice is kept in `THIRD_PARTY_NOTICES.md`.
 
 ## Consequences
-Anyone, including competitors, may fork the package. That's acceptable: the value to Stallyons is the reputation of being the maintainer.
+Anyone, including competitors, may fork the package. That's acceptable: the value to STALLYONS TECHNOLOGIES is the reputation of being the maintainer.

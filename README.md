@@ -287,7 +287,7 @@ Please report vulnerabilities privately; see [SECURITY.md](SECURITY.md). Don't o
 
 ## Credits
 
-- Built and maintained by [Stallyons Technologies](https://github.com/stallyons)
+- Built and maintained by [STALLYONS TECHNOLOGIES](https://www.stallyons.com). Maintainer: Faizan Afzal ([@thefaizan](https://github.com/thefaizan)), about 3–4 hours a week. Issues get a first reply within 7 days, and pull requests a review within 14 days.
 - Inspired by and API-compatible with [Corcel](https://github.com/corcel/corcel) by Junior Grossi and contributors (MIT); see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)
 - [All contributors](https://github.com/stallyons/pressbridge/graphs/contributors)
 

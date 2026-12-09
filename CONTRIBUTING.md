@@ -70,5 +70,5 @@ composer fixtures:build-all                  # rebuild every version, then every
 - Versions follow [Semantic Versioning](https://semver.org/). There's no `version` field in `composer.json`: Packagist reads versions from git tags.
 
 ## Maintainers
-- Stallyons Technologies (maintainer names and weekly time budget to be published before 2.0.0).
-- We aim to triage issues within 7 days and review PRs within 14 days.
+- Faizan Afzal ([@thefaizan](https://github.com/thefaizan)), [STALLYONS TECHNOLOGIES](https://www.stallyons.com).
+- Time: about 3–4 hours a week. Issues get a first reply within 7 days, and pull requests a review within 14 days.
