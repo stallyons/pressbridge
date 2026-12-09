@@ -340,7 +340,9 @@ class ProfileFixturesTest extends IntegrationTestCase
             $this->assertSame($rows, (int) $count[0]['n'], "{$label}: {$table} rows");
         }
 
-        $this->assertSame(16, $lookup['wc_product_meta_lookup'] ?? null, "{$label}: every product (the draft one included) and variation has a meta lookup row");
+        $products = $this->woo($label)['products'];
+        $this->assertIsArray($products);
+        $this->assertSame(count($products) + 1, $lookup['wc_product_meta_lookup'] ?? null, "{$label}: every product (the draft one included) and variation has a meta lookup row");
 
         if (array_key_exists('wc_customer_lookup', $lookup)) {
             $this->assertGreaterThan(0, $lookup['wc_customer_lookup'], "{$label}: customer lookup is populated");
