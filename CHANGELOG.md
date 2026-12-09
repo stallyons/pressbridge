@@ -48,14 +48,14 @@ Work towards **2.0.0** (Laravel 9–13, PHP 8.0–8.5).
 
 ### Changed
 - `User::user_pass` follows the same rule as `password`: a `$wp$2y$` or Argon2 hash is kept only on a site known to run WordPress 6.8+ (`pressbridge.auth.wordpress_version` of `'6.8'` or later, or a `$wp$` hash already in the users table), and otherwise throws an `InvalidArgumentException`.
-- The `auto` hash format also remembers that a site holds no `$wp$` hash, for up to 5 minutes, so failed logins no longer scan the users table each time.
+- The `auto` hash format remembers what it found in the users table, in the PHP process and in the app's cache store when one is bound (so it holds across PHP-FPM requests): a site with `$wp$` hashes for a day in the store (and for the worker's life in the process), a site without them for up to 5 minutes. A failing cache store is skipped. `HashFormat::forget($user)` clears the answer for one users table, for example after upgrading a site to WordPress 6.8.
 - `User::password` keeps a hash WordPress can read (bcrypt and phpass always; `$wp$2y$` and Argon2 only on 6.8+ sites) instead of hashing it again, and setting `password` or `user_pass` clears `user_activation_key`.
 
 ### Security
 - Remember-me tokens are bound to the user's password hash (stored as the token and a 32-character HMAC fingerprint) and stop working when the password changes, in Laravel or in WordPress. A user loaded without `user_pass` can't be given a token.
-- A login for an unknown user no longer runs an unindexed `LIKE` scan of the users table each time under the default `auto` hash format.
+- A login for an unknown user never scans the users table (an unindexed `LIKE`) or makes a hash: it checks the password against a fixed dummy hash in the site's format when that is known from config or a remembered answer, and a phpass dummy otherwise.
 - The `pressbridge-app-password` guard refuses plain HTTP requests unless the app environment is `local` or the new `pressbridge.auth.application_passwords.require_https` setting (default `true`) is `false`.
-- Application passwords longer than 64 characters (after the spaces are removed) are refused before any hash is computed.
+- Application passwords longer than 64 characters, counted after every character outside A–Z, a–z and 0–9 is removed, are refused before the user lookup and before any stored application password is checked. The guard still does the work of an unknown user (one usermeta read and one fast dummy hash), so the refusal takes about as long as a miss; `checkApplicationPassword()` returns `null` without hashing.
 
 ### Fixed
 - A meta insert cancelled by a `creating` or `saving` listener is reported: `saveMeta()` returns `false`, `createMeta()` and `setThumbnail()` throw a `RuntimeException`, and `Post::compose()` (with `meta()` or `featuredImage()`) throws and rolls the whole post back. Before, the cancelled row was silently skipped.

@@ -7,6 +7,7 @@ namespace Stallyons\PressBridge\Tests\Laravel\Auth;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Auth\EloquentUserProvider;
 use Illuminate\Auth\Middleware\Authenticate;
+use Illuminate\Container\Container;
 use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Database\Connection;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -530,10 +531,45 @@ class ApplicationPasswordGuardTest extends TestCase
     public function test_plain_http_is_accepted_in_the_local_environment(): void
     {
         $this->app['env'] = 'local';
+        $this->app->instance('request', $this->request(self::basic('editor1', self::GROUPED), self::IP, false));
+
+        $this->assertSame(7, (int) Auth::guard('api')->id());
+    }
+
+    /**
+     * @group TC-079
+     */
+    #[Group('TC-079')]
+    public function test_the_environment_is_read_from_the_app_the_guard_was_built_with(): void
+    {
+        // The global container says local; the guard's own app does not.
+        $this->app['env'] = 'local';
+        $production = new LocalOnlyApp(false);
+        $production->instance('request', $this->request(self::basic('editor1', self::GROUPED), self::IP, false));
+
+        $guard = ApplicationPasswordGuard::fromAuthManager($this->app->make('auth'), $production, $this->app['config']->get('auth.guards.api'));
+        $this->assertNull($guard->user());
+
+        // And the other way round.
+        $this->app['env'] = 'production';
+        $local = new LocalOnlyApp(true);
+        $local->instance('request', $this->request(self::basic('editor1', self::GROUPED), self::IP, false));
+
+        $guard = ApplicationPasswordGuard::fromAuthManager($this->app->make('auth'), $local, $this->app['config']->get('auth.guards.api'));
+        $this->assertSame(7, (int) $guard->id());
+    }
+
+    /**
+     * @group TC-079
+     */
+    #[Group('TC-079')]
+    public function test_a_guard_built_without_an_app_requires_https(): void
+    {
+        $this->app['env'] = 'local';
 
         $guard = new ApplicationPasswordGuard($this->provider(), $this->request(self::basic('editor1', self::GROUPED), self::IP, false));
 
-        $this->assertSame(7, (int) $guard->id());
+        $this->assertNull($guard->user());
     }
 
     /**
@@ -669,5 +705,24 @@ class GuardCountingUser extends User
         self::$checks++;
 
         return parent::applicationPasswordMatches($plain, $stored);
+    }
+}
+
+/**
+ * A container that reports a fixed environment, standing in for the app a
+ * guard is built with.
+ */
+class LocalOnlyApp extends Container
+{
+    public function __construct(private bool $local) {}
+
+    /**
+     * @param  string|array<int, string>  ...$environments
+     */
+    public function environment(...$environments): string|bool
+    {
+        $current = $this->local ? 'local' : 'production';
+
+        return $environments === [] ? $current : in_array($current, $environments, true);
     }
 }

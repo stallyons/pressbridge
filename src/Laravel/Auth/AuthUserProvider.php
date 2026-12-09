@@ -10,6 +10,7 @@ use Illuminate\Contracts\Auth\UserProvider;
 use Illuminate\Database\Eloquent\Builder;
 use InvalidArgumentException;
 use RuntimeException;
+use Stallyons\PressBridge\Hashing\HashFormat;
 use Stallyons\PressBridge\Hashing\WordPressHasher;
 use Stallyons\PressBridge\Model\User;
 use Stallyons\PressBridge\Support\ContainerConfig;
@@ -42,12 +43,13 @@ class AuthUserProvider implements UserProvider
     private string $model;
 
     /**
-     * By format: a hash of '' checked when no user matched, so a miss costs
-     * what a wrong password for a real user of the site costs.
-     *
-     * @var array<string, string>
+     * Hashes of '' checked when no user matched, so a miss costs what a
+     * wrong password for a real user of the site costs. Fixed, so a miss
+     * never hashes or looks at the users table to make one.
      */
-    private static array $dummyHashes = [];
+    private const DUMMY_PHPASS = '$P$BAPMqASXsjDXsoRHX0eyRXrbP1z3wl1';
+
+    private const DUMMY_WP_BCRYPT = '$wp$2y$12$IgXhwrEBAMi2J.exjs/VFO0.oY8A.ZCMOo/YDN30p5h9iCFjuQ6ly';
 
     /**
      * @param  array<string, mixed>  $config  The auth.providers entry; 'model' may name a User subclass.
@@ -351,13 +353,16 @@ class AuthUserProvider implements UserProvider
     }
 
     /**
-     * A hash of '' in the format the site writes, made once per format.
+     * The dummy in the format the site writes, as far as that is known
+     * without a query (config or a remembered answer). Otherwise phpass:
+     * what a site without "$wp$" rows writes.
      */
     private function dummyHash(): string
     {
         $model = $this->model;
-        $hasher = (new $model)->passwordHasher();
 
-        return self::$dummyHashes[$hasher->format()] ??= $hasher->make('');
+        return HashFormat::known(new $model) === WordPressHasher::FORMAT_WP_BCRYPT
+            ? self::DUMMY_WP_BCRYPT
+            : self::DUMMY_PHPASS;
     }
 }

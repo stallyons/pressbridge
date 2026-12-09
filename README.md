@@ -528,7 +528,7 @@ Which format a `User` writes is chosen for you (`pressbridge.auth.hash_format`, 
 3. Any `$wp$` hash in the users table: `wp-bcrypt`.
 4. Otherwise `phpass`.
 
-Step 3 is remembered: a site found holding a `$wp$` hash stays `wp-bcrypt` for the life of the worker, and a site found without one is checked again after 5 minutes at the latest. Set `wordpress_version` after upgrading a site to 6.8 to have the change apply at once.
+Step 3 is remembered, in the PHP process and in your app's cache store when one is bound (the default `Cache` store in Laravel), so the users table isn't scanned on every request, PHP-FPM included. A site found holding a `$wp$` hash stays `wp-bcrypt` (for a day in the cache store, for the worker's life in the process). A site found without one is checked again after 5 minutes at the latest. If the cache store fails, PressBridge carries on with what the process remembers. After upgrading a site to 6.8, set `wordpress_version` to have the change apply at once, or call `HashFormat::forget(new User)` (`Stallyons\PressBridge\Hashing\HashFormat`) to clear the remembered answer.
 
 ```php
 // config/pressbridge.php
@@ -582,6 +582,7 @@ Auth::attempt(['username' => 'jane', 'password' => 'secret'], $remember);      /
 - Users that a multisite network marked as spam or deleted are refused, as WordPress refuses them, including on later requests.
 - Set `pressbridge.auth.rehash_on_login` to `true` to move a user's old hash to the site's format after a successful login. It works on every Laravel version and only this switch matters (Laravel's `hashing.rehash_on_login` is not needed); it defaults to `false` because the users table belongs to WordPress.
 - On a WordPress 6.8+ site whose users still hold older hashes, a failed login can take a different time for "no such user" than for "wrong password" for those users. Turning on `rehash_on_login` moves them to the new format as they log in.
+- A failed login for an unknown user never scans the users table. It checks the password against a fixed dummy hash: `$wp$2y$` when the site is known to run 6.8+ (from `wordpress_version`, `hash_format` or a remembered answer), phpass otherwise. On a 6.8+ site, set `wordpress_version` so that every miss costs what a wrong password does.
 
 **Password resets.** Laravel's password broker, Breeze and Fortify work as they are. `Hash::make()` output is kept when WordPress can read it (bcrypt on every version; Argon2 only when the site is known to run WordPress 6.8+: a `$wp$` hash exists in the users table, or `wordpress_version` is set, otherwise an `InvalidArgumentException`), and a pending WordPress reset key is cleared. The broker still finds spam and deleted users, so they can receive reset links and a Breeze-style callback can reset their password, but they still can't log in. To use PressBridge's own `resetPassword()` in a Laravel reset controller, which stores the password in the site's format, use the trait next to Laravel's:
 
@@ -634,9 +635,11 @@ curl -u editor1:'abcd efgh ijkl mnop qrst uvwx' -H 'Accept: application/json' ht
 - `applicationPassword()` returns the matched item (`uuid`, `app_id`, `name`, `created`, `last_used`, `last_ip`); `$user->applicationPasswords()` lists all of a user's items, also without hashes. Outside Laravel, `$user->checkApplicationPassword($plain)` does the same check.
 - WordPress 6.8 and later store application passwords as `$generic$` hashes, which need `ext-sodium` or `paragonie/sodium_compat` (`composer require paragonie/sodium_compat`). Without either, those passwords are refused; the phpass hashes of older sites work regardless.
 - Failed requests get a 401 from Laravel's `auth` middleware when the client asks for JSON (`Accept: application/json`). Without that header Laravel redirects guests to the `login` route, or fails with "Route [login] not defined" when the app has none; the setup below answers those clients with a 401 too.
-- `validate(['username' => ..., 'password' => ...])` checks credentials without logging anyone in.
+- `validate(['username' => ..., 'password' => ...])` checks credentials without logging anyone in. It takes the credentials as given, not from the request, so `require_https` (below) doesn't apply to it: check `$request->isSecure()` yourself if you pass it request input.
 - Plain HTTP requests are refused: Basic credentials travel in the clear, so the guard finds no user unless the request is HTTPS. WordPress makes the same exception for local sites only, and so does the guard: it accepts HTTP when the app environment is `local`, or when `pressbridge.auth.application_passwords.require_https` is `false`. Behind a proxy or load balancer that ends TLS, configure Laravel's `TrustProxies` middleware (trusted proxies and the `X-Forwarded-Proto` header) so `$request->isSecure()` reports HTTPS correctly. Otherwise every request is refused.
-- A password longer than 64 characters (after the spaces are removed) is refused before any hash is computed. WordPress's are 24.
+  - Trust only your own proxies. Trusting every proxy (`'*'`) on an app that clients can also reach directly lets any client send `X-Forwarded-Proto: https` over plain HTTP and pass the check.
+  - `APP_ENV=local` turns the check off. Never run production with it.
+- A password longer than 64 characters, counted after every character outside A–Z, a–z and 0–9 is removed, is refused before the user lookup and before any stored application password is checked. The guard still does the work of an unknown user (one usermeta read and one fast dummy hash), so the refusal takes about as long as a miss. WordPress's are 24 characters.
 
 To record when and from where each password was last used, as WordPress shows it on the profile screen, turn on recording. It writes `last_used` and `last_ip` at most once a day per password, and never overwrites an item WordPress added or revoked in the meantime:
 

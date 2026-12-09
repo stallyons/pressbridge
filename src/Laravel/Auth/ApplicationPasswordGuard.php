@@ -53,10 +53,17 @@ class ApplicationPasswordGuard implements Guard
     /** Whether the current request's credentials were already checked. */
     private bool $resolved = false;
 
-    public function __construct(AuthUserProvider $provider, ?Request $request = null)
+    /** The app the guard was built for: its environment decides whether HTTP is allowed. */
+    private ?Container $app;
+
+    /**
+     * Without an app, plain HTTP is always refused.
+     */
+    public function __construct(AuthUserProvider $provider, ?Request $request = null, ?Container $app = null)
     {
         $this->provider = $provider;
         $this->request = $request;
+        $this->app = $app;
     }
 
     /**
@@ -81,7 +88,7 @@ class ApplicationPasswordGuard implements Guard
         }
 
         $request = $app instanceof Container && $app->bound('request') ? $app->make('request') : null;
-        $guard = new self($provider, $request instanceof Request ? $request : null);
+        $guard = new self($provider, $request instanceof Request ? $request : null, $app instanceof Container ? $app : null);
 
         if ($app instanceof IlluminateContainer) {
             $app->refresh('request', $guard, 'setRequest');
@@ -273,7 +280,7 @@ class ApplicationPasswordGuard implements Guard
 
     /**
      * Whether a plain HTTP request is refused: unless the setting is false
-     * or the app runs in the local environment, as WordPress allows
+     * or the guard's app runs in the local environment, as WordPress allows
      * application passwords without HTTPS only locally.
      */
     private function requiresHttps(): bool
@@ -285,9 +292,9 @@ class ApplicationPasswordGuard implements Guard
             return false;
         }
 
-        $app = IlluminateContainer::getInstance();
+        $app = $this->app;
 
-        return ! (method_exists($app, 'environment') && $app->environment('local') === true);
+        return ! ($app !== null && method_exists($app, 'environment') && $app->environment('local') === true);
     }
 
     /**

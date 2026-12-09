@@ -4,13 +4,17 @@ declare(strict_types=1);
 
 namespace Stallyons\PressBridge\Tests\Unit\Hashing;
 
+use Illuminate\Cache\ArrayStore;
+use Illuminate\Cache\Repository as CacheRepository;
 use Illuminate\Config\Repository;
 use Illuminate\Container\Container;
+use Illuminate\Contracts\Cache\Repository as CacheContract;
 use Illuminate\Database\Capsule\Manager as Capsule;
 use Illuminate\Database\Eloquent\Model as Eloquent;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
+use RuntimeException;
 use Stallyons\PressBridge\Database;
 use Stallyons\PressBridge\Hashing\HashFormat;
 use Stallyons\PressBridge\Hashing\WordPressHasher;
@@ -39,6 +43,8 @@ class HashFormatTest extends TestCase
     protected function tearDown(): void
     {
         $container = Container::getInstance();
+        $container->forgetInstance(CacheContract::class);
+        unset($container[CacheContract::class]);
 
         if ($this->config !== null && $container->bound('config')) {
             $container->forgetInstance('config');
@@ -286,6 +292,162 @@ class HashFormatTest extends TestCase
         HashFormat::for(new User);
         HashFormat::for(new User);
 
+        $this->assertSame(1, $this->likeQueries());
+    }
+
+    private function bindCache(CacheContract $cache): void
+    {
+        Container::getInstance()->instance(CacheContract::class, $cache);
+    }
+
+    /**
+     * The store key for the default users table.
+     */
+    private function storeKey(): string
+    {
+        $connection = $this->capsule->getConnection('wordpress');
+
+        return 'pressbridge.hash_format.'.sha1($connection->getName()."\0".$connection->getDatabaseName()."\0".'wp_');
+    }
+
+    /**
+     * @return array<string, array{string|null, string}>
+     */
+    public static function storedAnswers(): array
+    {
+        return [
+            'negative' => [null, WordPressHasher::FORMAT_PHPASS],
+            'positive' => [self::WPB, WordPressHasher::FORMAT_WP_BCRYPT],
+        ];
+    }
+
+    /**
+     * @group TC-065
+     * @group TC-079
+     *
+     * @dataProvider storedAnswers
+     */
+    #[Group('TC-065')]
+    #[Group('TC-079')]
+    #[DataProvider('storedAnswers')]
+    public function test_the_answer_is_kept_in_the_app_cache_across_requests(?string $hash, string $expected): void
+    {
+        if ($hash !== null) {
+            $this->insertUser(1, $hash);
+        }
+
+        $this->bindCache(new CacheRepository(new ArrayStore));
+        $this->capsule->getConnection('wordpress')->enableQueryLog();
+
+        $this->assertSame($expected, HashFormat::for(new User));
+        $this->assertSame(1, $this->likeQueries());
+
+        // A new PHP-FPM request: the static cache is gone, the app cache is not.
+        HashFormat::flush();
+
+        $this->assertSame($expected, HashFormat::for(new User));
+        $this->assertSame(1, $this->likeQueries());
+    }
+
+    /**
+     * @group TC-065
+     * @group TC-079
+     */
+    #[Group('TC-065')]
+    #[Group('TC-079')]
+    public function test_the_app_cache_keeps_the_answer_for_the_right_time(): void
+    {
+        $cache = new CacheRepository(new ArrayStore);
+        $this->bindCache($cache);
+
+        HashFormat::for(new User);
+        $stored = $cache->get($this->storeKey());
+        $this->assertIsArray($stored);
+        $this->assertSame(WordPressHasher::FORMAT_PHPASS, $stored[0]);
+        $this->assertIsInt($stored[1]);
+        $this->assertLessThanOrEqual(time() + 300, $stored[1]);
+        $this->assertGreaterThanOrEqual(time() + 299, $stored[1]);
+
+        $this->insertUser(1, self::WPB);
+        HashFormat::forget(new User);
+        HashFormat::for(new User);
+        $this->assertSame([WordPressHasher::FORMAT_WP_BCRYPT, null], $cache->get($this->storeKey()));
+    }
+
+    /**
+     * @group TC-079
+     */
+    #[Group('TC-079')]
+    public function test_an_expired_negative_answer_in_the_app_cache_is_ignored(): void
+    {
+        $cache = new CacheRepository(new ArrayStore);
+        $this->bindCache($cache);
+        $cache->put($this->storeKey(), [WordPressHasher::FORMAT_PHPASS, time() - 1], 300);
+        $this->insertUser(1, self::WPB);
+
+        $this->assertSame(WordPressHasher::FORMAT_WP_BCRYPT, HashFormat::for(new User));
+    }
+
+    /**
+     * @group TC-079
+     */
+    #[Group('TC-079')]
+    public function test_a_cache_that_throws_falls_back_to_the_static_cache(): void
+    {
+        $cache = $this->createMock(CacheContract::class);
+        $cache->method('get')->willThrowException(new RuntimeException('cache down'));
+        $cache->method('put')->willThrowException(new RuntimeException('cache down'));
+        $cache->method('forget')->willThrowException(new RuntimeException('cache down'));
+        $this->bindCache($cache);
+        $this->capsule->getConnection('wordpress')->enableQueryLog();
+
+        $this->assertSame(WordPressHasher::FORMAT_PHPASS, HashFormat::for(new User));
+        $this->assertSame(WordPressHasher::FORMAT_PHPASS, HashFormat::for(new User));
+        $this->assertSame(1, $this->likeQueries());
+
+        HashFormat::forget(new User);
+        $this->assertNull(HashFormat::known(new User));
+    }
+
+    /**
+     * @group TC-079
+     */
+    #[Group('TC-079')]
+    public function test_forget_clears_the_store_entry_and_flush_does_not(): void
+    {
+        $cache = new CacheRepository(new ArrayStore);
+        $this->bindCache($cache);
+
+        HashFormat::for(new User);
+        HashFormat::flush();
+        $this->assertTrue($cache->has($this->storeKey()), 'flush() leaves the app cache');
+
+        HashFormat::forget(new User);
+        $this->assertFalse($cache->has($this->storeKey()));
+        $this->assertNull(HashFormat::known(new User));
+    }
+
+    /**
+     * @group TC-079
+     */
+    #[Group('TC-079')]
+    public function test_known_answers_without_querying_the_table(): void
+    {
+        $this->insertUser(1, self::WPB);
+        $this->capsule->getConnection('wordpress')->enableQueryLog();
+
+        $this->assertNull(HashFormat::known(new User), 'nothing cached and no config');
+        $this->assertSame(0, $this->likeQueries());
+
+        HashFormat::for(new User);
+        $this->assertSame(WordPressHasher::FORMAT_WP_BCRYPT, HashFormat::known(new User));
+
+        HashFormat::flush();
+        $this->configure(['wordpress_version' => '6.4']);
+        $this->assertSame(WordPressHasher::FORMAT_PHPASS, HashFormat::known(new User));
+
+        $this->configure(['hash_format' => 'wp-bcrypt']);
+        $this->assertSame(WordPressHasher::FORMAT_WP_BCRYPT, HashFormat::known(new User));
         $this->assertSame(1, $this->likeQueries());
     }
 

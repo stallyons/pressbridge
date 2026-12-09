@@ -689,15 +689,10 @@ class AuthUserProviderTest extends TestCase
      */
     private static function dummyHashes(): array
     {
-        $property = new \ReflectionProperty(AuthUserProvider::class, 'dummyHashes');
-
-        if (PHP_VERSION_ID < 80100) {
-            $property->setAccessible(true);
-        }
-
-        $value = $property->getValue();
-
-        return is_array($value) ? $value : [];
+        return [
+            WordPressHasher::FORMAT_PHPASS => (string) (new \ReflectionClassConstant(AuthUserProvider::class, 'DUMMY_PHPASS'))->getValue(),
+            WordPressHasher::FORMAT_WP_BCRYPT => (string) (new \ReflectionClassConstant(AuthUserProvider::class, 'DUMMY_WP_BCRYPT'))->getValue(),
+        ];
     }
 
     /**
@@ -722,15 +717,50 @@ class AuthUserProviderTest extends TestCase
      */
     #[Group('TC-065')]
     #[Group('TC-079')]
-    public function test_two_misses_in_a_row_scan_the_users_table_once(): void
+    public function test_a_cold_miss_runs_no_table_scan_and_checks_the_phpass_dummy(): void
     {
-        $provider = new AuthUserProvider;
+        $provider = new CountingAuthUserProvider;
         $this->connection()->enableQueryLog();
 
         $this->assertNull($provider->retrieveByCredentials(['email' => 'nobody@example.com', 'password' => 'guess']));
+        HashFormat::flush();
         $this->assertNull($provider->retrieveByCredentials(['email' => 'nobody-else@example.com', 'password' => 'guess']));
 
-        $this->assertSame(1, $this->likeQueries());
+        $this->assertSame(0, $this->likeQueries());
+        $dummy = self::dummyHashes()[WordPressHasher::FORMAT_PHPASS];
+        $this->assertSame([$dummy, $dummy], $provider->checked);
+    }
+
+    /**
+     * @group TC-065
+     * @group TC-079
+     */
+    #[Group('TC-065')]
+    #[Group('TC-079')]
+    public function test_a_miss_uses_a_cached_wp_bcrypt_answer(): void
+    {
+        $this->connection()->table('users')->where('ID', 4)->update(['user_pass' => '$wp$2y$10$Hi1ZVn8hOAeP3r.dp.h4ne3gx6fO8cIFezcV5teeflDBW2L0.9nr2']);
+        HashFormat::for(new User);
+        $provider = new CountingAuthUserProvider;
+
+        $this->assertNull($provider->retrieveByCredentials(['email' => 'nobody@example.com', 'password' => 'guess']));
+
+        $this->assertSame([self::dummyHashes()[WordPressHasher::FORMAT_WP_BCRYPT]], $provider->checked);
+    }
+
+    /**
+     * @group TC-079
+     */
+    #[Group('TC-079')]
+    public function test_the_dummy_hashes_are_fixed_and_of_their_format(): void
+    {
+        $hasher = new WordPressHasher;
+        $dummies = self::dummyHashes();
+
+        $this->assertSame('phpass', $hasher->info((string) $dummies[WordPressHasher::FORMAT_PHPASS])['algo']);
+        $this->assertSame('wp-bcrypt', $hasher->info((string) $dummies[WordPressHasher::FORMAT_WP_BCRYPT])['algo']);
+        $this->assertSame(12, $hasher->info((string) $dummies[WordPressHasher::FORMAT_WP_BCRYPT])['options']['cost'] ?? null);
+        $this->assertFalse((new \ReflectionClass(AuthUserProvider::class))->hasProperty('dummyHashes'), 'no dummy is made at runtime');
     }
 
     /**
@@ -740,15 +770,16 @@ class AuthUserProviderTest extends TestCase
     public function test_a_miss_and_a_hit_run_the_same_number_of_queries(): void
     {
         $provider = new AuthUserProvider;
-        $provider->retrieveByCredentials(['email' => 'warm-up@example.com', 'password' => 'guess']);
         $this->connection()->enableQueryLog();
 
+        HashFormat::flush();
         $this->connection()->flushQueryLog();
         $hit = $provider->retrieveByCredentials(['email' => 'ada@example.com', 'password' => 'wrong']);
         $this->assertNotNull($hit);
         $this->assertFalse($provider->validateCredentials($hit, ['password' => 'wrong']));
         $hitQueries = count($this->connection()->getQueryLog());
 
+        HashFormat::flush();
         $this->connection()->flushQueryLog();
         $this->assertNull($provider->retrieveByCredentials(['email' => 'nobody@example.com', 'password' => 'wrong']));
         $missQueries = count($this->connection()->getQueryLog());
