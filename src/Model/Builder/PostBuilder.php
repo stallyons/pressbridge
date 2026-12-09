@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Stallyons\PressBridge\Model\Builder;
 
 use Closure;
+use Illuminate\Database\Connection;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Query\Builder as QueryBuilder;
@@ -336,9 +337,11 @@ class PostBuilder extends Builder
      * "group_sub") matches. With two arguments the operator is "=".
      *
      * "contains" finds an ID in a serialized list (relationship, taxonomy,
-     * multiple post objects or users): the value is an ID (an int, a string
-     * of digits, or a model, whose key is used), matched in its string form
-     * s:N:"42"; and its integer form i:42;, so 42 never matches 142.
+     * multiple post objects or users): the value is an ID of 1 or more (an
+     * int, a string of digits, or a model, whose key is used), matched in its
+     * string form s:N:"42"; and its integer form i:42;, so 42 never matches
+     * 142. On MySQL and MariaDB only list values match; on SQLite an integer
+     * ID can also match a list position (i:2; is the third entry's key).
      *
      * Every other operator is hasMeta()'s, with its semantics: for example
      * "!=" matches posts that have the field with another value, not posts
@@ -366,14 +369,28 @@ class PostBuilder extends Builder
 
         $id = $this->acfId($value);
 
-        // The ID is digits only, so the patterns hold no LIKE wildcards or escapes.
+        // The ID is digits only, so the patterns hold no wildcards, regex
+        // metacharacters or escapes; they are bound, never put in the SQL.
         return $this->whereHas('meta', static function (Builder $meta) use ($name, $id): void {
             $column = $meta->qualifyColumn('meta_value');
-            $meta->where($meta->qualifyColumn('meta_key'), $name)
-                ->where(static function (Builder $query) use ($column, $id): void {
-                    $query->where($column, 'like', '%s:'.strlen($id).':"'.$id.'";%')
-                        ->orWhere($column, 'like', '%i:'.$id.';%');
-                });
+            $meta->where($meta->qualifyColumn('meta_key'), $name);
+            $connection = $meta->getConnection();
+            $driver = $connection instanceof Connection ? $connection->getDriverName() : '';
+
+            if ($driver === 'mysql' || $driver === 'mariadb') {
+                // Walks the list from the start, key then value, so the ID is
+                // only found as a value, never as a list position. [{] reads
+                // the same on MySQL 5.7, MySQL 8 and MariaDB regex engines.
+                $meta->where($column, 'regexp', '^a:[0-9]+:[{](i:[0-9]+;(i:[0-9]+|s:[0-9]+:"[0-9]+");)*i:[0-9]+;(i:'.$id.'|s:'.strlen($id).':"'.$id.'");');
+
+                return;
+            }
+
+            // Elsewhere (SQLite) LIKE can also match a list position i:ID;.
+            $meta->where(static function (Builder $query) use ($column, $id): void {
+                $query->where($column, 'like', '%s:'.strlen($id).':"'.$id.'";%')
+                    ->orWhere($column, 'like', '%i:'.$id.';%');
+            });
         });
     }
 
@@ -386,16 +403,14 @@ class PostBuilder extends Builder
             $value = $value->getKey();
         }
 
-        if (is_int($value) && $value >= 0) {
+        if (is_int($value) && $value >= 1) {
             return (string) $value;
         }
 
-        if (is_string($value) && preg_match('/^[0-9]+$/', $value) === 1) {
-            $id = ltrim($value, '0');
-
-            return $id === '' ? '0' : $id;
+        if (is_string($value) && preg_match('/^0*[1-9][0-9]*$/', $value) === 1) {
+            return ltrim($value, '0');
         }
 
-        throw new InvalidArgumentException('whereAcf() "contains" needs an ID: an integer, a string of digits or a model.');
+        throw new InvalidArgumentException('whereAcf() "contains" needs an ID of 1 or more: an integer, a string of digits or a model.');
     }
 }

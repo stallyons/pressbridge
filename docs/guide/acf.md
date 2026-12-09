@@ -66,3 +66,15 @@ Acf::registerType('table', TableType::class);
 ```
 
 The registry is process-wide. `Acf::resetTypes()` forgets custom types and restores the built-in ones (for tests).
+
+## Querying posts by field
+
+`Post::whereAcf()` filters posts by a field's stored value. The field name is the meta key; a group's sub-field is `group_sub`.
+
+```php
+Post::whereAcf('pb_select', 'green')->get();             // "=" with two arguments
+Post::whereAcf('pb_number', '>', 40)->get();             // any hasMeta() operator, same meaning
+Post::whereAcf('pb_relationship', 'contains', 42)->get(); // an ID in a serialized list
+```
+
+`contains` takes an ID of 1 or more (an integer, a string of digits or a model) and finds it in a relationship, taxonomy, user or multiple post object list, whether stored as `"42"` or `42`; 142 never matches 42. On MySQL and MariaDB only list values match. On SQLite an integer ID can also match a list position: `contains 2` matches any list of three or more entries stored as integers. Other operators follow `hasMeta()`: `!=` matches posts that have the field with another value, not posts without it.

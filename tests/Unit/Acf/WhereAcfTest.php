@@ -118,6 +118,10 @@ class WhereAcfTest extends TestCase
             'float' => [4.2],
             'array' => [[42]],
             'null' => [null],
+            'zero' => [0],
+            'zero string' => ['0'],
+            'zeros' => ['000'],
+            'negative' => [-1],
         ];
     }
 

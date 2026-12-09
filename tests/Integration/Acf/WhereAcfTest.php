@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Stallyons\PressBridge\Tests\Integration\Acf;
 
+use Illuminate\Database\Capsule\Manager as Capsule;
 use Illuminate\Database\Eloquent\Builder;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\Group;
@@ -63,7 +64,6 @@ class WhereAcfTest extends IntegrationTestCase
     public function test_contains_matches_target_not_decoy(): void
     {
         $target = $this->postId('pb-acf-target');
-        $this->assertSame(39, $target);
 
         $this->assertSame(['pb-post-featured'], $this->slugs(Post::whereAcf('pb_relationship', 'contains', $target)));
         $this->assertSame(['pb-post-featured'], $this->slugs(Post::whereAcf('pb_relationship', 'contains', (string) $target)));
@@ -104,8 +104,46 @@ class WhereAcfTest extends IntegrationTestCase
     public function test_contains_integer_serialized(): void
     {
         // pb_taxonomy is stored as a:2:{i:0;i:2;i:1;i:3;}: integers, not strings.
-        $this->assertContains('pb-post-featured', $this->slugs(Post::whereAcf('pb_taxonomy', 'contains', 2)));
+        $this->assertSame(['pb-post-featured'], $this->slugs(Post::whereAcf('pb_taxonomy', 'contains', 2)));
+        $this->assertSame(['pb-post-featured'], $this->slugs(Post::whereAcf('pb_taxonomy', 'contains', 3)));
         $this->assertSame([], $this->slugs(Post::whereAcf('pb_taxonomy', 'contains', 22)));
+    }
+
+    /**
+     * A list position is not a value: i:1; in a:2:{i:0;i:2;i:1;i:3;} is a key.
+     *
+     * @group TC-098
+     */
+    #[Group('TC-098')]
+    public function test_contains_ignores_list_positions(): void
+    {
+        $this->assertSame([], $this->slugs(Post::whereAcf('pb_taxonomy', 'contains', 1)));
+        $this->assertSame([], $this->slugs(Post::whereAcf('pb_relationship', 'contains', 1)));
+    }
+
+    /**
+     * @group TC-098
+     */
+    #[Group('TC-098')]
+    public function test_contains_ignores_list_positions_in_longer_lists(): void
+    {
+        $connection = Capsule::connection('wordpress');
+        $connection->beginTransaction();
+
+        try {
+            $connection->table('postmeta')->insert([
+                'post_id' => $this->postId('pb-post-featured'),
+                'meta_key' => 'pb_where_acf_list',
+                'meta_value' => 'a:3:{i:0;i:5;i:1;i:6;i:2;i:7;}',
+            ]);
+
+            $this->assertSame([], $this->slugs(Post::whereAcf('pb_where_acf_list', 'contains', 2)));
+            $this->assertSame([], $this->slugs(Post::whereAcf('pb_where_acf_list', 'contains', 1)));
+            $this->assertSame(['pb-post-featured'], $this->slugs(Post::whereAcf('pb_where_acf_list', 'contains', 5)));
+            $this->assertSame(['pb-post-featured'], $this->slugs(Post::whereAcf('pb_where_acf_list', 'contains', 7)));
+        } finally {
+            $connection->rollBack();
+        }
     }
 
     /**
