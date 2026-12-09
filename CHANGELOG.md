@@ -5,6 +5,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Changed
+- README: beta install command, a plain PHP install, the `config/auth.php` provider for logins, a "Using ACF before 2.1" section (simple ACF free fields read as meta), the tested WooCommerce versions, the steps the Corcel aliases need (publish the config and copy the connection), and a "Getting help" section. The coverage badge is gone until coverage is published.
+
 ## [2.0.0-beta.1] - 2026-12-10
 
 First public beta of the 2.x line (Laravel 9–13, PHP 8.0–8.5).
