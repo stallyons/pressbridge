@@ -8,7 +8,7 @@ declare(strict_types=1);
  * own container) reads the data back.
  *
  *   composer roundtrip 7.1                    database from versions.json, started with Docker Compose
- *   composer roundtrip 4.4 -- --db=mysql:8.4  another local database service
+ *   composer roundtrip 7.1 -- --db=mysql:8.4  another local database service
  *   php tests/tools/roundtrip.php 7.1 --db-host=127.0.0.1:3306
  *                                             a database that is already running (CI): the
  *                                             WP-CLI container then uses the host network
@@ -70,7 +70,7 @@ function rtUsage(): int
 {
     fwrite(STDERR, implode(PHP_EOL, [
         'Usage:',
-        '  composer roundtrip <branch> [-- --db=mysql:5.7|mysql:8.4]   e.g. 7.1',
+        '  composer roundtrip <branch> [-- --db=mysql:5.7|mysql:8.4]   e.g. 7.1 -- --db=mysql:8.4',
         '  php tests/tools/roundtrip.php <branch> --db-host=<host>:<port>',
     ]).PHP_EOL);
 
@@ -155,8 +155,16 @@ function rtMain(string $root, array $args): int
         return 2;
     }
 
-    $manifest = json_decode((string) file_get_contents(BuildPlan::outputDir($root, $label).'/manifest.json'), true);
-    $prefix = is_array($manifest) && is_string($manifest['prefix'] ?? null) ? $manifest['prefix'] : 'wp_';
+    $manifestFile = BuildPlan::outputDir($root, $label).'/manifest.json';
+    $manifest = is_file($manifestFile) ? json_decode((string) file_get_contents($manifestFile), true) : null;
+
+    if (! is_array($manifest) || ! is_string($manifest['prefix'] ?? null) || $manifest['prefix'] === '') {
+        fwrite(STDERR, "No fixture manifest with a table prefix at {$manifestFile}. Build the fixture first: composer fixtures:build -- {$branch}".PHP_EOL);
+
+        return 2;
+    }
+
+    $prefix = $manifest['prefix'];
     $database = BuildPlan::databaseName($label);
 
     if ($service !== null) {

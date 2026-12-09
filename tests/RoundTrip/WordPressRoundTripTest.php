@@ -173,6 +173,15 @@ class WordPressRoundTripTest extends TestCase
     public function test_terms_and_counts_round_trip(): void
     {
         $this->assertArrayHasKey('category/pb-news', (array) ($this->wpFixture->manifest()['terms'] ?? []), 'The fixture has no pb-news category.');
+
+        // The counts as WordPress reads them before the write (the tag does not exist yet).
+        $before = [
+            'category' => $this->wpCount('category', 'pb-news'),
+            'post_tag' => $this->wpCount('post_tag', 'pb-roundtrip-tag'),
+        ];
+        $this->assertNotNull($before['category'], 'WordPress does not find the pb-news category.');
+        $this->assertNull($before['post_tag'], 'The new tag exists before the write.');
+
         $post = $this->publishedPost('Round trip terms', ['terms' => [
             ['category', ['pb-news'], false],
             ['post_tag', ['pb-roundtrip-tag'], true],
@@ -184,30 +193,62 @@ class WordPressRoundTripTest extends TestCase
         $this->assertSame([['slug' => 'pb-news']], $categories);
         $this->assertSame([['slug' => 'pb-roundtrip-tag']], $tags);
 
-        /** @var list<Taxonomy> $ours */
-        $ours = Taxonomy::query()
-            ->whereIn('term_taxonomy_id', function (QueryBuilder $query) use ($id): void {
-                $query->select('term_taxonomy_id')->from('term_relationships')->where('object_id', (int) $id);
-            })
-            ->with('term')
-            ->get()
-            ->all();
-        $this->assertCount(2, $ours);
+        // Each count went up by exactly one, as WordPress reads it.
+        $this->assertSame($before['category'] + 1, $this->wpCount('category', 'pb-news'), 'The pb-news count did not go up by one.');
+        $this->assertSame(1, $this->wpCount('post_tag', 'pb-roundtrip-tag'), 'The new tag does not count one post.');
 
-        foreach ($ours as $taxonomy) {
-            $name = (string) $taxonomy->getAttribute('taxonomy');
-            $termId = (string) $taxonomy->getAttribute('term_id');
-            $count = (int) $taxonomy->getAttribute('count');
+        // The counts we stored are the ones WordPress computes itself.
+        $stored = $this->storedCounts((int) $id);
+        $this->assertCount(2, $stored);
+        $this->wp->run(['term', 'recount', 'category', 'post_tag']);
+        $recounted = $this->storedCounts((int) $id);
+        $this->assertSame($recounted, $stored, 'WordPress recounts the terms to other numbers than PressBridge stored.');
+        $this->assertSame($before['category'] + 1, $recounted['category/pb-news'] ?? null);
+        $this->assertSame(1, $recounted['post_tag/pb-roundtrip-tag'] ?? null);
+    }
 
-            $this->assertSame(
-                (string) $count,
-                trim($this->wp->run(['term', 'get', $name, $termId, '--field=count'])),
-                "WordPress reads another count for {$name} {$termId}."
-            );
-            $this->assertGreaterThanOrEqual(1, $count);
+    /**
+     * The term's count as WordPress reads it, or null when the term does not exist.
+     */
+    private function wpCount(string $taxonomy, string $slug): ?int
+    {
+        $terms = $this->wp->json(['term', 'list', $taxonomy, '--slug='.$slug, '--hide_empty=0', '--fields=count']);
+        $this->assertIsArray($terms);
+
+        if ($terms === []) {
+            return null;
         }
 
-        $this->assertSame('1', trim($this->wp->run(['term', 'get', 'post_tag', (string) $this->termId($ours, 'post_tag'), '--field=count'])));
+        $this->assertCount(1, $terms);
+        $this->assertIsArray($terms[0]);
+
+        return (int) $terms[0]['count'];
+    }
+
+    /**
+     * The stored counts of the post's terms, read fresh from the database, by "taxonomy/slug".
+     *
+     * @return array<string, int>
+     */
+    private function storedCounts(int $postId): array
+    {
+        $counts = [];
+
+        $taxonomies = Taxonomy::query()
+            ->whereIn('term_taxonomy_id', function (QueryBuilder $query) use ($postId): void {
+                $query->select('term_taxonomy_id')->from('term_relationships')->where('object_id', $postId);
+            })
+            ->with('term')
+            ->get();
+
+        foreach ($taxonomies as $taxonomy) {
+            $slug = (string) $taxonomy->term?->getAttribute('slug');
+            $counts[$taxonomy->getAttribute('taxonomy').'/'.$slug] = (int) $taxonomy->getAttribute('count');
+        }
+
+        ksort($counts);
+
+        return $counts;
     }
 
     public function test_comment_round_trip(): void
@@ -318,20 +359,6 @@ class WordPressRoundTripTest extends TestCase
         $post = Post::query()->findOrFail($id);
 
         return $post->getRawOriginal();
-    }
-
-    /**
-     * @param  list<Taxonomy>  $taxonomies
-     */
-    private function termId(array $taxonomies, string $taxonomy): int
-    {
-        foreach ($taxonomies as $item) {
-            if ($item->getAttribute('taxonomy') === $taxonomy) {
-                return (int) $item->getAttribute('term_id');
-            }
-        }
-
-        $this->fail("No {$taxonomy} term on the post.");
     }
 
     private function userId(string $login): int
