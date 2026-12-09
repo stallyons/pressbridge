@@ -378,16 +378,18 @@
             ]
         },
         {
-            "name": "unicode-and-escaped-json",
-            "input": "<!-- wp:paragraph {\"escaped\":\"café <b> & \"quoted\" -->\",\"raw\":\"naïve 日本語 😀\",\"slashes\":\"a\\/b \\\\ c\",\"surrogate\":\"😀\"} -->\n<p>Café, naïve, 日本語, 😀</p>\n<!-- /wp:paragraph -->",
+            "name": "escaped-json",
+            "input": "<!-- wp:paragraph {\"escaped\":\"caf\\u00e9 \\u003cb\\u003e \\u0026 \\u0022quoted\\u0022 \\u002d\\u002d\\u003e\"} -->\n<p>Escaped characters in attributes.</p>\n<!-- /wp:paragraph -->",
             "output": [
                 {
                     "blockName": "core/paragraph",
-                    "attrs": null,
+                    "attrs": {
+                        "escaped": "café <b> & \"quoted\" -->"
+                    },
                     "innerBlocks": [],
-                    "innerHTML": "\n<p>Café, naïve, 日本語, 😀</p>\n",
+                    "innerHTML": "\n<p>Escaped characters in attributes.</p>\n",
                     "innerContent": [
-                        "\n<p>Café, naïve, 日本語, 😀</p>\n"
+                        "\n<p>Escaped characters in attributes.</p>\n"
                     ]
                 }
             ]
@@ -410,23 +412,28 @@
             ]
         },
         {
-            "name": "unicode-escapes-json",
-            "input": "<!-- wp:paragraph {\"escaped\":\"café <b> & \"quoted\"\"} -->\n<p>Unicode escapes in attributes.</p>\n<!-- /wp:paragraph -->",
+            "name": "mixed-raw-and-escaped-json",
+            "input": "<!-- wp:paragraph {\"escaped\":\"caf\\u00e9 \\u003cb\\u003e\",\"raw\":\"naïve 日本語\",\"slashes\":\"a\\/b \\\\ c\",\"emoji\":\"\\ud83d\\ude00\"} -->\n<p>Raw and escaped attributes together.</p>\n<!-- /wp:paragraph -->",
             "output": [
                 {
                     "blockName": "core/paragraph",
-                    "attrs": null,
+                    "attrs": {
+                        "escaped": "café <b>",
+                        "raw": "naïve 日本語",
+                        "slashes": "a/b \\ c",
+                        "emoji": "😀"
+                    },
                     "innerBlocks": [],
-                    "innerHTML": "\n<p>Unicode escapes in attributes.</p>\n",
+                    "innerHTML": "\n<p>Raw and escaped attributes together.</p>\n",
                     "innerContent": [
-                        "\n<p>Unicode escapes in attributes.</p>\n"
+                        "\n<p>Raw and escaped attributes together.</p>\n"
                     ]
                 }
             ]
         },
         {
             "name": "accent-escape-json",
-            "input": "<!-- wp:paragraph {\"escaped\":\"café\"} /-->",
+            "input": "<!-- wp:paragraph {\"escaped\":\"caf\\u00e9\"} /-->",
             "output": [
                 {
                     "blockName": "core/paragraph",
@@ -441,7 +448,7 @@
         },
         {
             "name": "angle-escapes-json",
-            "input": "<!-- wp:paragraph {\"escaped\":\"<b>\"} /-->",
+            "input": "<!-- wp:paragraph {\"escaped\":\"\\u003cb\\u003e\"} /-->",
             "output": [
                 {
                     "blockName": "core/paragraph",
@@ -456,7 +463,7 @@
         },
         {
             "name": "ampersand-escape-json",
-            "input": "<!-- wp:paragraph {\"escaped\":\"a & b\"} /-->",
+            "input": "<!-- wp:paragraph {\"escaped\":\"a \\u0026 b\"} /-->",
             "output": [
                 {
                     "blockName": "core/paragraph",
@@ -470,12 +477,29 @@
             ]
         },
         {
-            "name": "quote-escapes-json",
-            "input": "<!-- wp:paragraph {\"escaped\":\"\"quoted\" and \\\"quoted\\\"\"} /-->",
+            "name": "unicode-quote-escape-self-closing",
+            "input": "<!-- wp:pb/note {\"text\":\"say \\u0022hello\\u0022\"} /-->",
             "output": [
                 {
-                    "blockName": "core/paragraph",
-                    "attrs": null,
+                    "blockName": "pb/note",
+                    "attrs": {
+                        "text": "say \"hello\""
+                    },
+                    "innerBlocks": [],
+                    "innerHTML": "",
+                    "innerContent": []
+                }
+            ]
+        },
+        {
+            "name": "backslash-quote-escape-self-closing",
+            "input": "<!-- wp:pb/note {\"text\":\"say \\\"hello\\\"\"} /-->",
+            "output": [
+                {
+                    "blockName": "pb/note",
+                    "attrs": {
+                        "text": "say \"hello\""
+                    },
                     "innerBlocks": [],
                     "innerHTML": "",
                     "innerContent": []
@@ -484,7 +508,7 @@
         },
         {
             "name": "comment-closer-escaped-json",
-            "input": "<!-- wp:paragraph {\"text\":\"before --> after\"} -->\n<p>An escaped comment closer in attributes.</p>\n<!-- /wp:paragraph -->",
+            "input": "<!-- wp:paragraph {\"text\":\"before \\u002d\\u002d\\u003e after\"} -->\n<p>An escaped comment closer in attributes.</p>\n<!-- /wp:paragraph -->",
             "output": [
                 {
                     "blockName": "core/paragraph",
@@ -495,6 +519,23 @@
                     "innerHTML": "\n<p>An escaped comment closer in attributes.</p>\n",
                     "innerContent": [
                         "\n<p>An escaped comment closer in attributes.</p>\n"
+                    ]
+                }
+            ]
+        },
+        {
+            "name": "raw-comment-closer-in-json",
+            "input": "<!-- wp:paragraph {\"text\":\"before --> after\"} -->\n<p>A raw comment closer in attributes.</p>\n<!-- /wp:paragraph -->",
+            "output": [
+                {
+                    "blockName": "core/paragraph",
+                    "attrs": {
+                        "text": "before --> after"
+                    },
+                    "innerBlocks": [],
+                    "innerHTML": "\n<p>A raw comment closer in attributes.</p>\n",
+                    "innerContent": [
+                        "\n<p>A raw comment closer in attributes.</p>\n"
                     ]
                 }
             ]
@@ -518,18 +559,16 @@
         },
         {
             "name": "surrogate-pair-json",
-            "input": "<!-- wp:paragraph {\"surrogate\":\"😀\"} -->\n<p>A surrogate pair escape in attributes.</p>\n<!-- /wp:paragraph -->",
+            "input": "<!-- wp:paragraph {\"emoji\":\"\\ud83d\\ude00\"} /-->",
             "output": [
                 {
                     "blockName": "core/paragraph",
                     "attrs": {
-                        "surrogate": "😀"
+                        "emoji": "😀"
                     },
                     "innerBlocks": [],
-                    "innerHTML": "\n<p>A surrogate pair escape in attributes.</p>\n",
-                    "innerContent": [
-                        "\n<p>A surrogate pair escape in attributes.</p>\n"
-                    ]
+                    "innerHTML": "",
+                    "innerContent": []
                 }
             ]
         },

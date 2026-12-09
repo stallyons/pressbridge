@@ -25,7 +25,8 @@
  *                 Only blocks WordPress leaves as saved: the build fails if
  *                 an output differs from the blocks' saved HTML.
  *   content.json  the_content with only do_blocks (9) and wpautop (10); its
- *                 block sample uses only the static blocks of render.json
+ *                 block samples use only the static blocks of render.json,
+ *                 plus a core/block reference to the seeded pb-reusable
  *
  * Only public WordPress functions are called. Every input is neutral
  * placeholder text written for these fixtures. PHP 7.0 syntax.
@@ -81,11 +82,14 @@ if ($pb_mode === 'seed') {
         }
     };
 
-    $pb_reusable_content = "<!-- wp:paragraph -->\n<p>Text from the reusable block.</p>\n<!-- /wp:paragraph -->";
+    // Static blocks only (heading, html, list) in every post below: WordPress
+    // renders them as saved, so resolved references are reproducible.
+    $pb_reusable_content = "<!-- wp:heading -->\n<h2 class=\"wp-block-heading\">Heading from the reusable block</h2>\n<!-- /wp:heading -->\n\n"
+        ."<!-- wp:html -->\n<div class=\"pb-reused\">HTML from the reusable block.</div>\n<!-- /wp:html -->";
     $pb_reusable = $pb_insert('pb-reusable', 'wp_block', 'PB Reusable', $pb_reusable_content);
     $pb_check($pb_reusable, $pb_reusable_content);
 
-    $pb_blocks_content = "<!-- wp:paragraph -->\n<p>Text before the reusable block.</p>\n<!-- /wp:paragraph -->\n\n"
+    $pb_blocks_content = "<!-- wp:html -->\n<div class=\"pb-before\">HTML before the reusable block.</div>\n<!-- /wp:html -->\n\n"
         ."<!-- wp:block {\"ref\":{$pb_reusable}} /-->\n\n"
         ."<!-- wp:heading -->\n<h2 class=\"wp-block-heading\">A heading after it</h2>\n<!-- /wp:heading -->\n\n"
         ."<!-- wp:list -->\n<ul class=\"wp-block-list\"><!-- wp:list-item -->\n<li>First item</li>\n<!-- /wp:list-item -->\n\n<!-- wp:list-item -->\n<li>Second item</li>\n<!-- /wp:list-item --></ul>\n<!-- /wp:list -->";
@@ -95,13 +99,13 @@ if ($pb_mode === 'seed') {
     // The cycle: the reusable block's content refers to its own ID, so it
     // is written once its ID is known (a direct update: no revision).
     $pb_cycle_block = $pb_insert('pb-reusable-cycle', 'wp_block', 'PB Reusable Cycle', '');
-    $pb_cycle_block_content = "<!-- wp:paragraph -->\n<p>Text from the block that includes itself.</p>\n<!-- /wp:paragraph -->\n\n<!-- wp:block {\"ref\":{$pb_cycle_block}} /-->";
+    $pb_cycle_block_content = "<!-- wp:html -->\n<div class=\"pb-cycle-block\">HTML from the block that includes itself.</div>\n<!-- /wp:html -->\n\n<!-- wp:block {\"ref\":{$pb_cycle_block}} /-->";
     if ($wpdb->update($wpdb->posts, ['post_content' => $pb_cycle_block_content], ['ID' => $pb_cycle_block]) !== 1) {
         WP_CLI::error('Could not write the content of pb-reusable-cycle.');
     }
     $pb_check($pb_cycle_block, $pb_cycle_block_content);
 
-    $pb_cycle_content = "<!-- wp:paragraph -->\n<p>Text before the cycle.</p>\n<!-- /wp:paragraph -->\n\n<!-- wp:block {\"ref\":{$pb_cycle_block}} /-->";
+    $pb_cycle_content = "<!-- wp:heading -->\n<h2 class=\"wp-block-heading\">Heading before the cycle</h2>\n<!-- /wp:heading -->\n\n<!-- wp:block {\"ref\":{$pb_cycle_block}} /-->";
     $pb_cycle = $pb_insert('pb-cycle', 'post', 'PB Cycle', $pb_cycle_content);
     $pb_check($pb_cycle, $pb_cycle_content);
 
@@ -222,9 +226,12 @@ PB
 PB
     ,
     'attribute-types' => '<!-- wp:pb/types {"text":"value","int":42,"float":1.5,"whole":2.0,"negative":-3,"exponent":1e3,"yes":true,"no":false,"none":null,"list":[1,"two",{"three":3}],"object":{"nested":{"deep":"yes"}},"emptyObject":{},"emptyList":[]} /-->',
-    'unicode-and-escaped-json' => <<<'PB'
-<!-- wp:paragraph {"escaped":"café <b> & "quoted" -->","raw":"naïve 日本語 😀","slashes":"a\/b \\ c","surrogate":"😀"} -->
-<p>Café, naïve, 日本語, 😀</p>
+    // %uXXXX% stands for a JSON escape (backslash, "u", four hex digits); it
+    // is turned into those ASCII bytes below, so the inputs hold the escapes
+    // exactly as the editor saves them.
+    'escaped-json' => <<<'PB'
+<!-- wp:paragraph {"escaped":"caf%u00e9% %u003c%b%u003e% %u0026% %u0022%quoted%u0022% %u002d%%u002d%%u003e%"} -->
+<p>Escaped characters in attributes.</p>
 <!-- /wp:paragraph -->
 PB
     ,
@@ -234,19 +241,26 @@ PB
 <!-- /wp:paragraph -->
 PB
     ,
-    'unicode-escapes-json' => <<<'PB'
-<!-- wp:paragraph {"escaped":"café <b> & "quoted""} -->
-<p>Unicode escapes in attributes.</p>
+    'mixed-raw-and-escaped-json' => <<<'PB'
+<!-- wp:paragraph {"escaped":"caf%u00e9% %u003c%b%u003e%","raw":"naïve 日本語","slashes":"a\/b \\ c","emoji":"%ud83d%%ude00%"} -->
+<p>Raw and escaped attributes together.</p>
 <!-- /wp:paragraph -->
 PB
     ,
-    'accent-escape-json' => '<!-- wp:paragraph {"escaped":"café"} /-->',
-    'angle-escapes-json' => '<!-- wp:paragraph {"escaped":"<b>"} /-->',
-    'ampersand-escape-json' => '<!-- wp:paragraph {"escaped":"a & b"} /-->',
-    'quote-escapes-json' => '<!-- wp:paragraph {"escaped":""quoted" and \"quoted\""} /-->',
+    'accent-escape-json' => '<!-- wp:paragraph {"escaped":"caf%u00e9%"} /-->',
+    'angle-escapes-json' => '<!-- wp:paragraph {"escaped":"%u003c%b%u003e%"} /-->',
+    'ampersand-escape-json' => '<!-- wp:paragraph {"escaped":"a %u0026% b"} /-->',
+    'unicode-quote-escape-self-closing' => '<!-- wp:pb/note {"text":"say %u0022%hello%u0022%"} /-->',
+    'backslash-quote-escape-self-closing' => '<!-- wp:pb/note {"text":"say \"hello\""} /-->',
     'comment-closer-escaped-json' => <<<'PB'
-<!-- wp:paragraph {"text":"before --> after"} -->
+<!-- wp:paragraph {"text":"before %u002d%%u002d%%u003e% after"} -->
 <p>An escaped comment closer in attributes.</p>
+<!-- /wp:paragraph -->
+PB
+    ,
+    'raw-comment-closer-in-json' => <<<'PB'
+<!-- wp:paragraph {"text":"before --> after"} -->
+<p>A raw comment closer in attributes.</p>
 <!-- /wp:paragraph -->
 PB
     ,
@@ -256,12 +270,7 @@ PB
 <!-- /wp:paragraph -->
 PB
     ,
-    'surrogate-pair-json' => <<<'PB'
-<!-- wp:paragraph {"surrogate":"😀"} -->
-<p>A surrogate pair escape in attributes.</p>
-<!-- /wp:paragraph -->
-PB
-    ,
+    'surrogate-pair-json' => '<!-- wp:paragraph {"emoji":"%ud83d%%ude00%"} /-->',
     'invalid-json' => <<<'PB'
 <!-- wp:paragraph {"align":} -->
 <p>Broken attributes.</p>
@@ -453,6 +462,22 @@ if (count($pb_autop_inputs) !== 20) {
     WP_CLI::error('autop.json must have exactly 20 samples, not '.count($pb_autop_inputs).'.');
 }
 
+// The %uXXXX% placeholders become JSON escapes: a backslash (chr 92), "u"
+// and the four hex digits, all ASCII.
+foreach ($pb_blocks_inputs as $pb_name => $pb_input) {
+    $pb_blocks_inputs[$pb_name] = preg_replace_callback('/%u([0-9a-f]{4})%/', function ($match) {
+        return chr(92).'u'.$match[1];
+    }, $pb_input);
+    if (strpos($pb_blocks_inputs[$pb_name], '%u') !== false) {
+        WP_CLI::error("blocks.json sample {$pb_name} has a malformed escape placeholder.");
+    }
+}
+foreach (['escaped-json', 'mixed-raw-and-escaped-json', 'accent-escape-json', 'angle-escapes-json', 'ampersand-escape-json', 'unicode-quote-escape-self-closing', 'comment-closer-escaped-json', 'surrogate-pair-json'] as $pb_name) {
+    if (strpos($pb_blocks_inputs[$pb_name], chr(92).'u') === false) {
+        WP_CLI::error("blocks.json sample {$pb_name} holds no JSON unicode escape.");
+    }
+}
+
 // 3. Run WordPress over the inputs.
 $pb_version = get_bloginfo('version');
 $pb_dir = '/tmp/pb-export/content';
@@ -486,43 +511,71 @@ foreach ($pb_autop_inputs as $pb_name => $pb_input) {
 }
 $pb_write('autop.json', $pb_samples);
 
-// render.json: static blocks only, and their output must be the saved HTML.
-// On 7.1 paragraph and quote are not static (rendering adds the
-// wp-block-paragraph class and the quote's layout classes), so they are left
-// out here and in the block sample of content.json.
+// The static check: render_block() of each top-level block must give the
+// block's saved HTML (its innerContent with inner blocks filled in). Only
+// these blocks may be used. On 7.1 paragraph and quote are not static
+// (rendering adds the wp-block-paragraph class and the quote's layout
+// classes), so no sample or seeded post relies on them being rendered.
+// core/block references are skipped where $refs allows them.
 $pb_static_names = [null, 'core/heading', 'core/list', 'core/list-item', 'core/preformatted', 'core/code', 'core/separator', 'core/html'];
-$pb_saved = function ($block) use (&$pb_saved, $pb_static_names) {
+$pb_saved = function ($block, $where) use (&$pb_saved, $pb_static_names) {
     if (! in_array($block['blockName'], $pb_static_names, true)) {
-        WP_CLI::error('render.json may only use static blocks, not '.$block['blockName'].'.');
+        WP_CLI::error("{$where} may only use static blocks, not {$block['blockName']}.");
     }
     $html = '';
     $inner = 0;
     foreach ($block['innerContent'] as $chunk) {
-        $html .= is_string($chunk) ? $chunk : $pb_saved($block['innerBlocks'][$inner++]);
+        $html .= is_string($chunk) ? $chunk : $pb_saved($block['innerBlocks'][$inner++], $where);
     }
 
     return $html;
 };
-$pb_samples = [];
 $pb_changed = [];
+$pb_static_render = function ($where, $input, $refs = false) use ($pb_saved, &$pb_changed) {
+    $rendered = '';
+    $expected = '';
+    foreach (parse_blocks($input) as $block) {
+        $html = render_block($block);
+        $rendered .= $html;
+        $expected .= $refs && $block['blockName'] === 'core/block' ? $html : $pb_saved($block, $where);
+    }
+    if ($rendered !== $expected) {
+        $pb_changed[] = "{$where}\n  saved:    ".json_encode($expected, JSON_UNESCAPED_SLASHES)."\n  rendered: ".json_encode($rendered, JSON_UNESCAPED_SLASHES);
+    }
+
+    return $rendered;
+};
+
+// render.json
+$pb_samples = [];
 foreach ($pb_render_inputs as $pb_name => $pb_input) {
-    $pb_rendered = '';
-    $pb_expected = '';
-    foreach (parse_blocks($pb_input) as $pb_block) {
-        $pb_rendered .= render_block($pb_block);
-        $pb_expected .= $pb_saved($pb_block);
-    }
-    if ($pb_rendered !== $pb_expected) {
-        $pb_changed[] = "{$pb_name}\n  saved:    ".json_encode($pb_expected, JSON_UNESCAPED_SLASHES)."\n  rendered: ".json_encode($pb_rendered, JSON_UNESCAPED_SLASHES);
-    }
-    $pb_samples[$pb_name] = [$pb_input, $pb_rendered];
+    $pb_samples[$pb_name] = [$pb_input, $pb_static_render("render.json sample {$pb_name}", $pb_input)];
 }
+
+// The seeded reusable blocks and the posts referring to them are static too.
+foreach ($pb_ids as $pb_slug => $pb_id) {
+    if ($pb_slug !== 'pb-classic') {
+        $pb_static_render("seeded post {$pb_slug}", get_post_field('post_content', $pb_id, 'raw'), true);
+    }
+}
+
+// content.json: the_content with only do_blocks and wpautop hooked. The
+// block samples are static apart from their core/block references; the
+// reusable-block sample is the seeded pb-blocks post, whose reference
+// resolves to the seeded pb-reusable block.
+$pb_content_inputs['reusable-block-post'] = get_post_field('post_content', $pb_ids['pb-blocks'], 'raw');
+if (strpos($pb_content_inputs['reusable-block-post'], '<!-- wp:block {"ref":'.$pb_ids['pb-reusable'].'} /-->') === false) {
+    WP_CLI::error('pb-blocks does not refer to pb-reusable.');
+}
+foreach (['block-post-with-freeform', 'reusable-block-post'] as $pb_name) {
+    $pb_static_render("content.json sample {$pb_name}", $pb_content_inputs[$pb_name], true);
+}
+
 if ($pb_changed !== []) {
-    WP_CLI::error("render.json: WordPress changed the saved HTML of these samples, so they are not static:\n".implode("\n", $pb_changed));
+    WP_CLI::error("WordPress changed the saved HTML of these, so they are not static:\n".implode("\n", $pb_changed));
 }
 $pb_write('render.json', $pb_samples);
 
-// content.json: the_content with only do_blocks and wpautop hooked.
 $pb_the_content = function ($input) {
     remove_all_filters('the_content');
     add_filter('the_content', 'do_blocks', 9);
@@ -536,9 +589,7 @@ foreach ($pb_content_inputs as $pb_name => $pb_input) {
 }
 $pb_write('content.json', $pb_samples);
 
-// For the build log only: what WordPress shows for the reusable-block posts.
-foreach (['pb-blocks', 'pb-cycle'] as $pb_slug) {
-    WP_CLI::log("the_content of {$pb_slug}: ".json_encode($pb_the_content(get_post_field('post_content', $pb_ids[$pb_slug], 'raw')), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
-}
+// For the build log only: what WordPress shows for the cycle post.
+WP_CLI::log('the_content of pb-cycle: '.json_encode($pb_the_content(get_post_field('post_content', $pb_ids['pb-cycle'], 'raw')), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
 
 WP_CLI::success('Added the content manifest and wrote '.count($pb_blocks_inputs).' block, 20 autop, '.count($pb_render_inputs).' render and '.count($pb_content_inputs).' content samples.');
