@@ -101,6 +101,22 @@ class OrderStorageTest extends TestCase
             meta_key VARCHAR(255) NULL,
             meta_value TEXT NULL
         )");
+        $pdo->exec("CREATE TABLE {$prefix}wc_order_addresses (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            order_id INTEGER NOT NULL,
+            address_type VARCHAR(20) NULL,
+            first_name TEXT NULL,
+            last_name TEXT NULL,
+            company TEXT NULL,
+            address_1 TEXT NULL,
+            address_2 TEXT NULL,
+            city TEXT NULL,
+            state TEXT NULL,
+            postcode TEXT NULL,
+            country TEXT NULL,
+            email VARCHAR(320) NULL,
+            phone VARCHAR(100) NULL
+        )");
     }
 
     private function db(): Connection
