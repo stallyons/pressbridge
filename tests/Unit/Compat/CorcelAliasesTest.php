@@ -130,7 +130,7 @@ class CorcelAliasesTest extends TestCase
      * @runInSeparateProcess
      */
     #[RunInSeparateProcess]
-    public function test_corcel_counts_as_installed_when_jgrossi_corcel_is_in_the_vendor_dir(): void
+    public function test_corcel_counts_as_installed_when_composer_reports_jgrossi_corcel(): void
     {
         self::pretendInstalled(['jgrossi/corcel']);
 

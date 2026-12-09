@@ -11,5 +11,5 @@
 - **Namespace:** `Stallyons\PressBridge\`.
 - **Mirrored from Corcel:** sub-namespaces, class names, method and scope names, and config keys. A Corcel user migrates by replacing `Corcel\` with `Stallyons\PressBridge\`.
 - **Deliberate differences:** listed in `docs/moving-from-corcel.md`.
-- **Optional bridge:** `compat.corcel_aliases` registers `Corcel\*` class aliases (off by default; skipped when corcel/corcel is installed).
+- **Optional bridge:** `compat.corcel_aliases` registers `Corcel\*` class aliases (off by default; skipped when `jgrossi/corcel` is installed).
 - **To do before launch:** the founder secures the `stallyons/pressbridge` repo name and the Packagist vendor `stallyons`. Optionally check a domain and an X/Twitter handle.
