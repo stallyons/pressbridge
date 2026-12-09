@@ -112,7 +112,7 @@ Each area has its own page in the [guide](docs/README.md).
 **[Posts](docs/guide/posts.md):** Corcel's scopes, post types as their own classes, `Post::compose()` to write a post the way WordPress would, and shortcode handlers.
 
 ```php
-Post::compose()->title('Hello')->content('<p>Body</p>')->terms('category', ['News'])->status('publish')->save();
+Post::compose()->title('Hello')->content('<p>Body</p>')->terms('category', ['News'], create: true)->status('publish')->save();
 ```
 
 **[Meta](docs/guide/meta.md):** read meta as properties, write it the way WordPress stores it, cast it, alias it, eager-load it and query it with operators and casts.
