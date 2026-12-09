@@ -16,11 +16,15 @@ use Stallyons\PressBridge\Concerns\Aliases;
 use Stallyons\PressBridge\Concerns\HasRoles;
 use Stallyons\PressBridge\Concerns\MetaFields;
 use Stallyons\PressBridge\Concerns\OrderScopes;
+use Stallyons\PressBridge\Hashing\FastHash;
 use Stallyons\PressBridge\Hashing\HashFormat;
+use Stallyons\PressBridge\Hashing\Phpass;
 use Stallyons\PressBridge\Hashing\WordPressHasher;
 use Stallyons\PressBridge\Model;
 use Stallyons\PressBridge\Model\Meta\MetaCollection;
 use Stallyons\PressBridge\Model\Meta\UserMeta;
+use Stallyons\PressBridge\Support\ContainerConfig;
+use Stallyons\PressBridge\Support\Serialization;
 
 /**
  * A row of the WordPress users table.
@@ -54,6 +58,8 @@ use Stallyons\PressBridge\Model\Meta\UserMeta;
  * @property string|null $remember_token
  *
  * @method static \Illuminate\Database\Eloquent\Builder<static> role(string|array<int, string> $roles)
+ *
+ * @phpstan-type ApplicationPasswordItem array{uuid: scalar|null, app_id: scalar|null, name: scalar|null, created: scalar|null, last_used: scalar|null, last_ip: scalar|null}
  */
 class User extends Model implements Authenticatable, CanResetPassword
 {
@@ -73,6 +79,15 @@ class User extends Model implements Authenticatable, CanResetPassword
 
     /** The usermeta key that holds the remember-me token. */
     public const REMEMBER_TOKEN_KEY = 'pressbridge_remember_token';
+
+    /** The usermeta key that holds the application passwords. */
+    public const APPLICATION_PASSWORDS_KEY = '_application_passwords';
+
+    /** The setting that turns on recording of application password use. */
+    private const RECORD_USE_KEY = 'pressbridge.auth.application_passwords.update_last_used';
+
+    /** Seconds between two recordings of an application password's use. */
+    private const RECORD_USE_INTERVAL = 86400;
 
     public const CREATED_AT = 'user_registered';
 
@@ -414,6 +429,186 @@ class User extends Model implements Authenticatable, CanResetPassword
         }
 
         return false;
+    }
+
+    /**
+     * The user's application passwords (usermeta "_application_passwords",
+     * the lowest row), each with uuid, app_id, name, created, last_used and
+     * last_ip. The hashes are never included. A malformed value reads as an
+     * empty list.
+     *
+     * @return list<ApplicationPasswordItem>
+     */
+    public function applicationPasswords(): array
+    {
+        $listed = [];
+
+        foreach ($this->readApplicationPasswords()[1] as $item) {
+            if (is_array($item)) {
+                $listed[] = $this->publicApplicationPassword($item);
+            }
+        }
+
+        return $listed;
+    }
+
+    /**
+     * Checks an application password against every stored item. Characters
+     * outside A-Z, a-z and 0-9 are removed first, so the grouped form
+     * WordPress shows ("abcd efgh ...") matches. Returns the matched item
+     * without its hash, or null. Never throws for bad input or bad meta.
+     *
+     * With pressbridge.auth.application_passwords.update_last_used on and an
+     * $ip given, the matched item's last_used and last_ip are written, at
+     * most once a day, and only if the stored value has not changed since
+     * it was read.
+     *
+     * @return ApplicationPasswordItem|null
+     */
+    public function checkApplicationPassword(#[\SensitiveParameter] string $plain, ?string $ip = null): ?array
+    {
+        $candidate = (string) preg_replace('/[^A-Za-z0-9]/', '', $plain);
+
+        if ($candidate === '') {
+            return null;
+        }
+
+        [$row, $items] = $this->readApplicationPasswords();
+        $matchedIndex = null;
+
+        // Every item is checked, so the time taken does not depend on where the match is.
+        foreach ($items as $index => $item) {
+            if (is_array($item) && $this->applicationPasswordMatches($candidate, $item['password'] ?? null)) {
+                $matchedIndex ??= $index;
+            }
+        }
+
+        if ($matchedIndex === null) {
+            return null;
+        }
+
+        /** @var array<array-key, mixed> $matched */
+        $matched = $items[$matchedIndex];
+
+        if ($row !== null && $ip !== null && $ip !== '' && $this->recordsApplicationPasswordUse()) {
+            $this->recordApplicationPasswordUse($row, $items, $matchedIndex, $ip);
+        }
+
+        return $this->publicApplicationPassword($matched);
+    }
+
+    /**
+     * Called just before the last-used write. Does nothing; a seam for tests.
+     */
+    protected function beforeApplicationPasswordWrite(): void {}
+
+    /**
+     * The lowest "_application_passwords" row and its decoded items (an
+     * empty list when the row is missing or its value is not a list).
+     *
+     * @return array{0: UserMeta|null, 1: array<array-key, mixed>}
+     */
+    private function readApplicationPasswords(): array
+    {
+        if (! $this->exists || $this->getKey() === null) {
+            return [null, []];
+        }
+
+        $row = $this->meta()->where('meta_key', self::APPLICATION_PASSWORDS_KEY)->first();
+
+        if (! $row instanceof UserMeta) {
+            return [null, []];
+        }
+
+        $stored = $row->getRawOriginal('meta_value');
+        $items = is_string($stored) ? Serialization::maybeUnserialize($stored) : null;
+
+        return [$row, is_array($items) ? $items : []];
+    }
+
+    /**
+     * @param  mixed  $stored  the item's hash, as read
+     */
+    private function applicationPasswordMatches(#[\SensitiveParameter] string $candidate, $stored): bool
+    {
+        if (! is_string($stored) || $stored === '') {
+            return false;
+        }
+
+        if (str_starts_with($stored, '$P$') || str_starts_with($stored, '$H$')) {
+            return Phpass::check($candidate, $stored);
+        }
+
+        // Anything that is not a "$generic$" hash fails this check.
+        return FastHash::check($candidate, $stored);
+    }
+
+    /**
+     * @param  array<array-key, mixed>  $item
+     * @return ApplicationPasswordItem
+     */
+    private function publicApplicationPassword(array $item): array
+    {
+        $field = static fn (string $name): bool|float|int|string|null => is_scalar($item[$name] ?? null) ? $item[$name] : null;
+
+        return [
+            'uuid' => $field('uuid'),
+            'app_id' => $field('app_id'),
+            'name' => $field('name'),
+            'created' => $field('created'),
+            'last_used' => $field('last_used'),
+            'last_ip' => $field('last_ip'),
+        ];
+    }
+
+    private function recordsApplicationPasswordUse(): bool
+    {
+        $config = ContainerConfig::repository();
+        $value = $config === null ? null : $config->get(self::RECORD_USE_KEY);
+
+        return filter_var($value, FILTER_VALIDATE_BOOLEAN);
+    }
+
+    /**
+     * Writes last_used and last_ip on the matched item when last_used is
+     * empty or a day old. The update only applies while the row still holds
+     * the bytes that were read, so an item WordPress added or revoked in the
+     * meantime is never lost. A failed write is skipped silently: the next
+     * use tries again.
+     *
+     * @param  array<array-key, mixed>  $items
+     */
+    private function recordApplicationPasswordUse(UserMeta $row, array $items, int|string $index, string $ip): void
+    {
+        /** @var array<array-key, mixed> $item */
+        $item = $items[$index];
+        $lastUsed = $item['last_used'] ?? null;
+        $now = time();
+
+        if (is_numeric($lastUsed) && $now - (int) $lastUsed < self::RECORD_USE_INTERVAL) {
+            return;
+        }
+
+        $item['last_used'] = $now;
+        $item['last_ip'] = $ip;
+        $items[$index] = $item;
+        $old = $row->getRawOriginal('meta_value');
+
+        try {
+            $this->beforeApplicationPasswordWrite();
+
+            $written = $this->meta()
+                ->where($row->getKeyName(), $row->getKey())
+                ->where('meta_value', $old)
+                ->update(['meta_value' => serialize($items)]);
+        } catch (\Throwable $e) {
+            // Best effort: the query error carries stored values, so it is not passed on.
+            return;
+        }
+
+        if ($written > 0) {
+            $this->forgetLoadedMeta();
+        }
     }
 
     /**
