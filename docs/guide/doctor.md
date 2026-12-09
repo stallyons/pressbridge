@@ -18,7 +18,7 @@ The command (`DoctorCommand`) is registered by the service provider in the conso
 | Core tables | Which of the 12 core WordPress tables are missing or unreadable (either one fails) |
 | Multisite | Whether the database holds a network, and which network tables it has |
 | WordPress | The `db_version` option, whether any WordPress 6.8+ `$wp$` hashes exist, and `auth.wordpress_version` |
-| ACF | How many ACF field groups the site has |
+| ACF | How many ACF field groups the site has, how many field definitions PressBridge finds (database, local JSON and PHP groups), and whether each `acf.json_paths` folder exists, shown by its folder name only; it warns when a folder is missing |
 | WooCommerce | The WooCommerce version, the order storage the store uses (`hpos` or `posts`), `woocommerce.order_storage`, and whether order sync is on |
 | Password hashes | How many users have each hash format; it warns about legacy MD5 hashes and unknown formats |
 | Corcel aliases | Whether `compat.corcel_aliases` is on; it warns when Corcel is still installed |

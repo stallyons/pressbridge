@@ -74,12 +74,16 @@ return [
         'allow' => [],
     ],
 
-    // Reserved for 2.1 (ACF); not read yet.
+    // ACF fields ($post->acf->field_name on posts, terms, users and comments).
     'acf' => [
-        // From 2.1: makes the ACF field reader available on models.
+        // Turns the reader on. When false, reading $model->acf throws
+        // Stallyons\PressBridge\Acf\Exception\AcfDisabled.
         'enabled' => true,
 
-        // From 2.1: folders holding ACF local JSON field-group files.
+        // Folders of ACF local JSON (the acf-json folder of your theme or
+        // plugin). Field definitions are read from the database first, then
+        // from these folders. A file can hold one field group or, as ACF's
+        // export does, a list of them.
         'json_paths' => [],
     ],
 

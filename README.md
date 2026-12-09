@@ -31,7 +31,7 @@ Posts, pages, meta, taxonomies, users, comments, menus and WooCommerce (includin
 | Laravel 13 | ❌ | ✅ |
 | WordPress 6.8+ password logins (`$wp$2y$`) | ❌ ([#655](https://github.com/corcel/corcel/issues/655)) | ✅ |
 | WooCommerce HPOS orders | ❌ | ✅ |
-| ACF fields | separate package, last released 2020 | planned for 2.1; [simple fields readable now](#using-acf-before-21) |
+| ACF fields | separate package, last released 2020 | ACF (free) built in, [typed values](#acf) |
 | Application-password API auth | ❌ | ✅ |
 | `deleteMeta`, `orderByMeta`, meta casts | ❌ | ✅ |
 | Roles and capabilities | ❌ | ✅ |
@@ -212,17 +212,22 @@ Menu::location('header')->first()?->tree();
 Post::on('wordpress_blog')->published()->get();
 ```
 
-## Using ACF before 2.1
+## ACF
 
-Full ACF support arrives in 2.1. Until then, ACF (free) keeps each field's value in post, term or user meta under the field's name (with a `_name` row holding the field key), so simple fields read through the meta API:
+ACF (free) fields are built in: `$model->acf->field_name` returns the value typed by its field definition, on posts, terms, users and comments, with the same class names `corcel/acf` used.
 
 ```php
-$post->meta->subtitle;      // "My subtitle": text, textarea, email, URL, select, radio
-$post->getMeta('subtitle'); // the same
-$term->meta->color;         // term and user fields work the same way
+$post->acf->subtitle;                         // "A short subtitle"
+$post->acf->hero?->url;                       // an image field: Field\Image
+$post->acf->related;                          // a relationship: Collection of posts
+$post->acf->event_date;                       // Carbon, or null when empty
+$user->acf->twitter;
+
+Post::with('meta')->get();                    // then ->acf on each post: no extra meta queries
+Post::whereAcf('related', 'contains', 42)->get();
 ```
 
-Values come back raw, as ACF stores them, not formatted: a number as a string (`"42"`), true/false as `"1"` or `"0"`, an image or post object as an ID (`"37"`), a relationship, checkbox or multiple select as an array of strings (`["39", "6"]`), a date as `"20260115"`, and a group's sub fields under `groupname_subfieldname`. ACF Pro fields (repeaters, flexible content, galleries) are not covered before 2.1.
+Definitions come from the database, from your `acf-json` folders and from groups registered in PHP. ACF Pro types (repeater, flexible content, clone, gallery and options pages) are not supported yet and return their raw stored values. See [ACF fields](docs/guide/acf.md) for every type, querying, custom types and the limits.
 
 ## Compatibility
 
@@ -245,7 +250,7 @@ Laravel 9 and 10 no longer get upstream security fixes either, and recent Compos
 |---|---|
 | WordPress | 4.4 → 7.1 |
 | WooCommerce | 3.9 and 11.3 with orders as posts; 11.3 with HPOS (the default for new stores since 8.2) |
-| ACF | 6.8 (free) as raw meta, see [Using ACF before 2.1](#using-acf-before-21); full support planned for 2.1 |
+| ACF | 6.8 (free); ACF Pro field types not supported yet (raw values) |
 | Databases | MySQL 5.7 / 8.4, MariaDB 10.11 / 11 |
 
 ## Coming from Corcel?
@@ -277,8 +282,8 @@ See [Doctor](docs/guide/doctor.md) for every check and how to run it without Lar
 
 | Version | Scope |
 |---|---|
-| 2.0 | Core models, every password format, application passwords, WooCommerce including HPOS, roles, menus |
-| 2.1 | ACF built in, Gutenberg block rendering, `rendered_content`, `pressbridge:from-corcel` |
+| 2.0 | Core models, every password format, application passwords, WooCommerce including HPOS, ACF (free), roles, menus |
+| 2.1 | Gutenberg block rendering, `rendered_content`, `pressbridge:from-corcel` |
 | 2.2 | Multisite, WooCommerce product writes |
 | 1.0 | Legacy line for Laravel 5.1 – 8 |
 

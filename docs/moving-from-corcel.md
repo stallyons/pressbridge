@@ -16,14 +16,14 @@ Composer skips the add-ons you never installed, with a "not required" notice.
 
 **Copy your Corcel settings into `config/pressbridge.php` now.** Once that file exists, `config/corcel.php` is no longer read, and the published file uses a connection named `wordpress`. If your app has no such connection, every query fails with `ConnectionNotConfigured: PressBridge connection [wordpress] is not defined`. Set `connection` to the value from your `config/corcel.php` (`'corcel'` in the file Corcel publishes), or to `null` if your `config/corcel.php` names no connection (models then use your app's default connection, as with Corcel), and copy any `post_types`, `shortcodes` and `shortcode_parser` entries you changed. You can then delete `config/corcel.php`.
 
-WooCommerce support is built in, so there is no extra package to install for it. ACF support is not in 2.0; it is planned for 2.1. Until then, read ACF values from meta (`$post->meta->field_name`); see the ACF row in [What is different](#4-what-is-different-on-purpose).
+WooCommerce and ACF (free) support are built in, so there is no extra package to install for them: `$post->acf->field_name` works as it did with `corcel/acf`. ACF Pro field types are not supported yet; see the ACF rows in [What is different](#4-what-is-different-on-purpose).
 
 ## 2. Find and replace
 
 | Find | Replace with |
 |---|---|
 | `Corcel\Model\` | `Stallyons\PressBridge\Model\` |
-| `Corcel\Acf\` | Not in 2.0 (planned for 2.1): read the fields from meta, see section 4 |
+| `Corcel\Acf\` | `Stallyons\PressBridge\Acf\` (`AdvancedCustomFields`, `Field\Image`, `Field\File`, `Exception\MissingFieldNameException`) |
 | `Corcel\WooCommerce\` | `Stallyons\PressBridge\WooCommerce\` |
 | `Corcel\Laravel\CorcelServiceProvider` | `Stallyons\PressBridge\Laravel\PressBridgeServiceProvider` |
 | `Corcel\Laravel\Auth\` | `Stallyons\PressBridge\Laravel\Auth\` |
@@ -41,10 +41,10 @@ WooCommerce support is built in, so there is no extra package to install for it.
 
 - **Without Laravel:** call `Stallyons\PressBridge\Compat\CorcelAliases::register()` once, after Composer's autoloader.
 - **Loaded when used:** each `Corcel\...` class is aliased the first time your code asks for it, not all at boot. `new \Corcel\Model\Post` is a `Stallyons\PressBridge\Model\Post`, and `get_class()` returns the PressBridge name.
-- **Traits:** Corcel 7+'s `Corcel\Concerns\Aliases`, `MetaFields`, `OrderScopes` and `Shortcodes` map to the same names under `Stallyons\PressBridge\Concerns\`. The trait names from before Corcel 7 map too: `Corcel\Traits\AliasesTrait` → `Concerns\Aliases`, `HasMetaFields` → `Concerns\MetaFields`, `OrderedTrait` → `Concerns\OrderScopes`, `ShortcodesTrait` → `Concerns\Shortcodes`.
+- **Traits:** Corcel 7+'s `Corcel\Concerns\Aliases`, `MetaFields`, `OrderScopes` and `Shortcodes` map to the same names under `Stallyons\PressBridge\Concerns\`. The trait names from before Corcel 7 map too: `Corcel\Traits\AliasesTrait` → `Concerns\Aliases`, `HasMetaFields` → `Concerns\MetaFields`, `OrderedTrait` → `Concerns\OrderScopes`, `ShortcodesTrait` → `Concerns\Shortcodes`. The ACF trait `Corcel\Concerns\AdvancedCustomFields` (formerly `Corcel\Traits\HasAcfFields`) maps to `Concerns\AdvancedCustomFields`. The `corcel/acf` classes PressBridge has map to the same names under `Acf\`: `Corcel\Acf\AdvancedCustomFields`, `Corcel\Acf\Field\Image`, `Corcel\Acf\Field\File` and `Corcel\Acf\Exception\MissingFieldNameException`.
 - **Other names:** `Corcel\Model\Collection\MetaCollection` → `Model\Meta\MetaCollection`. `Corcel\Corcel` → `PressBridge` (`PressBridge::isLaravel()`, true in Laravel and Lumen).
 - **Not aliased yet:** change these references by hand for now:
-  - the ACF classes and `Corcel\Concerns\AdvancedCustomFields` (formerly `Corcel\Traits\HasAcfFields`);
+  - `Corcel\Acf\FieldFactory` and the other `Corcel\Acf\Field\...` classes: PressBridge has no per-type field classes (values are cast by type; register your own types with `Acf::registerType()`), so code that builds fields by hand needs `$post->acf->...` instead;
   - `Corcel\Concerns\CustomTimestamps` (formerly `Corcel\Traits\TimestampsTrait`);
   - `Corcel\WooCommerce\Traits\AddressesTrait` and `Corcel\WooCommerce\Traits\HasRelationsThroughMeta`.
 - **Service provider listed by hand:** if `config/app.php` or `bootstrap/providers.php` lists `Corcel\Laravel\CorcelServiceProvider`, delete that line. Laravel builds its provider list before any provider runs, so the aliases can't cover it, and the app fails with "class not found" once Corcel is removed. The PressBridge provider is auto-discovered, so nothing replaces it.
@@ -122,7 +122,18 @@ If you have no `config/pressbridge.php` yet, PressBridge reads your old `config/
 | `Item::has('product')` | Not supported: the product ID is in meta | Still not supported, for the same reason; `with('product')` and `$item->product` work | Same as Corcel |
 | `Customer` | A `User` with `orders` (posts storage only), `order_count` and both addresses | The same, with `orders` on both storages; it works with `with()`, `has()`, `doesntHave()`, `whereHas()` and `withCount()`. One query reads one site's storage. `orders()` returns a `HasMany` on HPOS stores and a `HasManyByMeta` on posts stores (Corcel: always `HasMany`), so a type-hint on `HasMany` breaks on posts stores; declare `HasMany\|HasManyByMeta` or none. `toArray()` adds `order_count` and the addresses instead of `User`'s appended fields, as in Corcel | Works on HPOS stores too |
 | `Customer::$order_count` | `_order_count` usermeta, or `0` when it was missing | `_order_count` usermeta when it holds a number, else the `orders_count` that `withCount('orders')` loaded, else **null** | `0` claimed the customer had no orders when nobody had counted them |
-| ACF | Separate `corcel/acf` package | Not in 2.0; planned for 2.1. Until then, read raw values with `$post->meta->field_name`. If you use `corcel/acf`, keep reading those fields from meta directly | corcel/acf has been unreleased since 2020, and it only allows Corcel ^4 or ^5 |
+| ACF package | Separate `corcel/acf` package, unreleased since 2020, which only allows Corcel ^4 or ^5 | Built in: `$model->acf->field_name` and the typed helpers (`$post->acf->image('hero')`, `datePicker()`, ...), with the same class names. See [ACF fields](guide/acf.md) | Maintained, and works with Laravel 9 to 13 |
+| ACF queries | One or two queries per field read | Values come from the model's `meta` relation: with `Post::with('meta')`, reading plain fields on a whole collection runs no extra queries. All field definitions are read in one query per connection and kept for the process (`Acf::flush()` forgets them) | Speed on lists (corcel/acf #24, #66) |
+| ACF numbers | `number` returned the stored string (`"42"`) | `int`, or `float` when the value has a decimal part; `null` when empty | Typed values |
+| ACF empty dates | An empty date or date-time field returned the current date (corcel/acf #77) | `null` | Bug fix |
+| ACF unknown types and missing definitions | `null` | The stored value, safely unserialized (no objects built). This covers third-party types, ACF Pro types and fields whose definition can't be found | Data you have is never hidden |
+| ACF groups | Not supported (corcel/acf #87, #92) | `Value\Group`: each sub-field typed by its own definition, read as properties, array keys or `toArray()` | ACF free has groups |
+| ACF on terms, users and comments | Terms did not work reliably (corcel/acf #73); no comments | Posts, terms, taxonomies (through their term), users and comments | Every place ACF stores values |
+| ACF field definitions | `acf-field` posts only | `acf-field` posts, then local JSON folders (`pressbridge.acf.json_paths` or `Acf::useJsonPaths()`, including ACF export files), then groups registered with `Acf::registerFieldGroup()` | Sites that keep field groups in code (corcel/acf #72) |
+| ACF page links | `corcel/acf`'s own URL logic | WordPress's plain link: `{home}/?page_id={id}` for pages, `{home}/?p={id}` otherwise (PressBridge builds no pretty permalinks; WordPress redirects the plain link). `$post->acf->postObject('field')` gives the post | No permalink rules without WordPress |
+| ACF linked posts and status | Not filtered by status | The same: post object, relationship and page link fields return drafts, private and trashed posts too. Filter with `->where('post_status', 'publish')` | Same as Corcel |
+| ACF images | `__toString()` did not return the URL (corcel/acf #65) | `Field\Image` and `Field\File` keep Corcel's properties; casting to a string gives the URL | Bug fix |
+| ACF Pro types | Repeater, flexible content and gallery, with known bugs (corcel/acf #23, #44, #78, #86, #105) | Not supported yet: repeater, flexible content, clone and gallery fields, and options pages, return their raw stored values | Planned once ACF Pro test fixtures are available |
 | Meta values | Unserialized with objects allowed | Objects are never instantiated (they read back as `__PHP_Incomplete_Class`; store arrays instead) | Security |
 | `saveMeta()` | Updated only the first row with the key | Updates every row with the key, or inserts one when there is none; true on success | Same as WordPress's `update_post_meta` |
 | `$post->meta` higher-order proxies | `$post->meta->map->value` did not work | Still does not work: `$post->meta` is a `MetaCollection` whose `__get` reads meta keys. Use `->map(fn ($m) => $m->value)` | Same as Corcel |
@@ -181,6 +192,7 @@ If you have no `config/pressbridge.php` yet, PressBridge reads your old `config/
 - Comments: `Comment::compose()` writes a comment (author or user, reply, status, date, meta) and keeps the post's `comment_count` right; `$post->recountComments()`; the `pending()`, `spam()`, `inTrash()`, `ofType()` and `topLevel()` scopes; `$comment->user` and `$user->comments`.
 - Application-password API auth.
 - `php artisan pressbridge:doctor`.
+- ACF: `Post::whereAcf('related', 'contains', 42)` and other operators, custom field types (`Acf::registerType()`), local JSON and PHP field groups, `raw()`, `has()`, `definition()` and `all()` on the reader, and Google Map, link and group fields. See [ACF fields](guide/acf.md).
 - WooCommerce orders on HPOS and posts stores with one API: the `storage`, `discount_total`, `parent_id`, `billing_email`, `customer_note` and `date_created` accessors, a list of statuses in `status()` (`status(['completed', 'processing'])`), the `customer()` scope, `latest()` / `oldest()` by creation date, and `withDetails()` to read lists without a query per order.
 - WooCommerce products: `ProductVariation` (`$product->variations`, `variation_attributes`, `$variation->product`), `stock_status`, `groupedProducts()`, `product_url` and `button_text`, and the `productType()` / `productTypeIn()` scopes.
 - WooCommerce order details: typed item relations (`lineItems`, `shippingItems`, `feeItems`, `coupons`), `Item::total` and `discount`, `ProductVariation::items()`, the `Coupon` model (`Coupon::code('PBSAVE10')`, `amount`, `discount_type`, `usage_count`, `usage_limit`, `expiry_date`, `individual_use`, `free_shipping`), and `Customer::orders()` on HPOS stores.

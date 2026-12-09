@@ -11,6 +11,7 @@ Start with the [README](../README.md) for installation and the quick start.
 - [Comments](guide/comments.md): reading comments and writing them with `Comment::compose()`.
 - [Users and authentication](guide/users-and-auth.md): users, roles and capabilities, passwords, Laravel logins, application passwords.
 - [WooCommerce](guide/woocommerce.md): products, orders on HPOS or classic storage, items, coupons, customers.
+- [ACF fields](guide/acf.md): typed ACF (free) values on posts, terms, users and comments, field types, `whereAcf()`, local JSON and PHP field groups, custom types.
 - [Options and menus](guide/options-and-menus.md): site options and navigation menus.
 - [Connections](guide/connections.md): several WordPress databases, and PressBridge without Laravel.
 - [Doctor](guide/doctor.md): the `pressbridge:doctor` setup check.

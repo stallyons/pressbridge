@@ -8,6 +8,7 @@ use Closure;
 use Composer\Autoload\ClassLoader;
 use Composer\InstalledVersions;
 use ReflectionClass;
+use Stallyons\PressBridge\Concerns\AdvancedCustomFields;
 use Stallyons\PressBridge\Concerns\Aliases;
 use Stallyons\PressBridge\Concerns\MetaFields;
 use Stallyons\PressBridge\Concerns\OrderScopes;
@@ -45,9 +46,7 @@ final class CorcelAliases
         'corcel\\traits\\hasmetafields' => MetaFields::class,
         'corcel\\traits\\orderedtrait' => OrderScopes::class,
         'corcel\\traits\\shortcodestrait' => Shortcodes::class,
-        // Once the ACF concern exists, Corcel\Concerns\AdvancedCustomFields
-        // and the older Corcel\Traits\HasAcfFields each need an entry here
-        // if its PressBridge name differs.
+        'corcel\\traits\\hasacffields' => AdvancedCustomFields::class,
         'corcel\\woocommerce\\traits\\addressestrait' => null,
     ];
 
