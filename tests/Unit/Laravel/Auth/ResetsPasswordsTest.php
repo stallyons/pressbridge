@@ -57,6 +57,7 @@ class ResetsPasswordsTest extends TestCase
             unset($container[$abstract]);
         }
 
+        User::flushEventListeners();
         HashFormat::flush();
         Database::reset();
         parent::tearDown();
@@ -141,6 +142,59 @@ class ResetsPasswordsTest extends TestCase
 
         $this->assertCount(1, $guard->logins);
         $this->assertTrue((new WordPressHasher)->check('new-pass', (string) $this->connection()->table('users')->where('ID', 7)->value('user_pass')));
+    }
+
+    public function test_a_spam_or_deleted_user_is_refused_and_nothing_changes(): void
+    {
+        $pdo = $this->connection()->getPdo();
+        $pdo->exec('ALTER TABLE wp_users ADD COLUMN spam INTEGER NOT NULL DEFAULT 0');
+        $pdo->exec('ALTER TABLE wp_users ADD COLUMN deleted INTEGER NOT NULL DEFAULT 0');
+        $before = (string) $this->connection()->table('users')->where('ID', 7)->value('user_pass');
+
+        foreach (['spam', 'deleted'] as $flag) {
+            $this->connection()->table('users')->where('ID', 7)->update(['spam' => 0, 'deleted' => 0, $flag => 1]);
+            $events = new Dispatcher(new Container);
+            $fired = 0;
+            $events->listen(PasswordReset::class, static function () use (&$fired): void {
+                $fired++;
+            });
+            Container::getInstance()->instance('events', $events);
+            $guard = new FakeGuard;
+            $thrown = null;
+
+            try {
+                (new ResetController($guard))->reset(User::findOrFail(7), 'S3cr3t-sentinel-value');
+            } catch (InvalidArgumentException $e) {
+                $thrown = $e;
+            }
+
+            $this->assertInstanceOf(InvalidArgumentException::class, $thrown);
+            $this->assertStringNotContainsString('S3cr3t-sentinel-value', $thrown->getMessage());
+            $this->assertSame($before, (string) $this->connection()->table('users')->where('ID', 7)->value('user_pass'));
+            $this->assertSame('old-token', $this->storedToken());
+            $this->assertSame(0, $fired);
+            $this->assertSame([], $guard->logins);
+        }
+    }
+
+    public function test_a_cancelled_save_stops_before_the_event_and_the_login(): void
+    {
+        User::saving(static fn (): bool => false);
+        $events = new Dispatcher(new Container);
+        $fired = 0;
+        $events->listen(PasswordReset::class, static function () use (&$fired): void {
+            $fired++;
+        });
+        Container::getInstance()->instance('events', $events);
+        $guard = new FakeGuard;
+        $before = (string) $this->connection()->table('users')->where('ID', 7)->value('user_pass');
+
+        (new ResetController($guard))->reset(User::findOrFail(7), 'new-pass');
+
+        $this->assertSame($before, (string) $this->connection()->table('users')->where('ID', 7)->value('user_pass'));
+        $this->assertSame('old-token', $this->storedToken());
+        $this->assertSame(0, $fired);
+        $this->assertSame([], $guard->logins);
     }
 
     public function test_a_user_that_is_not_a_pressbridge_user_is_refused(): void

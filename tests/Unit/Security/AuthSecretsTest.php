@@ -7,8 +7,8 @@ namespace Stallyons\PressBridge\Tests\Unit\Security;
 use Illuminate\Config\Repository;
 use Illuminate\Container\Container;
 use Illuminate\Database\Capsule\Manager as Capsule;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
-use ReflectionMethod;
 use Stallyons\PressBridge\Database;
 use Stallyons\PressBridge\Hashing\HashFormat;
 use Stallyons\PressBridge\Hashing\WordPressHasher;
@@ -30,46 +30,44 @@ class AuthSecretsTest extends TestCase
 {
     private const SENTINEL = 'S3cr3t-sentinel-value';
 
-    /** Words that mark an operand as possibly holding a password, hash or token. */
-    private const SECRET_WORDS = '/token|hash|pass/i';
+    /** Words that mark an operand as possibly holding a password, hash, token or other secret. */
+    private const SECRET_WORDS = '/token|hash|pass|secret|digest|stored|remember|nonce|key|given|plain/i';
 
-    /**
-     * Operands that can never hold a secret, so comparing against them is not
-     * a timing leak.
-     */
-    private const NON_SECRET_OPERANDS = [
-        // Null and booleans: presence checks.
-        '/^(null|true|false)$/i',
-        // The empty string: emptiness checks on a token or hash.
-        "/^(''|\"\")$/",
-        // Integer literals: positions, lengths and preg_match results.
-        '/^-?\d+$/',
-        // Class constants: fixed in the source (format names, prefixes, lengths).
-        '/^(self|static|[A-Z]\w*)::[A-Z][A-Z0-9_]*$/',
-    ];
-
-    /** String literals that name a hash format or its marker prefix. */
+    /** String literals that name a hash format or its marker prefix: public, never secret. */
     private const FORMAT_LITERALS = [
         'auto', 'wp-bcrypt', 'bcrypt', 'phpass', 'argon2i', 'argon2id', 'md5',
-        '$P$', '$H$', '$wp$', '$wp$2y$',
+        '$P$', '$H$', '$wp$', '$wp$2y$', '$argon2i$', '$argon2id$',
     ];
 
     /**
-     * Comparisons that mention a secret word but compare no secret, written
-     * without whitespace, by file, each with the reason.
+     * Class constants fixed in the source that hold format names, format
+     * prefixes or credential field names: public, never secret.
      */
-    private const ALLOWED_COMPARISONS = [
-        // The algorithm name PHP reports for a hash, against a loop variable over format names.
-        'WordPressHasher.php' => ["password_get_info(\$hashedValue)['algoName']===\$argon"],
+    private const PUBLIC_CONSTANTS = [
+        // WordPressHasher: the "$wp$2y$" marker and the two format names.
+        'self::WP_PREFIX', 'self::FORMAT_WP_BCRYPT', 'self::FORMAT_PHPASS',
+        'WordPressHasher::FORMAT_WP_BCRYPT', 'WordPressHasher::FORMAT_PHPASS',
+        // Phpass: the fixed length of a phpass hash.
+        'self::HASH_LENGTH',
+        // User: lists of hash format names.
+        'self::PORTABLE_HASH_ALGOS', 'self::NEW_HASH_ALGOS', 'self::KEPT_HASH_ALGOS',
+        // AuthUserProvider: lists of credential field names (email, username, ID).
+        'self::EMAIL_KEYS', 'self::LOGIN_KEYS', 'self::ID_KEYS',
     ];
 
-    /** The User methods that handle passwords, hashes or remember tokens. */
-    private const USER_AUTH_METHODS = [
-        'passwordHasher', 'passwordNeedsRehash', 'checkPassword', 'setPasswordAttribute', 'getPasswordAttribute',
-        'setUserPassAttribute', 'getAuthIdentifierName', 'getAuthIdentifier', 'getAuthPasswordName', 'getAuthPassword',
-        'getRememberTokenName', 'getRememberToken', 'setRememberToken', 'getRememberTokenAttribute',
-        'setRememberTokenAttribute', 'getEmailForPasswordReset', 'sendPasswordResetNotification', 'isRefusedLogin',
-        'finishSave', 'writeRememberToken',
+    /**
+     * Findings that mention a secret word but compare no secret, by file,
+     * written as "kind expression" without whitespace, each with its reason.
+     */
+    private const ALLOWED = [
+        'WordPressHasher.php' => [
+            // The algorithm name PHP reports for a hash, against a loop variable over two format names.
+            "compare password_get_info(\$hashedValue)['algoName']===\$argon",
+            // Prefix check: the needle is built from a loop variable over two format names.
+            "prefix strpos(\$hashedValue,'\$'.\$argon.'\$')===0",
+            // Prefix check: the needle is a loop variable over a literal list of format prefixes.
+            'prefix strpos($hashedValue,$prefix)===0',
+        ],
     ];
 
     private ?Capsule $capsule = null;
@@ -89,37 +87,80 @@ class AuthSecretsTest extends TestCase
         parent::tearDown();
     }
 
-    public function test_the_scan_catches_a_plain_comparison_of_secrets(): void
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function leakyCode(): array
     {
-        $code = '<?php if ($token === $stored) {} if (strcmp($hash, $other) === 0) {} if ($stored == $passwordInput) {}';
-
-        $this->assertCount(3, $this->findings('Example.php', $code));
+        return [
+            'identical' => ['$token === $stored'],
+            'equal' => ['$stored == $given'],
+            'not equal' => ['$plain != $other'],
+            'integer outside strlen' => ['$key === 5'],
+            'strcmp' => ['strcmp($hash, $other)'],
+            'in_array' => ['in_array($token, $tokens, true)'],
+            'array_search' => ['array_search($plain, $list)'],
+            'str_starts_with' => ['str_starts_with($secret, $prefix)'],
+            'strpos prefix' => ['strpos($hash, $needle) === 0'],
+            'switch' => ['switch ($token) { default: }'],
+            'match' => ['match ($digest) { default => 1 }'],
+        ];
     }
 
-    public function test_the_scan_allows_comparisons_against_non_secret_operands(): void
+    /**
+     * @dataProvider leakyCode
+     */
+    #[DataProvider('leakyCode')]
+    public function test_the_scan_catches_a_secret_comparison(string $code): void
     {
-        $code = '<?php if ($token === null || $token === \'\' || strpos($hash, \'$P$\') === 0 || $hash !== self::WP_PREFIX) {}'
-            .' $ok = hash_equals($stored, $token); if ($format === \'wp-bcrypt\') {} if (strlen($hash) !== 34) {}';
-
-        $this->assertSame([], $this->findings('Example.php', $code));
+        $this->assertNotSame([], $this->findings('Example.php', '<?php '.$code.';'));
     }
 
-    public function test_no_secret_is_compared_with_an_operator_or_strcmp(): void
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function safeCode(): array
+    {
+        return [
+            'null' => ['$token === null'],
+            'empty string' => ["\$token === ''"],
+            'format literal' => ["\$format === 'wp-bcrypt'"],
+            'public constant' => ['$hash !== self::WP_PREFIX'],
+            'strlen' => ['strlen($hash) !== 34'],
+            'strpos with a literal prefix' => ["strpos(\$hash, '\$P\$') === 0"],
+            'str_starts_with with a literal prefix' => ["str_starts_with(\$hash, '\$wp\$')"],
+            'in_array over format names' => ['in_array($algo, self::KEPT_HASH_ALGOS, true)'],
+            'hash_equals' => ['hash_equals($stored, $token)'],
+            'no secret word' => ['$format === $other'],
+        ];
+    }
+
+    /**
+     * @dataProvider safeCode
+     */
+    #[DataProvider('safeCode')]
+    public function test_the_scan_allows_comparisons_against_public_operands(string $code): void
+    {
+        $this->assertSame([], $this->findings('Example.php', '<?php '.$code.';'));
+    }
+
+    public function test_no_secret_is_compared_outside_constant_time(): void
     {
         $root = dirname(__DIR__, 3);
-        $files = array_merge(glob($root.'/src/Laravel/Auth/*.php') ?: [], glob($root.'/src/Hashing/*.php') ?: []);
+        $files = array_merge(
+            glob($root.'/src/Laravel/Auth/*.php') ?: [],
+            glob($root.'/src/Hashing/*.php') ?: [],
+            [$root.'/src/Model/User.php']
+        );
 
         $this->assertContains($root.'/src/Laravel/Auth/AuthUserProvider.php', $files);
         $this->assertContains($root.'/src/Laravel/Auth/ResetsPasswords.php', $files);
+        $this->assertContains($root.'/src/Hashing/WordPressHasher.php', $files);
 
         $findings = [];
 
         foreach ($files as $file) {
             $findings = array_merge($findings, $this->findings(basename($file), (string) file_get_contents($file)));
-        }
-
-        foreach (self::USER_AUTH_METHODS as $method) {
-            $findings = array_merge($findings, $this->findings('User.php', '<?php '.$this->methodSource(User::class, $method)));
         }
 
         $this->assertSame([], $findings);
@@ -243,20 +284,9 @@ class AuthSecretsTest extends TestCase
     }
 
     /**
-     * @param  class-string  $class
-     */
-    private function methodSource(string $class, string $method): string
-    {
-        $reflection = new ReflectionMethod($class, $method);
-        $lines = file((string) $reflection->getFileName());
-        $this->assertIsArray($lines);
-
-        return implode('', array_slice($lines, (int) $reflection->getStartLine() - 1, (int) $reflection->getEndLine() - (int) $reflection->getStartLine() + 1));
-    }
-
-    /**
-     * Comparisons (==, ===, !=, !==, <>, <=>, strcmp and friends) where a side
-     * mentions a secret word and neither side is a non-secret operand.
+     * Where a secret may be compared outside constant time: comparison
+     * operators, prefix and membership checks, the strcmp family, switch and
+     * match, unless the other side is public (see the lists above).
      *
      * @return list<string>
      */
@@ -272,41 +302,168 @@ class AuthSecretsTest extends TestCase
             $tokens[] = is_array($token) ? [$token[0], $token[1], $token[2]] : [null, $token, 0];
         }
 
-        $findings = [];
+        $found = [];
         $operators = [T_IS_EQUAL, T_IS_NOT_EQUAL, T_IS_IDENTICAL, T_IS_NOT_IDENTICAL, T_SPACESHIP];
-        $functions = ['strcmp', 'strcasecmp', 'strncmp', 'strncasecmp', 'substr_compare', 'strnatcmp', 'strnatcasecmp'];
+        $orderings = ['strcmp', 'strcasecmp', 'strncmp', 'strncasecmp', 'substr_compare', 'strnatcmp', 'strnatcasecmp'];
+        $line = 0;
 
-        foreach ($tokens as $i => [$type, $text, $line]) {
+        foreach ($tokens as $i => [$type, $text, $tokenLine]) {
+            $line = $tokenLine > 0 ? $tokenLine : $line;
+            $finding = null;
+
             if (in_array($type, $operators, true)) {
-                $left = $this->operand($tokens, $i, -1);
-                $right = $this->operand($tokens, $i, 1);
+                $finding = $this->comparisonFinding($tokens, $i);
+            } elseif (in_array($type, [T_SWITCH, T_MATCH], true) && ($tokens[$i + 1][1] ?? null) === '(') {
+                $subject = $this->operand($tokens, $i + 1, 1);
+                $finding = $this->mentionsSecret($subject) ? strtolower($text).' '.$subject : null;
+            } elseif ($this->isFunctionCall($tokens, $i)) {
+                $name = strtolower(ltrim($text, '\\'));
+                $arguments = $this->arguments($tokens, $i + 1);
 
-                if (! $this->mentionsSecret($left) && ! $this->mentionsSecret($right)) {
-                    continue;
+                if (in_array($name, $orderings, true)) {
+                    $finding = $this->mentionsSecret(implode(',', $arguments)) ? $name.' '.implode(',', $arguments) : null;
+                } elseif (in_array($name, ['in_array', 'array_search'], true)) {
+                    $finding = $this->checkFinding($name, $arguments[0] ?? '', $arguments[1] ?? '', $this->isPublicList($arguments[1] ?? ''));
+                } elseif (in_array($name, ['str_starts_with', 'str_ends_with'], true)) {
+                    $finding = $this->checkFinding($name, $arguments[0] ?? '', $arguments[1] ?? '', $this->isPublic($arguments[1] ?? ''));
                 }
+            }
 
-                if ($this->isNonSecret($left) || $this->isNonSecret($right)) {
-                    continue;
-                }
-
-                $expression = $left.$text.$right;
-
-                if (in_array($expression, self::ALLOWED_COMPARISONS[$file] ?? [], true)) {
-                    continue;
-                }
-
-                $findings[] = sprintf('%s:%d %s', $file, $line, $expression);
-            } elseif ($type === T_STRING && in_array(strtolower($text), $functions, true)
-                && ($tokens[$i + 1][1] ?? null) === '(' && ! in_array($tokens[$i - 1][0] ?? null, [T_OBJECT_OPERATOR, T_DOUBLE_COLON, T_FUNCTION], true)) {
-                $arguments = $this->operand($tokens, $i + 1, 1);
-
-                if ($this->mentionsSecret($arguments)) {
-                    $findings[] = sprintf('%s:%d %s(%s', $file, $line, $text, $arguments);
-                }
+            if ($finding !== null && ! in_array($finding, self::ALLOWED[$file] ?? [], true)) {
+                $found[] = sprintf('%s:%d %s', $file, $line, $finding);
             }
         }
 
-        return $findings;
+        return $found;
+    }
+
+    /**
+     * @param  list<array{int|null, string, int}>  $tokens
+     */
+    private function comparisonFinding(array $tokens, int $at): ?string
+    {
+        $left = $this->operand($tokens, $at, -1);
+        $right = $this->operand($tokens, $at, 1);
+        $expression = $left.$tokens[$at][1].$right;
+
+        if (! $this->mentionsSecret($left) && ! $this->mentionsSecret($right)) {
+            return null;
+        }
+
+        if ($this->isPublic($left) || $this->isPublic($right)) {
+            return null;
+        }
+
+        foreach ([[$left, $right], [$right, $left]] as [$call, $other]) {
+            if (preg_match('/^-?\d+$/', $other) !== 1) {
+                continue;
+            }
+
+            // A length is not the secret: strlen($hash) === 34.
+            if (str_starts_with($call, 'strlen(')) {
+                return null;
+            }
+
+            // A match count is not the subject: preg_match(self::SHAPE, $hash) === 1.
+            if (str_starts_with($call, 'preg_match(')) {
+                return null;
+            }
+
+            // A prefix check is public when its needle is: strpos($hash, '$P$') === 0.
+            if (preg_match('/^strpos\((.*)\)$/s', $call, $match) === 1) {
+                $parts = $this->splitArguments($match[1]);
+
+                return $this->isPublic($parts[1] ?? '') ? null : 'prefix '.$expression;
+            }
+        }
+
+        return 'compare '.$expression;
+    }
+
+    private function checkFinding(string $name, string $first, string $second, bool $public): ?string
+    {
+        if ($public || (! $this->mentionsSecret($first) && ! $this->mentionsSecret($second))) {
+            return null;
+        }
+
+        return $name.' '.$first.','.$second;
+    }
+
+    /**
+     * @param  list<array{int|null, string, int}>  $tokens
+     */
+    private function isFunctionCall(array $tokens, int $at): bool
+    {
+        if (! in_array($tokens[$at][0], [T_STRING, T_NAME_FULLY_QUALIFIED], true) || ($tokens[$at + 1][1] ?? null) !== '(') {
+            return false;
+        }
+
+        return ! in_array($tokens[$at - 1][0] ?? null, [T_OBJECT_OPERATOR, T_NULLSAFE_OBJECT_OPERATOR, T_DOUBLE_COLON, T_FUNCTION, T_NEW], true);
+    }
+
+    /**
+     * The arguments of the call whose "(" is at $open, split at top-level commas.
+     *
+     * @param  list<array{int|null, string, int}>  $tokens
+     * @return list<string>
+     */
+    private function arguments(array $tokens, int $open): array
+    {
+        $depth = 0;
+        $parts = [];
+
+        for ($i = $open + 1; isset($tokens[$i]); $i++) {
+            $text = $tokens[$i][1];
+
+            if (in_array($text, ['(', '['], true)) {
+                $depth++;
+            } elseif (in_array($text, [')', ']'], true)) {
+                if ($depth === 0) {
+                    break;
+                }
+
+                $depth--;
+            }
+
+            $parts[] = $text;
+        }
+
+        return $this->splitArguments(implode('', $parts));
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function splitArguments(string $list): array
+    {
+        $parts = [];
+        $depth = 0;
+        $current = '';
+
+        foreach (token_get_all('<?php '.$list) as $token) {
+            $text = is_array($token) ? $token[1] : $token;
+
+            if (is_array($token) && in_array($token[0], [T_OPEN_TAG, T_WHITESPACE], true)) {
+                continue;
+            }
+
+            if (in_array($text, ['(', '['], true)) {
+                $depth++;
+            } elseif (in_array($text, [')', ']'], true)) {
+                $depth--;
+            } elseif ($text === ',' && $depth === 0) {
+                $parts[] = $current;
+                $current = '';
+
+                continue;
+            }
+
+            $current .= $text;
+        }
+
+        $parts[] = $current;
+
+        return $parts;
     }
 
     /**
@@ -358,18 +515,41 @@ class AuthSecretsTest extends TestCase
         return preg_match(self::SECRET_WORDS, $operand) === 1;
     }
 
-    private function isNonSecret(string $operand): bool
+    /**
+     * Null, booleans, the empty string, a format literal or a public constant.
+     */
+    private function isPublic(string $operand): bool
     {
-        foreach (self::NON_SECRET_OPERANDS as $pattern) {
-            if (preg_match($pattern, $operand) === 1) {
-                return true;
-            }
+        if (preg_match('/^(null|true|false)$/i', $operand) === 1 || in_array($operand, self::PUBLIC_CONSTANTS, true)) {
+            return true;
         }
 
         if (preg_match('/^([\'"])(.*)\1$/s', $operand, $match) === 1) {
-            return in_array($match[2], self::FORMAT_LITERALS, true);
+            return $match[2] === '' || in_array($match[2], self::FORMAT_LITERALS, true);
         }
 
         return false;
+    }
+
+    /**
+     * A public constant, or a literal array of public items.
+     */
+    private function isPublicList(string $operand): bool
+    {
+        if ($this->isPublic($operand)) {
+            return true;
+        }
+
+        if (preg_match('/^\[(.*)\]$/s', $operand, $match) !== 1) {
+            return false;
+        }
+
+        foreach ($this->splitArguments($match[1]) as $item) {
+            if ($item !== '' && ! $this->isPublic($item)) {
+                return false;
+            }
+        }
+
+        return true;
     }
 }

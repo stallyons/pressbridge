@@ -15,6 +15,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use Stallyons\PressBridge\Database;
 use Stallyons\PressBridge\Hashing\HashFormat;
+use Stallyons\PressBridge\Hashing\Phpass;
 use Stallyons\PressBridge\Hashing\WordPressHasher;
 use Stallyons\PressBridge\Laravel\Auth\AuthUserProvider;
 use Stallyons\PressBridge\Model\User;
@@ -225,6 +226,8 @@ class AuthUserProviderTest extends TestCase
 
     /**
      * @param  array<string, mixed>  $credentials
+     *
+     * @dataProvider unusableCredentials
      */
     #[DataProvider('unusableCredentials')]
     public function test_credentials_without_a_lookup_key_give_null(array $credentials): void
@@ -288,6 +291,8 @@ class AuthUserProviderTest extends TestCase
      * @group TC-079
      *
      * @param  array<string, mixed>  $credentials
+     *
+     * @dataProvider oddPasswords
      */
     #[Group('TC-079')]
     #[DataProvider('oddPasswords')]
@@ -363,6 +368,8 @@ class AuthUserProviderTest extends TestCase
      * @group TC-072
      *
      * @param  mixed  $token
+     *
+     * @dataProvider badTokens
      */
     #[Group('TC-072')]
     #[DataProvider('badTokens')]
@@ -377,6 +384,8 @@ class AuthUserProviderTest extends TestCase
      * @group TC-072
      *
      * @param  mixed  $token
+     *
+     * @dataProvider badTokens
      */
     #[Group('TC-072')]
     #[DataProvider('badTokens')]
@@ -609,6 +618,138 @@ class AuthUserProviderTest extends TestCase
         $this->assertNull($provider->retrieveById(1));
         $this->assertSame(4, $this->idOf($provider->retrieveById(4)));
     }
+
+    /**
+     * @return array<string, string>
+     */
+    private static function dummyHashes(): array
+    {
+        $property = new \ReflectionProperty(AuthUserProvider::class, 'dummyHashes');
+
+        if (PHP_VERSION_ID < 80100) {
+            $property->setAccessible(true);
+        }
+
+        $value = $property->getValue();
+
+        return is_array($value) ? $value : [];
+    }
+
+    /**
+     * @group TC-079
+     */
+    #[Group('TC-079')]
+    public function test_a_miss_checks_the_password_against_a_dummy_in_the_site_format(): void
+    {
+        $provider = new CountingAuthUserProvider;
+
+        $this->assertNull($provider->retrieveByCredentials(['email' => 'nobody@example.com', 'password' => 'guess']));
+
+        $dummy = self::dummyHashes()[WordPressHasher::FORMAT_PHPASS] ?? null;
+        $this->assertIsString($dummy);
+        $this->assertSame('phpass', (new WordPressHasher)->info($dummy)['algo']);
+        $this->assertSame([$dummy], $provider->checked);
+    }
+
+    /**
+     * @group TC-079
+     */
+    #[Group('TC-079')]
+    public function test_on_a_six_eight_site_the_dummy_is_wp_bcrypt(): void
+    {
+        $this->configure(['wordpress_version' => '6.8']);
+        $provider = new CountingAuthUserProvider;
+
+        $this->assertNull($provider->retrieveByCredentials(['username' => 'nobody', 'password' => 'guess']));
+
+        $dummy = self::dummyHashes()[WordPressHasher::FORMAT_WP_BCRYPT] ?? null;
+        $this->assertIsString($dummy);
+        $this->assertStringStartsWith('$wp$2y$', $dummy);
+        $this->assertSame([$dummy], $provider->checked);
+    }
+
+    /**
+     * @group TC-079
+     */
+    #[Group('TC-079')]
+    public function test_a_found_user_or_a_miss_without_a_password_checks_no_dummy(): void
+    {
+        $provider = new CountingAuthUserProvider;
+
+        $this->assertNotNull($provider->retrieveByCredentials(['email' => 'ada@example.com', 'password' => 'guess']));
+        $this->assertNull($provider->retrieveByCredentials(['email' => 'nobody@example.com']));
+
+        $this->assertSame([], $provider->checked);
+    }
+
+    /**
+     * @group TC-079
+     */
+    #[Group('TC-079')]
+    public function test_a_null_lookup_value_is_a_miss_that_still_checks_the_dummy(): void
+    {
+        $provider = new CountingAuthUserProvider;
+        $this->connection()->enableQueryLog();
+
+        $this->assertNull($provider->retrieveByCredentials(['email' => null, 'password' => 'guess']));
+        $this->assertNull($provider->retrieveByCredentials(['username' => null, 'password' => 'guess']));
+        $this->assertNull($provider->retrieveByCredentials(['username' => null]));
+
+        $this->assertCount(2, $provider->checked);
+        $this->assertSame([], array_values(array_filter(
+            $this->connection()->getQueryLog(),
+            static fn (array $entry): bool => stripos($entry['query'], 'user_login') !== false || stripos($entry['query'], 'user_email') !== false
+        )));
+    }
+
+    /**
+     * @group TC-078
+     */
+    #[Group('TC-078')]
+    public function test_the_hash_is_checked_for_a_spam_user_before_refusing(): void
+    {
+        $provider = new CountingAuthUserProvider;
+
+        $this->assertFalse($provider->validateCredentials(User::findOrFail(5), ['password' => 'spam-pass']));
+        $this->assertSame([self::phpass('spam-pass')], $provider->checked);
+
+        $this->assertFalse($provider->validateCredentials(User::findOrFail(6), ['password' => 'wrong']));
+        $this->assertSame([self::phpass('spam-pass'), self::phpass('gone-pass')], $provider->checked);
+    }
+
+    /**
+     * @group TC-068
+     */
+    #[Group('TC-068')]
+    public function test_a_newer_hash_written_meanwhile_survives_the_rehash(): void
+    {
+        $this->configure(['rehash_on_login' => true, 'wordpress_version' => '6.8']);
+        $user = User::findOrFail(1);
+        $newer = (new WordPressHasher(WordPressHasher::FORMAT_WP_BCRYPT))->make('changed-elsewhere');
+        $this->connection()->table('users')->where('ID', 1)->update(['user_pass' => $newer]);
+
+        $this->assertTrue((new AuthUserProvider)->validateCredentials($user, ['password' => 'ada-pass']));
+        (new AuthUserProvider)->rehashPasswordIfRequired($user, ['password' => 'ada-pass'], true);
+
+        $this->assertSame($newer, $this->storedPass(1));
+        $this->assertSame(self::phpass('ada-pass'), $user->getAuthPassword());
+    }
+
+    /**
+     * @group TC-068
+     */
+    #[Group('TC-068')]
+    public function test_a_password_with_surrounding_spaces_is_not_rehashed_into_a_lockout(): void
+    {
+        $this->configure(['rehash_on_login' => true, 'wordpress_version' => '6.8']);
+        $stored = Phpass::hash(' padded ');
+        $this->insertUser(9, 'padded', 'padded@example.com', $stored);
+
+        $this->assertTrue((new AuthUserProvider)->validateCredentials(User::findOrFail(9), ['password' => ' padded ']));
+
+        $this->assertSame($stored, $this->storedPass(9));
+        $this->assertTrue((new AuthUserProvider)->validateCredentials(User::findOrFail(9), ['password' => ' padded ']));
+    }
 }
 
 class ProviderTestUser extends User {}
@@ -620,5 +761,18 @@ class ProviderTestEditorsOnly extends User
         static::addGlobalScope('xavier', static function ($query): void {
             $query->where('user_login', 'xavier');
         });
+    }
+}
+
+class CountingAuthUserProvider extends AuthUserProvider
+{
+    /** @var list<string> */
+    public array $checked = [];
+
+    protected function verifyPassword(#[\SensitiveParameter] $password, string $hash): bool
+    {
+        $this->checked[] = $hash;
+
+        return parent::verifyPassword($password, $hash);
     }
 }

@@ -41,8 +41,13 @@ class AuthUserProvider implements UserProvider
     /** @var class-string<User> */
     private string $model;
 
-    /** A bcrypt hash checked when no user matched, so a miss takes as long as a wrong password. */
-    private static ?string $dummyHash = null;
+    /**
+     * By format: a hash of '' checked when no user matched, so a miss costs
+     * what a wrong password for a real user of the site costs.
+     *
+     * @var array<string, string>
+     */
+    private static array $dummyHashes = [];
 
     /**
      * @param  array<string, mixed>  $config  The auth.providers entry; 'model' may name a User subclass.
@@ -127,6 +132,7 @@ class AuthUserProvider implements UserProvider
     {
         $constraints = [];
         $login = null;
+        $miss = false;
 
         foreach ($credentials as $key => $value) {
             $key = (string) $key;
@@ -154,6 +160,13 @@ class AuthUserProvider implements UserProvider
                 ));
             }
 
+            // A null value matches nobody: a miss, not an error.
+            if ($value === null) {
+                $miss = true;
+
+                continue;
+            }
+
             if (! is_string($value) && ! is_int($value)) {
                 throw new InvalidArgumentException(sprintf('The credential "%s" must be a string.', $key));
             }
@@ -165,18 +178,19 @@ class AuthUserProvider implements UserProvider
             $constraints[] = [$column, (string) $value];
         }
 
-        $user = $constraints === [] ? null : $this->firstMatching($constraints);
+        $user = $miss || $constraints === [] ? null : $this->firstMatching($constraints);
 
-        if ($user === null && $login !== null && str_contains($login, '@')) {
+        if ($user === null && ! $miss && $login !== null && str_contains($login, '@')) {
             $user = $this->firstMatching(array_map(
                 static fn ($constraint) => is_array($constraint) && $constraint[0] === 'user_login' ? ['user_email', $constraint[1]] : $constraint,
                 $constraints
             ));
         }
 
-        if ($user === null && isset($credentials['password'])) {
+        if ($user === null && ($miss || $constraints !== []) && array_key_exists('password', $credentials)) {
             // Same work as a wrong password, so a miss doesn't show which accounts exist.
-            password_verify(is_string($credentials['password']) ? $credentials['password'] : '', self::dummyHash());
+            $password = $credentials['password'];
+            $this->verifyPassword(is_string($password) || is_int($password) ? $password : '', $this->dummyHash());
         }
 
         return $user;
@@ -196,7 +210,7 @@ class AuthUserProvider implements UserProvider
             return false;
         }
 
-        $valid = (new WordPressHasher)->check($password, $user->getAuthPassword());
+        $valid = $this->verifyPassword($password, $user->getAuthPassword());
 
         // Checked after the hash, so a refused user takes as long as any other.
         if (! $valid || ($user instanceof User && $user->isRefusedLogin())) {
@@ -232,6 +246,16 @@ class AuthUserProvider implements UserProvider
     }
 
     /**
+     * Checks a password against a hash in any format WordPress has used.
+     *
+     * @param  string|int  $password
+     */
+    protected function verifyPassword(#[\SensitiveParameter] $password, string $hash): bool
+    {
+        return (new WordPressHasher)->check($password, $hash);
+    }
+
+    /**
      * @return Builder<User>
      */
     protected function newQuery(): Builder
@@ -262,8 +286,10 @@ class AuthUserProvider implements UserProvider
     }
 
     /**
-     * Saves a new hash in the site's format, writing only user_pass and
-     * user_activation_key: other unsaved changes on the model stay pending.
+     * Writes a new hash in the site's format, and clears user_activation_key,
+     * only if the stored hash is still the one the password was checked
+     * against: a password changed meanwhile is never overwritten. Other
+     * unsaved changes on the model stay pending.
      *
      * @param  string|int  $password
      * @param  bool  $verified  Whether the password was just checked against the stored hash.
@@ -274,37 +300,37 @@ class AuthUserProvider implements UserProvider
             return;
         }
 
-        $hasher = new WordPressHasher;
+        $current = $user->getAuthPassword();
 
-        if (! $verified && ! $hasher->check($password, $user->getAuthPassword())) {
+        if ($current === '' || (! $verified && ! $this->verifyPassword($password, $current))) {
             return;
         }
 
-        $hash = $user->passwordHasher()->make($password);
+        $new = $user->passwordHasher()->make($password);
 
         // make() trims the password as WordPress does; never write a hash the typed password won't match.
-        if (! $hasher->check($password, $hash)) {
+        if (! $this->verifyPassword($password, $new)) {
             return;
         }
 
-        $copy = clone $user;
-        $copy->syncOriginal();
-        $copy->user_pass = $hash;
-
         try {
-            $saved = $copy->save();
+            // The stored value is matched in SQL, not compared here.
+            $updated = $user->newQuery()
+                ->whereKey($user->getKey())
+                ->where('user_pass', '=', $current)
+                ->update(['user_pass' => $new, 'user_activation_key' => '']);
         } catch (Throwable $e) {
-            // The query error would carry the new hash in its bindings: report the failure without it.
+            // The query error would carry the hashes in its bindings: report the failure without them.
             throw new RuntimeException(sprintf('The password hash of user %s could not be upgraded (%s).', (string) $user->getKey(), get_class($e)));
         }
 
-        if (! $saved) {
+        if ($updated !== 1) {
             return;
         }
 
-        $columns = ['user_pass', 'user_activation_key'];
-        $user->setRawAttributes(array_merge($user->getAttributes(), array_intersect_key($copy->getAttributes(), array_flip($columns))));
-        $user->syncOriginalAttributes($columns);
+        $columns = ['user_pass' => $new, 'user_activation_key' => ''];
+        $user->setRawAttributes(array_merge($user->getAttributes(), $columns));
+        $user->syncOriginalAttributes(array_keys($columns));
     }
 
     private function rehashOnLogin(): bool
@@ -314,8 +340,14 @@ class AuthUserProvider implements UserProvider
         return $config !== null && filter_var($config->get(self::REHASH_KEY), FILTER_VALIDATE_BOOLEAN);
     }
 
-    private static function dummyHash(): string
+    /**
+     * A hash of '' in the format the site writes, made once per format.
+     */
+    private function dummyHash(): string
     {
-        return self::$dummyHash ??= password_hash('', PASSWORD_BCRYPT);
+        $model = $this->model;
+        $hasher = (new $model)->passwordHasher();
+
+        return self::$dummyHashes[$hasher->format()] ??= $hasher->make('');
     }
 }
