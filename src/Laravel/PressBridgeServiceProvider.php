@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Stallyons\PressBridge\Laravel;
 
+use Illuminate\Console\Command;
 use Illuminate\Contracts\Config\Repository;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Contracts\Foundation\CachesConfiguration;
@@ -11,6 +12,7 @@ use Illuminate\Support\ServiceProvider;
 use Stallyons\PressBridge\Compat\CorcelAliases;
 use Stallyons\PressBridge\Laravel\Auth\ApplicationPasswordGuard;
 use Stallyons\PressBridge\Laravel\Auth\AuthUserProvider;
+use Stallyons\PressBridge\Laravel\Console\DoctorCommand;
 
 class PressBridgeServiceProvider extends ServiceProvider
 {
@@ -42,10 +44,6 @@ class PressBridgeServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
-        if ($this->corcelAliasesSkipped && $this->app->bound('log')) {
-            $this->app->make('log')->warning(self::CORCEL_INSTALLED_WARNING);
-        }
-
         if (! $this->app->runningInConsole()) {
             return;
         }
@@ -53,6 +51,15 @@ class PressBridgeServiceProvider extends ServiceProvider
         $this->publishes([
             $this->configPath() => $this->app->configPath('pressbridge.php'),
         ], 'pressbridge-config');
+
+        if (class_exists(Command::class)) {
+            $this->commands([DoctorCommand::class]);
+        }
+
+        // Console only, so web requests don't log it each time.
+        if ($this->corcelAliasesSkipped && $this->app->bound('log')) {
+            $this->app->make('log')->warning(self::CORCEL_INSTALLED_WARNING);
+        }
 
         if ($this->usingCorcelConfig && $this->app->bound('log')) {
             $this->app->make('log')->info(
@@ -63,7 +70,8 @@ class PressBridgeServiceProvider extends ServiceProvider
 
     /**
      * Registers the Corcel class aliases when compat.corcel_aliases is on.
-     * They are skipped, with a warning in boot(), when Corcel is installed.
+     * They are skipped when Corcel is installed, with a warning in boot()
+     * (console only).
      */
     private function registerCorcelAliases(): void
     {

@@ -138,8 +138,45 @@ class CorcelAliasesProviderTest extends TestCase
 
     /**
      * @group TC-010
+     *
+     * @runInSeparateProcess
      */
     #[Group('TC-010')]
+    #[RunInSeparateProcess]
+    public function test_no_warning_outside_the_console(): void
+    {
+        $app = new class(sys_get_temp_dir()) extends Application
+        {
+            public function runningInConsole()
+            {
+                return false;
+            }
+        };
+        $app->instance('config', new Repository(['pressbridge' => ['compat' => ['corcel_aliases' => true]]]));
+        CorcelAliases::detectUsing(static fn (): bool => true);
+
+        /** @var LogManager&MockInterface $log */
+        $log = Mockery::mock(LogManager::class);
+        $log->shouldReceive('warning')->andReturnUsing(function ($message): void {
+            self::$warnings[] = (string) $message;
+        });
+        $app->instance('log', $log);
+
+        $provider = new PressBridgeServiceProvider($app);
+        $provider->register();
+        $provider->boot();
+
+        $this->assertFalse(class_exists('Corcel\Model\Post'));
+        $this->assertSame([], self::$warnings);
+    }
+
+    /**
+     * @group TC-010
+     *
+     * @runInSeparateProcess
+     */
+    #[Group('TC-010')]
+    #[RunInSeparateProcess]
     public function test_no_warning_when_the_switch_is_off(): void
     {
         self::$corcelInstalled = true;

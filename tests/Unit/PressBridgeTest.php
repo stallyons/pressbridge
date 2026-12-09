@@ -38,4 +38,30 @@ class PressBridgeTest extends TestCase
 
         $this->assertTrue(PressBridge::isLaravel());
     }
+
+    public function test_is_laravel_inside_a_lumen_application(): void
+    {
+        Container::setInstance(new class extends Container
+        {
+            public function version(): string
+            {
+                return 'Lumen (10.0.4) (Laravel Components ^10.0)';
+            }
+        });
+
+        $this->assertTrue(PressBridge::isLaravel());
+    }
+
+    public function test_is_not_laravel_with_another_versioned_container(): void
+    {
+        Container::setInstance(new class extends Container
+        {
+            public function version(): string
+            {
+                return 'Something 1.0';
+            }
+        });
+
+        $this->assertFalse(PressBridge::isLaravel());
+    }
 }

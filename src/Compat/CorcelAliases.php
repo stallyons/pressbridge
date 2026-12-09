@@ -43,6 +43,8 @@ final class CorcelAliases
         'corcel\\traits\\hasmetafields' => MetaFields::class,
         'corcel\\traits\\orderedtrait' => OrderScopes::class,
         'corcel\\traits\\shortcodestrait' => Shortcodes::class,
+        // Corcel\Traits\HasAcfFields needs its own entry here once the ACF
+        // concern exists: the prefix rule would look for a Traits\ class.
         'corcel\\woocommerce\\traits\\addressestrait' => null,
     ];
 
