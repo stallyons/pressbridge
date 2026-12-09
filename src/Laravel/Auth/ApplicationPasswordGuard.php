@@ -112,7 +112,7 @@ class ApplicationPasswordGuard implements Guard
         $login = $credentials['username'] ?? null;
         $password = $credentials['password'] ?? null;
 
-        if (! is_string($login) || $login === '' || ! is_string($password)) {
+        if (! is_string($login) || $login === '' || ! is_string($password) || $password === '') {
             return false;
         }
 
@@ -170,10 +170,16 @@ class ApplicationPasswordGuard implements Guard
 
     /**
      * The work a wrong application password costs, for a login that matched
-     * no user. Protected so tests can observe it.
+     * no user: the same usermeta read (for user 0, which never exists) and
+     * one fast hash. Protected so tests can observe it.
      */
     protected function checkWithoutUser(#[\SensitiveParameter] string $password): void
     {
+        $model = $this->provider->getModel();
+        $nobody = new $model;
+        $nobody->setAttribute($nobody->getKeyName(), 0);
+        $nobody->meta()->where('meta_key', User::APPLICATION_PASSWORDS_KEY)->first();
+
         FastHash::check((string) preg_replace('/[^A-Za-z0-9]/', '', $password), self::DUMMY_HASH);
     }
 
@@ -184,6 +190,11 @@ class ApplicationPasswordGuard implements Guard
      */
     private function attempt(string $login, #[\SensitiveParameter] string $password, ?string $ip): ?array
     {
+        // A login that is not UTF-8 can't name a WordPress user; refused before any query.
+        if (preg_match('//u', $login) !== 1) {
+            return null;
+        }
+
         // No password key: the provider's account password check never runs.
         $user = $this->provider->retrieveByCredentials(['username' => $login]);
 

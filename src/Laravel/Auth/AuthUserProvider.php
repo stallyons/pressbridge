@@ -246,6 +246,16 @@ class AuthUserProvider implements UserProvider
     }
 
     /**
+     * The user model class this provider looks users up with.
+     *
+     * @return class-string<User>
+     */
+    public function getModel(): string
+    {
+        return $this->model;
+    }
+
+    /**
      * Checks a password against a hash in any format WordPress has used.
      *
      * @param  string|int  $password

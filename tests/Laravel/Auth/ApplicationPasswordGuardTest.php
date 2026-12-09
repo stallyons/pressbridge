@@ -6,8 +6,10 @@ namespace Stallyons\PressBridge\Tests\Laravel\Auth;
 
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Auth\EloquentUserProvider;
+use Illuminate\Auth\Middleware\Authenticate;
 use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Database\Connection;
+use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
@@ -233,6 +235,54 @@ class ApplicationPasswordGuardTest extends TestCase
         $this->assertSame(1, $guard->dummies);
     }
 
+    public function test_an_unknown_user_costs_a_usermeta_read_like_a_known_one(): void
+    {
+        $known = $this->usermetaQueries(fn () => $this->guard(self::basic('editor1', 'wrong'))->user());
+        $unknown = $this->usermetaQueries(fn () => $this->guard(self::basic('nobody', 'wrong'))->user());
+
+        $this->assertCount(1, $known);
+        $this->assertCount(1, $unknown);
+        $this->assertSame(
+            (string) preg_replace('/\d+/', 'N', $known[0]['query']),
+            (string) preg_replace('/\d+/', 'N', $unknown[0]['query']),
+            'the dummy read has the same shape as the real one'
+        );
+        $this->assertContains('_application_passwords', $unknown[0]['bindings']);
+        $this->assertContains(0, $unknown[0]['bindings']);
+    }
+
+    public function test_a_login_that_is_not_utf_8_runs_no_query(): void
+    {
+        $guard = $this->guard('Basic '.base64_encode("\xE9diteur:".self::PLAIN));
+
+        $this->assertSame([], $this->usermetaQueries(fn () => $guard->user(), false));
+        $this->assertSame(0, $guard->dummies);
+    }
+
+    /**
+     * The queries run on the WordPress connection (only the usermeta ones by default).
+     *
+     * @return list<array{query: string, bindings: array<int, mixed>}>
+     */
+    private function usermetaQueries(callable $run, bool $usermetaOnly = true): array
+    {
+        $this->wp()->flushQueryLog();
+        $this->wp()->enableQueryLog();
+        $run();
+        $log = $this->wp()->getQueryLog();
+        $this->wp()->disableQueryLog();
+
+        $queries = [];
+
+        foreach ($log as $entry) {
+            if (! $usermetaOnly || str_contains($entry['query'], 'usermeta')) {
+                $queries[] = ['query' => $entry['query'], 'bindings' => $entry['bindings']];
+            }
+        }
+
+        return $queries;
+    }
+
     public function test_a_spam_user_is_refused_after_the_password_was_checked(): void
     {
         $this->app['config']->set('pressbridge.auth.application_passwords.update_last_used', true);
@@ -262,6 +312,8 @@ class ApplicationPasswordGuardTest extends TestCase
             'empty password' => ['Basic '.base64_encode('editor1:')],
             'symbols only' => ['Basic '.base64_encode('editor1:- -- ---')],
             'bearer scheme' => ['Bearer x'],
+            'login not utf-8' => ['Basic '.base64_encode("edit\xC3\x28or1:".self::PLAIN)],
+            'login with a lone latin-1 byte' => ['Basic '.base64_encode("\xE9diteur:".self::PLAIN)],
             'bearer with basic credentials' => ['Bearer '.base64_encode('editor1:'.self::PLAIN)],
             'basic inside another value' => ['xBasic '.base64_encode('editor1:'.self::PLAIN)],
         ];
@@ -313,6 +365,9 @@ class ApplicationPasswordGuardTest extends TestCase
         $this->assertFalse($guard->validate(['username' => 'editor1']));
         $this->assertFalse($guard->validate(['username' => ['editor1'], 'password' => self::GROUPED]));
         $this->assertFalse($guard->validate(['username' => 'editor1', 'password' => 123]));
+        $this->assertFalse($guard->validate(['username' => 'editor1', 'password' => '']));
+        $this->assertFalse($guard->validate(['username' => "\xE9diteur", 'password' => self::GROUPED]));
+        $this->assertSame(1, $guard->dummies, 'an empty password or a non-UTF-8 login does no lookup work');
         $this->assertFalse($guard->hasUser());
         $this->assertNull($guard->user());
     }
@@ -433,6 +488,29 @@ class ApplicationPasswordGuardTest extends TestCase
         $this->getJson('/pb-api')
             ->assertStatus(401)
             ->assertHeader('WWW-Authenticate', 'Basic realm="API"');
+    }
+
+    public function test_the_documented_laravel_11_setup_gives_plain_clients_a_401(): void
+    {
+        $handler = $this->app->make(ExceptionHandler::class);
+
+        if (! class_exists(Middleware::class) || ! method_exists($handler, 'shouldRenderJsonWhen')) {
+            $this->markTestSkipped('Laravel 11+ application configuration only.');
+        }
+
+        // Without the setup, a client that does not ask for JSON hits the missing login route.
+        $this->get('/pb-api')->assertStatus(500);
+
+        // The README's bootstrap/app.php setup, with this test's route standing in for api/*.
+        Authenticate::redirectUsing(static fn (Request $request) => $request->is('pb-api') ? null : route('login'));
+        $handler->shouldRenderJsonWhen(static fn (Request $request) => $request->is('pb-api') || $request->expectsJson());
+
+        try {
+            $this->get('/pb-api')->assertStatus(401)->assertExactJson(['message' => 'Unauthenticated.']);
+            $this->withHeaders(['Authorization' => self::basic('editor1', self::GROUPED)])->get('/pb-api')->assertOk();
+        } finally {
+            Authenticate::redirectUsing(static fn () => route('login'));
+        }
     }
 }
 
