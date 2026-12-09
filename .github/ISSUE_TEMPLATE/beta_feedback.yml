@@ -1,0 +1,40 @@
+name: Beta feedback
+description: Tried a 2.0 beta? Tell us how it went, good or bad.
+labels: [beta-feedback]
+body:
+  - type: markdown
+    attributes:
+      value: Thanks for trying PressBridge. Every report gets a first reply within 7 days.
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      placeholder: PressBridge 2.0.0-beta.1, Laravel 13.x, PHP 8.4, WordPress 7.1, MySQL 8.4, WooCommerce 10.x (HPOS)
+    validations:
+      required: true
+  - type: dropdown
+    id: route
+    attributes:
+      label: How did you install it?
+      options:
+        - New project
+        - Moved from Corcel with find-and-replace
+        - Moved from Corcel with the class aliases
+    validations:
+      required: true
+  - type: textarea
+    id: worked
+    attributes:
+      label: What worked?
+      description: The models, queries, logins or WooCommerce data you used.
+  - type: textarea
+    id: broke
+    attributes:
+      label: What broke or confused you?
+      description: Include code and error messages if you can. Leave out passwords, hashes and customer data.
+  - type: textarea
+    id: doctor
+    attributes:
+      label: Output of `php artisan pressbridge:doctor`
+      description: It prints no secrets.
+      render: text

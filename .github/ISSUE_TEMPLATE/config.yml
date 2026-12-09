@@ -3,6 +3,9 @@ contact_links:
   - name: Security vulnerability
     url: https://github.com/stallyons/pressbridge/security/advisories/new
     about: Please report security issues privately.
+  - name: Commercial support and custom work
+    url: https://www.stallyons.com/?utm_source=github&utm_medium=issues&utm_campaign=pressbridge
+    about: Need a Laravel and WordPress project built, or priority help? STALLYONS TECHNOLOGIES maintains PressBridge.
   - name: Moving from Corcel
     url: https://github.com/stallyons/pressbridge/blob/main/docs/moving-from-corcel.md
     about: Read the migration guide first.

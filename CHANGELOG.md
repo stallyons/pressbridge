@@ -5,7 +5,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
-Work towards **2.0.0** (Laravel 9–13, PHP 8.0–8.5).
+## [2.0.0-beta.1] - 2026-12-10
+
+First public beta of the 2.x line (Laravel 9–13, PHP 8.0–8.5).
 
 ### Added
 - Opt-in benchmarks (`composer benchmarks`, with `PRESSBRIDGE_BENCHMARKS=1`) with query budgets for posts with meta, menu trees and WooCommerce order details, and a password-check overhead budget.
