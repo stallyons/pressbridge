@@ -66,10 +66,20 @@ final class Acf
     }
 
     /**
-     * Forgets the cached field definitions and the PHP-registered groups,
-     * for long-running workers and tests.
+     * Forgets the cached field definitions (long-running workers, tests), so
+     * the next read sees field groups changed in the admin or in local JSON.
+     * Groups registered with registerFieldGroup() stay registered.
      */
     public static function flush(): void
+    {
+        FieldDefinitions::forget();
+    }
+
+    /**
+     * Forgets the groups registered with registerFieldGroup(), and the cached
+     * definitions built from them (for tests).
+     */
+    public static function forgetFieldGroups(): void
     {
         self::$groups = [];
         FieldDefinitions::forget();

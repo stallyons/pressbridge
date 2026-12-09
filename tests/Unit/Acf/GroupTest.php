@@ -8,6 +8,7 @@ use LogicException;
 use PHPUnit\Framework\Attributes\Group;
 use Stallyons\PressBridge\Acf\Acf;
 use Stallyons\PressBridge\Acf\AdvancedCustomFields;
+use Stallyons\PressBridge\Acf\FieldDefinitions;
 use Stallyons\PressBridge\Acf\Types;
 use Stallyons\PressBridge\Acf\Value\Group as GroupValue;
 use Stallyons\PressBridge\Database;
@@ -26,6 +27,8 @@ class GroupTest extends TestCase
     protected function tearDown(): void
     {
         Acf::resetTypes();
+        Acf::forgetFieldGroups();
+        FieldDefinitions::ignoreDatabaseFor(null);
         Database::reset();
         parent::tearDown();
     }
@@ -147,6 +150,95 @@ class GroupTest extends TestCase
         $this->assertSame(['red'], $group->colours);
         $this->assertInstanceOf(Term::class, $group->topic);
         $this->assertSame(3, (int) $group->topic->term_id);
+    }
+
+    /**
+     * A group inside a group reads its rows by the full meta-key prefix
+     * (outer_inner_leaf), three levels deep, with the reference rows
+     * resolving to PHP-registered definitions.
+     *
+     * @group TC-097
+     */
+    #[Group('TC-097')]
+    public function test_nested_groups_read_by_the_full_prefix_with_references(): void
+    {
+        Database::reset();
+        Database::connect(['driver' => 'sqlite', 'database' => ':memory:']);
+        FieldDefinitions::ignoreDatabaseFor((new Post)->getConnectionName());
+        Acf::registerFieldGroup(['key' => 'group_nested', 'fields' => [self::nestedDefinition()]]);
+
+        $post = new Post;
+        $post->setRelation('meta', new MetaCollection([
+            self::meta('outer', ''),
+            self::meta('_outer', 'field_outer'),
+            self::meta('outer_title', 'T'),
+            self::meta('_outer_title', 'field_outer_title'),
+            self::meta('outer_inner', ''),
+            self::meta('_outer_inner', 'field_outer_inner'),
+            self::meta('outer_inner_leaf', 'LEAF'),
+            self::meta('_outer_inner_leaf', 'field_outer_inner_leaf'),
+            self::meta('outer_inner_count', '5'),
+            self::meta('_outer_inner_count', 'field_outer_inner_count'),
+            self::meta('outer_inner_deep', ''),
+            self::meta('_outer_inner_deep', 'field_outer_inner_deep'),
+            self::meta('outer_inner_deep_end', '9'),
+            self::meta('_outer_inner_deep_end', 'field_outer_inner_deep_end'),
+        ]));
+
+        $outer = (new AdvancedCustomFields($post))->outer;
+
+        $this->assertInstanceOf(GroupValue::class, $outer);
+        $this->assertSame('T', $outer->title);
+        $this->assertInstanceOf(GroupValue::class, $outer->inner);
+        $this->assertSame('LEAF', $outer->inner->leaf);
+        $this->assertSame(5, $outer->inner->count);
+        $this->assertInstanceOf(GroupValue::class, $outer->inner->deep);
+        $this->assertSame(9, $outer->inner->deep->end);
+    }
+
+    /**
+     * Without reference rows, nested groups are typed by the sub-field
+     * definitions the outer group holds, and still read the full prefix.
+     *
+     * @group TC-097
+     */
+    #[Group('TC-097')]
+    public function test_nested_groups_read_by_the_full_prefix_without_references(): void
+    {
+        $post = new Post;
+        $post->setRelation('meta', new MetaCollection([
+            self::meta('outer_title', 'T'),
+            self::meta('outer_inner_leaf', 'LEAF'),
+            self::meta('outer_inner_count', '5'),
+            self::meta('outer_inner_deep_end', '9'),
+            self::meta('inner_leaf', 'WRONG'),
+        ]));
+        $reader = new AdvancedCustomFields($post);
+
+        $outer = Types::cast('group', '', self::nestedDefinition(), $post, $reader);
+
+        $this->assertInstanceOf(GroupValue::class, $outer);
+        $this->assertSame(
+            ['title' => 'T', 'inner' => ['leaf' => 'LEAF', 'count' => 5, 'deep' => ['end' => 9]]],
+            json_decode((string) json_encode($outer), true)
+        );
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private static function nestedDefinition(): array
+    {
+        return ['key' => 'field_outer', 'name' => 'outer', 'type' => 'group', 'sub_fields' => [
+            ['key' => 'field_outer_title', 'name' => 'title', 'type' => 'text'],
+            ['key' => 'field_outer_inner', 'name' => 'inner', 'type' => 'group', 'sub_fields' => [
+                ['key' => 'field_outer_inner_leaf', 'name' => 'leaf', 'type' => 'text'],
+                ['key' => 'field_outer_inner_count', 'name' => 'count', 'type' => 'number'],
+                ['key' => 'field_outer_inner_deep', 'name' => 'deep', 'type' => 'group', 'sub_fields' => [
+                    ['key' => 'field_outer_inner_deep_end', 'name' => 'end', 'type' => 'number'],
+                ]],
+            ]],
+        ]];
     }
 
     private static function meta(string $key, string $value): PostMeta

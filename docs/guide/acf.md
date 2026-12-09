@@ -99,6 +99,10 @@ foreach ($posts as $post) {
 }
 ```
 
+Terms, taxonomies, users and comments load the same way: `Category::with('meta')->get()`, `Term::with('meta')`, `User::with('meta')`, `Comment::with('meta')`.
+
+Every read needs two rows: the value and its `_{name}` reference row. To load only some keys, name both: `Post::withMeta(['subtitle', '_subtitle'])`. A partial `withMeta('subtitle')` on its own makes each post run a query for the reference row, and throws `LazyLoadingViolationException` under `Model::preventLazyLoading()`. When in doubt, use `with('meta')`.
+
 Field definitions are read once per process (see below). Fields that point at other rows (image, file, post object, relationship, taxonomy, user, page link) run one query each time they are read (one `whereIn` for a list), and none when they hold no ID. An image or file then runs a second query for its attachment's meta, and a page link that found its posts runs a second query for the `home` option.
 
 ## Linked posts are not filtered by status
@@ -157,8 +161,11 @@ Acf::registerFieldGroup([
     ],
 ]);
 
-Acf::flush(); // forget cached definitions and registered groups (long-running workers, tests)
+Acf::flush();             // forget cached definitions (long-running workers, tests)
+Acf::forgetFieldGroups(); // also forget the groups registered above (tests)
 ```
+
+`Acf::flush()` makes the next read see field groups changed in the admin or in local JSON. Groups registered with `Acf::registerFieldGroup()` stay registered, so a worker can flush without losing the groups a service provider registered at boot. `Acf::forgetFieldGroups()` removes those too, for test teardown.
 
 When `json_paths` in the config lists folders, it wins over `Acf::useJsonPaths()`. `php artisan pressbridge:doctor` shows how many field definitions PressBridge finds and whether each JSON folder exists (see [Doctor](doctor.md)).
 

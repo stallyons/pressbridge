@@ -22,6 +22,7 @@ class FieldDefinitionsTest extends TestCase
     {
         parent::setUp();
         Acf::flush();
+        Acf::forgetFieldGroups();
         Acf::useJsonPaths([]);
         FieldDefinitions::ignoreDatabaseFor((new Post)->getConnectionName());
     }
@@ -29,6 +30,7 @@ class FieldDefinitionsTest extends TestCase
     protected function tearDown(): void
     {
         Acf::flush();
+        Acf::forgetFieldGroups();
         Acf::useJsonPaths([]);
         FieldDefinitions::ignoreDatabaseFor(null);
         $container = Container::getInstance();
@@ -176,13 +178,42 @@ class FieldDefinitionsTest extends TestCase
         $this->assertNotSame($second, $this->definitions('wp_2_'));
     }
 
-    public function test_flush_forgets_php_groups(): void
+    /**
+     * A worker that flushes the caches keeps the groups a service provider
+     * registered at boot.
+     *
+     * @group TC-100
+     */
+    #[Group('TC-100')]
+    public function test_flush_keeps_php_groups(): void
+    {
+        Acf::registerFieldGroup(['key' => 'group_f', 'fields' => [['key' => 'field_f', 'name' => 'f', 'type' => 'text']]]);
+        $before = $this->definitions();
+        $this->assertNotNull($before->find('field_f'));
+
+        Acf::flush();
+
+        $after = $this->definitions();
+        $this->assertNotSame($before, $after);
+        $this->assertSame('f', $after->find('field_f')['name'] ?? null);
+    }
+
+    /**
+     * @group TC-100
+     */
+    #[Group('TC-100')]
+    public function test_forget_field_groups_removes_php_groups(): void
     {
         Acf::registerFieldGroup(['key' => 'group_f', 'fields' => [['key' => 'field_f', 'name' => 'f', 'type' => 'text']]]);
         $this->assertNotNull($this->definitions()->find('field_f'));
 
-        Acf::flush();
+        Acf::forgetFieldGroups();
 
+        $this->assertSame([], Acf::fieldGroups());
+        $this->assertNull($this->definitions()->find('field_f'));
+
+        Acf::registerFieldGroup(['key' => 'group_g', 'fields' => [['key' => 'field_g', 'name' => 'g', 'type' => 'text']]]);
+        $this->assertNotNull($this->definitions()->find('field_g'));
         $this->assertNull($this->definitions()->find('field_f'));
     }
 

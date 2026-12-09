@@ -29,6 +29,7 @@ class ReaderTest extends IntegrationTestCase
     {
         parent::setUp();
         Acf::flush();
+        Acf::forgetFieldGroups();
         Acf::useJsonPaths([]);
         FieldDefinitions::ignoreDatabaseFor(null);
 
@@ -41,6 +42,7 @@ class ReaderTest extends IntegrationTestCase
     protected function tearDown(): void
     {
         Acf::flush();
+        Acf::forgetFieldGroups();
         Acf::useJsonPaths([]);
         FieldDefinitions::ignoreDatabaseFor(null);
         Database::reset();

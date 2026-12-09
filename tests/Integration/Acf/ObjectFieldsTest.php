@@ -33,6 +33,7 @@ class ObjectFieldsTest extends IntegrationTestCase
     {
         parent::setUp();
         Acf::flush();
+        Acf::forgetFieldGroups();
         Acf::useJsonPaths([]);
         FieldDefinitions::ignoreDatabaseFor(null);
 
@@ -45,6 +46,7 @@ class ObjectFieldsTest extends IntegrationTestCase
     protected function tearDown(): void
     {
         Acf::flush();
+        Acf::forgetFieldGroups();
         Acf::useJsonPaths([]);
         FieldDefinitions::ignoreDatabaseFor(null);
         Database::reset();

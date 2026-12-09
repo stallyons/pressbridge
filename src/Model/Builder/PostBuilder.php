@@ -340,7 +340,9 @@ class PostBuilder extends Builder
      * multiple post objects or users): the value is an ID of 1 or more (an
      * int, a string of digits, or a model, whose key is used), matched in its
      * string form s:N:"42"; and its integer form i:42;, so 42 never matches
-     * 142. On MySQL and MariaDB only list values match, in lists of digit
+     * 142. "contains" with no value throws InvalidArgumentException rather
+     * than compare the field to the string "contains". On MySQL and
+     * MariaDB only list values match, in lists of digit
      * IDs: a list holding a non-digit value before the ID does not match. On
      * SQLite "contains N" can also match any list with more than N entries,
      * whatever its values (i:N; is also the key of entry N + 1).
@@ -354,6 +356,10 @@ class PostBuilder extends Builder
     public function whereAcf(string $name, mixed $operatorOrValue, mixed $value = null): static
     {
         if (func_num_args() < 3) {
+            if (is_string($operatorOrValue) && strtolower(trim($operatorOrValue)) === 'contains') {
+                throw new InvalidArgumentException('whereAcf(): "contains" needs a value, the ID to find: whereAcf($name, \'contains\', $id).');
+            }
+
             $this->hasMeta($name, $operatorOrValue);
 
             return $this;

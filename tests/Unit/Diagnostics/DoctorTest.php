@@ -35,6 +35,7 @@ class DoctorTest extends TestCase
 
         Database::reset();
         Acf::flush();
+        Acf::forgetFieldGroups();
         Acf::useJsonPaths([]);
         $this->capsule = Database::connect(['driver' => 'sqlite', 'database' => ':memory:']);
         $this->createSite('wp_');
@@ -50,6 +51,7 @@ class DoctorTest extends TestCase
 
         CorcelAliases::detectUsing(null);
         Acf::flush();
+        Acf::forgetFieldGroups();
         Acf::useJsonPaths([]);
         Database::reset();
         parent::tearDown();

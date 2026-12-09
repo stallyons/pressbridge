@@ -20,9 +20,10 @@ use Stallyons\PressBridge\Support\SiteOptions;
  * The casters of the ACF types that point at other rows (image, file,
  * post_object, relationship, page_link, taxonomy, user) and of groups.
  *
- * Targets are read from the owner's connection and table prefix, one query
- * per field value, and are not filtered by status. Lists keep the stored
- * order and skip IDs that no longer exist.
+ * Targets are read from the owner's connection and table prefix and are not
+ * filtered by status: one query per field value for the targets, plus one
+ * for the attachment's meta on an image or file, and the home option on a
+ * page link. Lists keep the stored order and skip IDs that no longer exist.
  *
  * @internal
  */
@@ -256,7 +257,8 @@ final class ObjectTypes
     /**
      * The group's sub-field values, read from the {group}_{sub} rows. Each
      * is typed by the definition its reference row names; when that does
-     * not resolve, by the sub-field definition the group holds.
+     * not resolve, by the sub-field definition the group holds. A group
+     * inside a group reads its rows by the full prefix ({outer}_{inner}_{sub}).
      *
      * @param  array<array-key, mixed>|null  $field
      */
@@ -273,20 +275,28 @@ final class ObjectTypes
         foreach ($subFields as $sub) {
             $subName = is_array($sub) ? ($sub['name'] ?? null) : null;
 
-            if (! is_string($subName) || $subName === '') {
+            if (! is_array($sub) || ! is_string($subName) || $subName === '') {
                 continue;
             }
 
             $metaKey = $name.'_'.$subName;
-            $type = $sub['type'] ?? null;
+            $definition = $reader->definition($metaKey) ?? $sub;
+            $type = $definition['type'] ?? null;
+            $raw = $reader->raw($metaKey);
 
-            if ($reader->definition($metaKey) !== null) {
-                $values[$subName] = $reader->get($metaKey);
-            } elseif (is_string($type) && $type !== '') {
-                $values[$subName] = Types::cast($type, $reader->raw($metaKey), $sub, $owner, $reader);
-            } else {
-                $values[$subName] = $reader->raw($metaKey);
+            if (! is_string($type) || $type === '') {
+                $values[$subName] = $raw;
+
+                continue;
             }
+
+            if ($type === 'group') {
+                // A group's rows are named after its full meta key
+                // (outer_inner_leaf), not its own short name.
+                $definition = array_merge($definition, ['name' => $metaKey]);
+            }
+
+            $values[$subName] = Types::cast($type, $raw, $definition, $owner, $reader);
         }
 
         return new Group($values);

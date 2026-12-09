@@ -147,4 +147,28 @@ class WhereAcfTest extends TestCase
 
         Post::whereAcf('related', 'resembles', 42);
     }
+
+    /**
+     * whereAcf('related', 'contains') without a value is a mistake, not an
+     * equality check on the string "contains".
+     *
+     * @group TC-098
+     */
+    #[Group('TC-098')]
+    #[DataProvider('containsSpellings')]
+    public function test_contains_without_a_value_throws(string $operator): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('"contains" needs a value');
+
+        Post::whereAcf('related', $operator);
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function containsSpellings(): array
+    {
+        return ['lower' => ['contains'], 'upper with spaces' => [' CONTAINS ']];
+    }
 }
