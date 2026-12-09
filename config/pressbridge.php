@@ -74,6 +74,7 @@ return [
         'allow' => [],
     ],
 
+    // Reserved for 2.1 (ACF); not read yet.
     'acf' => [
         // Make the ACF field reader available on models.
         'enabled' => true,
@@ -90,12 +91,14 @@ return [
         'order_storage' => 'auto',
     ],
 
+    // Reserved for 2.1 (block rendering); not read yet.
     'blocks' => [
         // Your own block renderers, for example
         // 'core/latest-posts' => App\Blocks\LatestPosts::class.
         'renderers' => [],
     ],
 
+    // Reserved for 2.1 (rendered content); not read yet.
     'content' => [
         // The steps used to build rendered post content, in order.
         'pipeline' => ['blocks', 'shortcodes', 'autop'],

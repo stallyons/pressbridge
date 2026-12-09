@@ -12,14 +12,14 @@ composer require stallyons/pressbridge
 php artisan vendor:publish --tag=pressbridge-config
 ```
 
-ACF and WooCommerce support are built in, so there are no extra packages to install.
+WooCommerce support is built in, so there is no extra package to install for it. ACF support is not in 2.0; it is planned for 2.1. Until then, read ACF values from meta (`$post->meta->field_name`); see the ACF row in [What is different](#4-what-is-different-on-purpose).
 
 ## 2. Find and replace
 
 | Find | Replace with |
 |---|---|
 | `Corcel\Model\` | `Stallyons\PressBridge\Model\` |
-| `Corcel\Acf\` | `Stallyons\PressBridge\Acf\` |
+| `Corcel\Acf\` | Not in 2.0 (planned for 2.1): read the fields from meta, see section 4 |
 | `Corcel\WooCommerce\` | `Stallyons\PressBridge\WooCommerce\` |
 | `Corcel\Laravel\CorcelServiceProvider` | `Stallyons\PressBridge\Laravel\PressBridgeServiceProvider` |
 | `Corcel\Laravel\Auth\` | `Stallyons\PressBridge\Laravel\Auth\` |
@@ -30,6 +30,8 @@ ACF and WooCommerce support are built in, so there are no extra packages to inst
 | `config/corcel.php` | `config/pressbridge.php`, with the same keys (`connection`, `post_types`, `shortcodes`, `shortcode_parser`) |
 
 **Shortcut:** run `php artisan pressbridge:from-corcel --dry-run` to list every reference, then run it without `--dry-run` to rewrite them (available from 2.1).
+
+### Moving from Corcel without code changes
 
 **No code changes at all:** set `'compat' => ['corcel_aliases' => true]` in `config/pressbridge.php`. Your existing `Corcel\...` imports and the `corcel` auth driver will keep working. Use this as a bridge; the aliases may be removed in a future major release.
 
@@ -42,7 +44,7 @@ ACF and WooCommerce support are built in, so there are no extra packages to inst
   - `Corcel\Concerns\CustomTimestamps` (formerly `Corcel\Traits\TimestampsTrait`);
   - `Corcel\WooCommerce\Traits\AddressesTrait` and `Corcel\WooCommerce\Traits\HasRelationsThroughMeta`.
 - **Service provider listed by hand:** if `config/app.php` or `bootstrap/providers.php` lists `Corcel\Laravel\CorcelServiceProvider`, delete that line. Laravel builds its provider list before any provider runs, so the aliases can't cover it, and the app fails with "class not found" once Corcel is removed. The PressBridge provider is auto-discovered, so nothing replaces it.
-- **Morph maps:** polymorphic rows stored with the type `Corcel\Model\Post` (or another Corcel class) won't match the PressBridge class. Register a morph map for those names.
+- **Morph maps:** polymorphic rows stored with the type `Corcel\Model\Post` (or another Corcel class) won't match the PressBridge class. Register a morph map for those names, for example `Relation::morphMap(['Corcel\Model\Post' => \Stallyons\PressBridge\Model\Post::class])`.
 - **Off while Corcel is installed:** if `jgrossi/corcel` is still in `vendor/`, nothing is aliased and the `corcel` auth driver is not added. Every console boot logs a warning, including `schedule:run` and each queue worker start. Remove Corcel first.
 
 If you have no `config/pressbridge.php` yet, PressBridge reads your old `config/corcel.php` automatically. If your `config/corcel.php` names no connection, models use your app's default connection, as they did with Corcel. Without either file, PressBridge uses the connection named `wordpress`.
@@ -77,7 +79,7 @@ If you have no `config/pressbridge.php` yet, PressBridge reads your old `config/
 | Unknown credential keys | Ignored | `Auth::attempt()` with a key other than `email`, `username`, `login`, `ID` or a closure (and their column-name forms) throws an `InvalidArgumentException` | A dropped constraint such as `'active' => 1` would let the wrong users in |
 | Multisite spam and deleted users | Could log in | Refused at login, in `retrieveById()` and `retrieveByToken()`, and by the reset trait | WordPress refuses them too |
 | `sendPasswordResetNotification()` | Did nothing | Sends Laravel's `ResetPassword` notification when the app has the notification dispatcher; otherwise it still does nothing | Laravel's "forgot password" works out of the box |
-| `ResetsPasswords` trait | Defined `guard()`, which collided with Laravel's trait (#517) | Defines only `resetPassword()`; the `insteadof` pattern from the README works. It refuses spam and deleted users | Corcel #517 |
+| `ResetsPasswords` trait | Defined `guard()`, which collided with Laravel's trait (#517) | Defines only `resetPassword()`; the `insteadof` pattern in [Users and authentication](guide/users-and-auth.md#logging-in-laravel-users) works. It refuses spam and deleted users | Corcel #517 |
 | `Option::add()` | Serialized arrays only | Arrays and objects are serialized, and a string that looks serialized is serialized again, as WordPress does, so it reads back unchanged. Takes an optional `$autoload` | Values WordPress can read back |
 | Reading options | `unserialize()` could instantiate objects | Objects are never instantiated (they come back as `__PHP_Incomplete_Class`) | Security |
 | `MenuItem::parent()` | A method that returned a model, often the linked post's class instead of the parent menu item (#520, #436, #365) | A `BelongsTo` relation to the parent **menu item**. Read `$item->parent` (null at the top level), or `$item->parent()->first()`; `with('parent')` eager-loads it. The parent's ID lives in meta, so `has('parent')`, `whereHas('parent')` and `associate()` are not supported | Bug fix. `Post::parent()` is a relation, so the subclass method must be one too |
@@ -94,7 +96,7 @@ If you have no `config/pressbridge.php` yet, PressBridge reads your old `config/
 | `stripShortcodes()` | Processed shortcodes (despite the name) | The same: it runs the handlers and leaves shortcodes without one as written. `$post->post_content` stays raw | Kept for compatibility |
 | WooCommerce product classes | `Corcel\WooCommerce\Model\Product`, `ProductAttribute`, `ProductCategory`, `ProductTag`, `ProductType` | `Stallyons\PressBridge\WooCommerce\Model\*` with the same names and accessors; `ProductVariation` is new | The find-and-replace in section 2 covers it |
 | Loading a product | `Product::boot()` queried every global attribute definition when the class booted (the first `Product` in every request or process) | Nothing runs at boot; the definitions are read with one query when you read `$product->attributes`, and only when the product has global attributes | A query on every request, even for pages that never read attributes |
-| `on_sale` | Compared the price strings (`"9" < "10"` was false) and ignored the sale schedule | Compares the prices as numbers and applies the stored schedule (`_sale_price_dates_from` / `_sale_price_dates_to`, Unix timestamps compared as stored); a product with no numeric regular price (a variable product's parent stores none) is on sale when it is a variable product and a published variation is; an unreadable date means not on sale. See the README | Matches what WooCommerce reports |
+| `on_sale` | Compared the price strings (`"9" < "10"` was false) and ignored the sale schedule | Compares the prices as numbers and applies the stored schedule (`_sale_price_dates_from` / `_sale_price_dates_to`, Unix timestamps compared as stored); a product with no numeric regular price (a variable product's parent stores none) is on sale when it is a variable product and a published variation is; an unreadable date means not on sale. See [WooCommerce](guide/woocommerce.md#woocommerce-products) | Matches what WooCommerce reports |
 | Product data in meta (`_product_attributes`, `_upsell_ids`, `_crosssell_ids`, `_children`) | `unserialize()` with objects allowed | Objects are never instantiated; IDs that aren't positive integers are skipped | Security |
 | Filtering by product type | No scope | `productType('variable')` and `productTypeIn([...])`. `type()` and `typeIn()` stay the post type filters | `type()` already filters `post_type` on every post |
 | `$product->type` | The product type term's name | The term's slug (`simple`, `variable`, `grouped`, `external`; on WooCommerce sites they are the same). Read-only: writing `type` sets `post_type`, as on any post | Slugs are stable; the product type is a term, not a column |
@@ -116,7 +118,7 @@ If you have no `config/pressbridge.php` yet, PressBridge reads your old `config/
 | `Item::has('product')` | Not supported: the product ID is in meta | Still not supported, for the same reason; `with('product')` and `$item->product` work | Same as Corcel |
 | `Customer` | A `User` with `orders` (posts storage only), `order_count` and both addresses | The same, with `orders` on both storages; it works with `with()`, `has()`, `doesntHave()`, `whereHas()` and `withCount()`. One query reads one site's storage. `orders()` returns a `HasMany` on HPOS stores and a `HasManyByMeta` on posts stores (Corcel: always `HasMany`), so a type-hint on `HasMany` breaks on posts stores; declare `HasMany\|HasManyByMeta` or none. `toArray()` adds `order_count` and the addresses instead of `User`'s appended fields, as in Corcel | Works on HPOS stores too |
 | `Customer::$order_count` | `_order_count` usermeta, or `0` when it was missing | `_order_count` usermeta when it holds a number, else the `orders_count` that `withCount('orders')` loaded, else **null** | `0` claimed the customer had no orders when nobody had counted them |
-| ACF | Separate `corcel/acf` package | Built in; same `$post->acf->field` API | corcel/acf has been unreleased since 2020 |
+| ACF | Separate `corcel/acf` package | Not in 2.0; planned for 2.1. Until then, read raw values with `$post->meta->field_name`. If you use `corcel/acf`, keep reading those fields from meta directly | corcel/acf has been unreleased since 2020, and it only allows Corcel ^4 or ^5 |
 | Meta values | Unserialized with objects allowed | Objects are never instantiated (they read back as `__PHP_Incomplete_Class`; store arrays instead) | Security |
 | `saveMeta()` | Updated only the first row with the key | Updates every row with the key, or inserts one when there is none; true on success | Same as WordPress's `update_post_meta` |
 | `$post->meta` higher-order proxies | `$post->meta->map->value` did not work | Still does not work: `$post->meta` is a `MetaCollection` whose `__get` reads meta keys. Use `->map(fn ($m) => $m->value)` | Same as Corcel |
@@ -149,7 +151,7 @@ If you have no `config/pressbridge.php` yet, PressBridge reads your old `config/
 | User `avatar` | Protocol-relative `//` Gravatar URL | `https://secure.gravatar.com/avatar/<md5>?d=mm` | Protocol-relative URLs break in emails, apps and `http` → `https` mixes |
 | User meta loading | `$with = ['meta']`: every user query also loaded all its meta | Not eager-loaded on its own; use `User::withMeta()` (or `with('meta')`) for lists, as for posts | Loading every user's whole meta on each query was slow on big sites |
 | User meta aliases (`nickname`, `first_name`, `last_name`, `description`) | Returned whatever was stored | A string, or `null` when the stored value is not a string or number | The attributes are typed `?string` |
-| Roles and capabilities | Not available (#349, #526, #462, #546) | `roles()`, `hasRole()`, `capabilities()`, `hasCapability()`, `User::role()`, `assignRole()` and `removeRole()`; primitive capabilities only, no plugin filters or super admin (see the README) | Gate Laravel features on WordPress roles without a WordPress runtime |
+| Roles and capabilities | Not available (#349, #526, #462, #546) | `roles()`, `hasRole()`, `capabilities()`, `hasCapability()`, `User::role()`, `assignRole()` and `removeRole()`; primitive capabilities only, no plugin filters or super admin (see [Roles and capabilities](guide/users-and-auth.md#roles-and-capabilities)) | Gate Laravel features on WordPress roles without a WordPress runtime |
 | Comment status scopes | Only `approved()` | Also `pending()`, `spam()`, `inTrash()`, `ofType()` and `topLevel()`. The trash scope is `inTrash()`, not `trashed()`, because Laravel's soft deletes own `trashed()` | Filter comments the way wp-admin does without raw `where` calls |
 | `ofType('comment')` | Not available | Matches only rows stored as `comment`. Databases from before WordPress 5.5 may store `''` for plain comments: use `ofType(['comment', ''])` there | WordPress changed the stored value in 5.5 |
 | Writing comments | Create the row by hand; `comment_count` was up to you | `Comment::compose()->on($post)->content(...)->save()` fills every column and updates `comment_count` in one transaction. **The status defaults to pending**, unlike WordPress's own low-level writer, which defaults to approved: call `approved()` to publish. The content is stored as given, not sanitized | A comment from a public form is never published by accident |
