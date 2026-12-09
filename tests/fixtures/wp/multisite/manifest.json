@@ -23,10 +23,11 @@
             },
             "nav_menu_item": {
                 "draft": 1,
-                "publish": 4
+                "publish": 9
             },
             "page": {
-                "publish": 2
+                "publish": 2,
+                "trash": 1
             },
             "post": {
                 "draft": 1,
@@ -36,7 +37,7 @@
                 "trash": 1
             },
             "revision": {
-                "inherit": 2
+                "inherit": 3
             }
         }
     },
@@ -44,8 +45,113 @@
         "blocks",
         "application_passwords"
     ],
+    "menu_locations": {
+        "header": 10
+    },
     "menus": {
         "Main": {
+            "all_items": [
+                {
+                    "id": 21,
+                    "object": "page",
+                    "object_id": 16,
+                    "order": 1,
+                    "parent": 0,
+                    "status": "publish",
+                    "title": "",
+                    "type": "post_type"
+                },
+                {
+                    "id": 22,
+                    "object": "post",
+                    "object_id": 6,
+                    "order": 2,
+                    "parent": 21,
+                    "status": "publish",
+                    "title": "",
+                    "type": "post_type"
+                },
+                {
+                    "id": 23,
+                    "object": "category",
+                    "object_id": 2,
+                    "order": 3,
+                    "parent": 0,
+                    "status": "publish",
+                    "title": "",
+                    "type": "taxonomy"
+                },
+                {
+                    "id": 24,
+                    "object": "custom",
+                    "object_id": 24,
+                    "order": 4,
+                    "parent": 0,
+                    "status": "publish",
+                    "title": "PB Link",
+                    "type": "custom"
+                },
+                {
+                    "id": 27,
+                    "object": "custom",
+                    "object_id": 27,
+                    "order": 5,
+                    "parent": 0,
+                    "status": "draft",
+                    "title": "PB Draft Item",
+                    "type": "custom"
+                },
+                {
+                    "id": 30,
+                    "object": "custom",
+                    "object_id": 30,
+                    "order": 6,
+                    "parent": 22,
+                    "status": "publish",
+                    "title": "PB Grandchild Link",
+                    "type": "custom"
+                },
+                {
+                    "id": 31,
+                    "object": "page",
+                    "object_id": 17,
+                    "order": 7,
+                    "parent": 0,
+                    "status": "publish",
+                    "title": "PB Custom Label",
+                    "type": "post_type"
+                },
+                {
+                    "id": 32,
+                    "object": "genre",
+                    "object_id": 7,
+                    "order": 8,
+                    "parent": 0,
+                    "status": "publish",
+                    "title": "",
+                    "type": "taxonomy"
+                },
+                {
+                    "id": 33,
+                    "object": "post",
+                    "object_id": 11,
+                    "order": 9,
+                    "parent": 0,
+                    "status": "publish",
+                    "title": "",
+                    "type": "post_type"
+                },
+                {
+                    "id": 36,
+                    "object": "page",
+                    "object_id": 34,
+                    "order": 10,
+                    "parent": 0,
+                    "status": "publish",
+                    "title": "",
+                    "type": "post_type"
+                }
+            ],
             "items": [
                 {
                     "id": 21,
@@ -53,6 +159,7 @@
                     "object_id": 16,
                     "order": 1,
                     "parent": 0,
+                    "status": "publish",
                     "title": "PB Parent Page",
                     "type": "post_type",
                     "url": "http://pressbridge.test/pb-parent-page/"
@@ -63,6 +170,7 @@
                     "object_id": 6,
                     "order": 2,
                     "parent": 21,
+                    "status": "publish",
                     "title": "PB Sticky Post",
                     "type": "post_type",
                     "url": "http://pressbridge.test/blog/2026/01/01/pb-post-sticky/"
@@ -73,6 +181,7 @@
                     "object_id": 2,
                     "order": 3,
                     "parent": 0,
+                    "status": "publish",
                     "title": "PB News",
                     "type": "taxonomy",
                     "url": "http://pressbridge.test/blog/category/pb-news/"
@@ -83,9 +192,54 @@
                     "object_id": 24,
                     "order": 4,
                     "parent": 0,
+                    "status": "publish",
                     "title": "PB Link",
                     "type": "custom",
                     "url": "https://example.com/pressbridge"
+                },
+                {
+                    "id": 30,
+                    "object": "custom",
+                    "object_id": 30,
+                    "order": 5,
+                    "parent": 22,
+                    "status": "publish",
+                    "title": "PB Grandchild Link",
+                    "type": "custom",
+                    "url": "https://example.com/pressbridge-grandchild"
+                },
+                {
+                    "id": 31,
+                    "object": "page",
+                    "object_id": 17,
+                    "order": 6,
+                    "parent": 0,
+                    "status": "publish",
+                    "title": "PB Custom Label",
+                    "type": "post_type",
+                    "url": "http://pressbridge.test/pb-parent-page/pb-child-page/"
+                },
+                {
+                    "id": 32,
+                    "object": "genre",
+                    "object_id": 7,
+                    "order": 7,
+                    "parent": 0,
+                    "status": "publish",
+                    "title": "PB Fiction",
+                    "type": "taxonomy",
+                    "url": "http://pressbridge.test/blog/genre/pb-fiction/"
+                },
+                {
+                    "id": 33,
+                    "object": "post",
+                    "object_id": 11,
+                    "order": 8,
+                    "parent": 0,
+                    "status": "publish",
+                    "title": "PB Draft Post",
+                    "type": "post_type",
+                    "url": "http://pressbridge.test/?p=11"
                 }
             ],
             "term_id": 10
@@ -139,6 +293,11 @@
                         "id": 12,
                         "status": "future",
                         "type": "post"
+                    },
+                    "pb-menu-trashed-target__trashed": {
+                        "id": 34,
+                        "status": "trash",
+                        "type": "page"
                     },
                     "pb-parent-page": {
                         "id": 16,
@@ -265,6 +424,11 @@
             "id": 12,
             "status": "future",
             "type": "post"
+        },
+        "pb-menu-trashed-target__trashed": {
+            "id": 34,
+            "status": "trash",
+            "type": "page"
         },
         "pb-parent-page": {
             "id": 16,

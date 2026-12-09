@@ -439,6 +439,18 @@ if ($pb_mode === 'seed') {
     $pb_product->set_category_ids([$pb_clothing]);
     $pb_save('PB Draft Product', $pb_product);
 
+    // 10. Menu evidence, appended so the rows above keep their ids: the
+    //     clothing category as an item of the common seed's menu "Main".
+    $pb_main = wp_get_nav_menu_object('Main');
+    if (! $pb_main) {
+        WP_CLI::error('Seeding the menu evidence failed: the menu Main is missing.');
+    }
+    $pb_main_items = (int) $wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM {$wpdb->term_relationships} WHERE term_taxonomy_id = %d", (int) $pb_main->term_taxonomy_id));
+    $pb_fail('menu item pb-shop-clothing', wp_update_nav_menu_item((int) $pb_main->term_id, 0, [
+        'menu-item-type' => 'taxonomy', 'menu-item-object' => 'product_cat', 'menu-item-object-id' => $pb_clothing,
+        'menu-item-position' => $pb_main_items + 1, 'menu-item-status' => 'publish',
+    ]));
+
     WP_CLI::success('Seeded the WooCommerce shop ('.$pb_have.', WooCommerce '.WC()->version.').');
 } elseif ($pb_mode === 'manifest') {
     if (! isset($args[1])) {

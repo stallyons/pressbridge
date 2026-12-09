@@ -64,10 +64,35 @@ foreach (wp_get_nav_menus() as $pb_menu) {
             'parent' => (int) $pb_item->menu_item_parent,
             'order' => (int) $pb_item->menu_order,
             'url' => $pb_item->url,
+            'status' => $pb_item->post_status,
+        ];
+        if (isset($pb_item->_invalid)) {
+            $pb_items[count($pb_items) - 1]['invalid'] = (bool) $pb_item->_invalid;
+        }
+    }
+    // Every item row of the menu, whatever its status or target, read from
+    // the tables: the rows WordPress left out of "items" are the difference.
+    $pb_all_items = [];
+    $pb_rows = $wpdb->get_results($wpdb->prepare(
+        "SELECT p.ID, p.post_status, p.post_title, p.menu_order FROM {$wpdb->posts} p JOIN {$wpdb->term_relationships} r ON r.object_id = p.ID WHERE r.term_taxonomy_id = %d AND p.post_type = 'nav_menu_item' ORDER BY p.menu_order, p.ID",
+        (int) $pb_menu->term_taxonomy_id
+    ));
+    foreach ($pb_rows as $pb_row) {
+        $pb_all_items[] = [
+            'id' => (int) $pb_row->ID,
+            'status' => $pb_row->post_status,
+            'parent' => (int) get_post_meta($pb_row->ID, '_menu_item_menu_item_parent', true),
+            'order' => (int) $pb_row->menu_order,
+            'type' => (string) get_post_meta($pb_row->ID, '_menu_item_type', true),
+            'object' => (string) get_post_meta($pb_row->ID, '_menu_item_object', true),
+            'object_id' => (int) get_post_meta($pb_row->ID, '_menu_item_object_id', true),
+            'title' => $pb_row->post_title,
         ];
     }
-    $pb_menus[$pb_menu->name] = ['term_id' => (int) $pb_menu->term_id, 'items' => $pb_items];
+    $pb_menus[$pb_menu->name] = ['term_id' => (int) $pb_menu->term_id, 'items' => $pb_items, 'all_items' => $pb_all_items];
 }
+
+$pb_menu_locations = (object) array_map('intval', (array) get_theme_mod('nav_menu_locations', []));
 
 $pb_options = [];
 foreach (['pb_scalar_option', 'pb_array_option'] as $pb_name) {
@@ -110,6 +135,7 @@ $pb_manifest = [
     'counts' => ['posts_by_type_status' => $pb_counts],
     'terms' => $pb_terms,
     'menus' => $pb_menus,
+    'menu_locations' => $pb_menu_locations,
     'options' => $pb_options,
     'attachments' => $pb_attachments,
     'application_passwords' => $pb_app_passwords,
