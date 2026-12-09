@@ -1191,6 +1191,32 @@ composer test
 
 The suite runs against real WordPress database fixtures from WordPress 4.4 to 7.1.
 
+### Performance and compatibility testing
+
+Two opt-in suites stay out of `composer test`.
+
+**Benchmarks** hold the common read paths to fixed budgets, counted on a real fixture database:
+
+| Check | Budget |
+|---|---|
+| 100 posts with `with('meta')` | at most 3 queries |
+| A menu tree | at most 4 queries cold, 2 warm |
+| WooCommerce orders with `withDetails()` | the same number of queries for one order as for all of them (HPOS and posts storage) |
+| Password checks through PressBridge | fails only when the median of 15 runs is over the plain PHP primitive by more than 25% and more than 2 ms |
+
+```bash
+PRESSBRIDGE_BENCHMARKS=1 PRESSBRIDGE_REQUIRE_DB=1 composer benchmarks
+```
+
+**Round-trip:** WordPress itself reads back the data PressBridge writes, on 4.4, 5.9, 6.8 and 7.1. PressBridge writes posts (with dates in a non-UTC site time zone), meta, a featured image, terms and their counts, a comment with meta, a password and an option; then WP-CLI, running real WordPress in its own Docker container, reads each one back and must see the same values, and must accept the password.
+
+```bash
+composer roundtrip 7.1                     # needs Docker; starts the database and the WP-CLI container
+composer roundtrip 4.4 -- --db=mysql:8.4   # another local database service
+```
+
+Both run in CI on every push to `develop`.
+
 ## Contributing
 
 Contributions are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) and our [Code of Conduct](CODE_OF_CONDUCT.md).

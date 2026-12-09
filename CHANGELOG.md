@@ -8,6 +8,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 Work towards **2.0.0** (Laravel 9–13, PHP 8.0–8.5).
 
 ### Added
+- Opt-in benchmarks (`composer benchmarks`, with `PRESSBRIDGE_BENCHMARKS=1`) with query budgets for posts with meta, menu trees and WooCommerce order details, and a password-check overhead budget.
+- WordPress round-trip tests (`composer roundtrip <version>`): PressBridge writes posts, dates, meta, a featured image, terms, a comment, a password and an option, and WP-CLI running real WordPress 4.4, 5.9, 6.8 and 7.1 reads them back. They run as their own CI job.
 - Corcel class aliases: with `compat.corcel_aliases` on (or `CorcelAliases::register()` without Laravel), existing `Corcel\...` class and trait names resolve to the PressBridge classes, each loaded the first time it is used. This covers Corcel 7+'s `Corcel\Concerns\...` traits and the older `Corcel\Traits\...` names. Nothing is aliased while `corcel/corcel` is installed; each console boot then logs a warning, and the `corcel` auth driver is not added. Not aliased yet: the ACF classes and `Concerns\AdvancedCustomFields`, `Concerns\CustomTimestamps`, and the WooCommerce `AddressesTrait` and `HasRelationsThroughMeta`.
 - `Stallyons\PressBridge\PressBridge::isLaravel()`, the counterpart of `Corcel\Corcel::isLaravel()` (true in Laravel and Lumen).
 - `php artisan pressbridge:doctor [--connection=]` and `Diagnostics\Doctor`: a read-only report on the connection, table prefix (including multisite sub-sites), core and network tables, `db_version`, ACF field groups, WooCommerce order storage (detected and configured) and the number of users per password hash format. It never prints hashes, emails, credentials or error messages, and exits 1 when a check fails.
