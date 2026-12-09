@@ -395,6 +395,42 @@ Page::compose()->title('About')->status('publish')->save();       // a page (any
 - A plain `$post->save()` that changes the status also recounts the post's terms, but it writes the row outside the recount's transaction; use `compose()` when the row and its counts must change together. On an edit that changes the status, type or parent, `compose()` locks the post's terms before its row, in the order term writes use, unless an `updating` observer is what changes them. The existing terms that `terms()` names by term ID, `Term` or `Taxonomy` model are locked in the same pass; terms named by slug or name are locked later, when the links are written. `save()` does not retry on its own: under heavy concurrent writes the database can still, rarely, end the transaction with a deadlock error (MySQL error 1213, SQLSTATE 40001). Nothing is written then, and the caller can run the same `save()` again.
 - As in WordPress, a slug is made unique without a lock, so two processes inserting posts with the same title at the same moment can both get the same slug.
 
+### Shortcodes
+
+`$post->content` replaces the shortcodes you have handlers for; `$post->post_content` stays the raw text. Register handlers in `config/pressbridge.php`, as classes implementing `Stallyons\PressBridge\Shortcode` or as callables:
+
+```php
+use Stallyons\PressBridge\Shortcode;
+use Thunder\Shortcode\Shortcode\ShortcodeInterface;
+
+class GalleryShortcode implements Shortcode
+{
+    public function render(ShortcodeInterface $shortcode)
+    {
+        return view('shortcodes.gallery', ['ids' => explode(',', (string) $shortcode->getParameter('ids'))])->render();
+    }
+}
+
+// config/pressbridge.php
+'shortcodes' => ['gallery' => App\Shortcodes\GalleryShortcode::class],
+```
+
+Or at runtime, for every post class:
+
+```php
+use Stallyons\PressBridge\Model\Post;
+
+Post::addShortcode('note', fn (ShortcodeInterface $s) => '<aside>'.$s->getContent().'</aside>');
+Post::removeShortcode('note');
+```
+
+- A runtime handler wins over a config handler for the same tag. Handler classes are built through Laravel's container, so they can take constructor dependencies. A config class that does not implement `Shortcode` throws an `InvalidArgumentException`.
+- Shortcodes with no handler are left exactly as written, as WordPress leaves unregistered ones. WordPress's own shortcodes (`[gallery]`, `[caption]`, `[embed]`...) are not built in: register a handler for each one you use. A handler that returns `null` renders nothing; an exception from a handler is not caught.
+- Shortcodes inside block markup (a Shortcode block or a paragraph) are replaced, and the block comments are kept.
+- The parser is `shortcode_parser` in the config (a class name or a parser instance), `RegularParser` by default. `WordpressParser` follows WordPress's grammar more closely. Change it for one post with `$post->setShortcodeParser(new WordpressParser)`.
+- `addShortcode()` registers for the whole PHP process. Under Laravel Octane, call it in a service provider's `boot()`, not per request.
+- `$post->stripShortcodes($text)` is the method behind `content`. The name comes from Corcel: it processes shortcodes, it does not remove them.
+
 ### Comments
 
 ```php

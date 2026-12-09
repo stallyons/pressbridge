@@ -1,0 +1,168 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Stallyons\PressBridge\Concerns;
+
+use Illuminate\Container\Container;
+use InvalidArgumentException;
+use Stallyons\PressBridge\Shortcode;
+use Stallyons\PressBridge\Support\ContainerConfig;
+use Thunder\Shortcode\Parser\ParserInterface;
+use Thunder\Shortcode\Parser\RegularParser;
+use Thunder\Shortcode\ShortcodeFacade;
+
+/**
+ * Processes shortcodes in post content with registered handlers.
+ *
+ * Handlers come from the `shortcodes` config key first, then from
+ * addShortcode(), which wins for the same tag. Shortcodes without a handler
+ * are left as written.
+ *
+ * Portions adapted from Corcel (MIT), see THIRD_PARTY_NOTICES.md
+ */
+trait Shortcodes
+{
+    /**
+     * Handlers added at runtime, shared by the class and its subclasses for
+     * the life of the process.
+     *
+     * @var array<string, callable>
+     */
+    protected static $shortcodes = [];
+
+    private ?ParserInterface $shortcodeParser = null;
+
+    /**
+     * Registers a handler for a shortcode tag. It receives the parsed
+     * shortcode and returns the replacement HTML.
+     */
+    public static function addShortcode(string $tag, callable $handler): void
+    {
+        self::$shortcodes[$tag] = $handler;
+    }
+
+    public static function removeShortcode(string $tag): void
+    {
+        unset(self::$shortcodes[$tag]);
+    }
+
+    /**
+     * The parser this model uses, over the `shortcode_parser` config key.
+     */
+    public function setShortcodeParser(ParserInterface $parser): static
+    {
+        $this->shortcodeParser = $parser;
+
+        return $this;
+    }
+
+    /**
+     * Replaces every shortcode that has a handler with the handler's output.
+     * Despite the name (kept from Corcel), it processes shortcodes rather
+     * than removing them.
+     */
+    public function stripShortcodes(string $content): string
+    {
+        // Content without a bracket has no shortcodes: build nothing.
+        if (! str_contains($content, '[')) {
+            return $content;
+        }
+
+        $handlers = array_merge(self::configShortcodes(), self::$shortcodes);
+
+        if ($handlers === []) {
+            return $content;
+        }
+
+        $facade = new ShortcodeFacade;
+        $facade->setParser($this->shortcodeParser ?? self::configShortcodeParser());
+
+        foreach ($handlers as $tag => $handler) {
+            $facade->addHandler($tag, $handler);
+        }
+
+        return (string) $facade->process($content);
+    }
+
+    /**
+     * @return array<string, callable>
+     */
+    private static function configShortcodes(): array
+    {
+        $configured = ContainerConfig::repository()?->get('pressbridge.shortcodes');
+
+        if (! is_array($configured)) {
+            return [];
+        }
+
+        $handlers = [];
+
+        foreach ($configured as $tag => $handler) {
+            $handlers[(string) $tag] = self::shortcodeHandler((string) $tag, $handler);
+        }
+
+        return $handlers;
+    }
+
+    private static function shortcodeHandler(string $tag, mixed $handler): callable
+    {
+        if (is_string($handler) && class_exists($handler)) {
+            $instance = Container::getInstance()->make($handler);
+
+            if (! $instance instanceof Shortcode) {
+                throw new InvalidArgumentException(sprintf(
+                    'The handler class for shortcode "%s", %s, must implement %s.',
+                    $tag,
+                    $handler,
+                    Shortcode::class
+                ));
+            }
+
+            return [$instance, 'render'];
+        }
+
+        if ($handler instanceof Shortcode) {
+            return [$handler, 'render'];
+        }
+
+        if (is_callable($handler)) {
+            return $handler;
+        }
+
+        throw new InvalidArgumentException(sprintf(
+            'The handler for shortcode "%s" must be a class implementing %s or a callable; got %s.',
+            $tag,
+            Shortcode::class,
+            self::describeShortcodeValue($handler)
+        ));
+    }
+
+    private static function configShortcodeParser(): ParserInterface
+    {
+        $parser = ContainerConfig::repository()?->get('pressbridge.shortcode_parser');
+
+        if ($parser === null || $parser === '' || $parser === RegularParser::class) {
+            return new RegularParser;
+        }
+
+        if (is_string($parser) && class_exists($parser)) {
+            $parser = Container::getInstance()->make($parser);
+        }
+
+        if ($parser instanceof ParserInterface) {
+            return $parser;
+        }
+
+        throw new InvalidArgumentException(sprintf(
+            'pressbridge.shortcode_parser must be a class implementing %s or an instance of one; got %s.',
+            ParserInterface::class,
+            self::describeShortcodeValue($parser)
+        ));
+    }
+
+    private static function describeShortcodeValue(mixed $value): string
+    {
+        return is_string($value) ? '"'.$value.'"' : get_debug_type($value);
+    }
+}
