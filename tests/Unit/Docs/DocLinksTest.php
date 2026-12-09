@@ -123,6 +123,44 @@ class DocLinksTest extends TestCase
         $this->assertSame(['docs/guide/posts.md#scopes', 'LICENSE', 'logo.png'], self::links($markdown));
     }
 
+    /**
+     * @group TC-116
+     */
+    #[Group('TC-116')]
+    public function test_a_fence_closes_only_with_the_same_character_and_at_least_its_length(): void
+    {
+        $markdown = implode("\n", [
+            '````md',
+            '```',
+            '[inside](a.md)',
+            '~~~~',
+            '[inside](b.md)',
+            '````',
+            '[outside](c.md)',
+        ]);
+
+        $this->assertSame(['c.md'], self::links($markdown));
+    }
+
+    /**
+     * @group TC-116
+     */
+    #[Group('TC-116')]
+    public function test_a_line_indented_four_spaces_is_not_a_fence(): void
+    {
+        $markdown = implode("\n", [
+            '    ```',
+            '[outside](a.md)',
+            '```',
+            '    ```',
+            '[inside](b.md)',
+            '```',
+            '[outside](c.md)',
+        ]);
+
+        $this->assertSame(['a.md', 'c.md'], self::links($markdown));
+    }
+
     private static function root(): string
     {
         return dirname(__DIR__, 3);
@@ -184,10 +222,16 @@ class DocLinksTest extends TestCase
         $lines = [];
         $fence = null;
         foreach (preg_split('/\R/', $markdown) ?: [] as $line) {
-            if (preg_match('/^\s*(`{3,}|~{3,})/', $line, $match) === 1) {
-                if ($fence === null) {
-                    $fence = $match[1][0];
-                } elseif ($match[1][0] === $fence) {
+            // A fence is indented at most three spaces. It closes with the
+            // same character, at least as many times, and nothing after it.
+            if ($fence === null) {
+                if (preg_match('/^ {0,3}(`{3,}|~{3,})/', $line, $match) === 1) {
+                    $fence = $match[1];
+
+                    continue;
+                }
+            } else {
+                if (preg_match('/^ {0,3}('.preg_quote($fence[0], '/').'{'.strlen($fence).',})\s*$/', $line) === 1) {
                     $fence = null;
                 }
 
