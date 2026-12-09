@@ -39,7 +39,8 @@ return [
         // Lets 'auto' pick the hash format that version writes.
         'wordpress_version' => null,
 
-        // Upgrade old password hashes after a successful login.
+        // Upgrade old password hashes to this site's format after a successful
+        // login. On Laravel 11+ also turn on hashing.rehash_on_login.
         'rehash_on_login' => false,
 
         'application_passwords' => [
