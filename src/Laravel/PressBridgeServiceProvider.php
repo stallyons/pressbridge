@@ -4,13 +4,10 @@ declare(strict_types=1);
 
 namespace Stallyons\PressBridge\Laravel;
 
-use Illuminate\Container\Container as IlluminateContainer;
 use Illuminate\Contracts\Config\Repository;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Contracts\Foundation\CachesConfiguration;
-use Illuminate\Http\Request;
 use Illuminate\Support\ServiceProvider;
-use InvalidArgumentException;
 use Stallyons\PressBridge\Laravel\Auth\ApplicationPasswordGuard;
 use Stallyons\PressBridge\Laravel\Auth\AuthUserProvider;
 
@@ -75,37 +72,9 @@ class PressBridgeServiceProvider extends ServiceProvider
             }
 
             if (method_exists($auth, 'extend') && method_exists($auth, 'createUserProvider')) {
-                $auth->extend('pressbridge-app-password', static fn ($app, string $name, array $config): ApplicationPasswordGuard => self::applicationPasswordGuard($auth, $app, $config));
+                $auth->extend('pressbridge-app-password', static fn ($app, string $name, array $config): ApplicationPasswordGuard => ApplicationPasswordGuard::fromAuthManager($auth, $app, $config));
             }
         });
-    }
-
-    /**
-     * The "pressbridge-app-password" guard, following the current request
-     * (also under Octane, where the request is rebound).
-     *
-     * @param  array<string, mixed>  $config  The auth.guards entry.
-     */
-    private static function applicationPasswordGuard(object $auth, mixed $app, array $config): ApplicationPasswordGuard
-    {
-        $provider = method_exists($auth, 'createUserProvider') ? $auth->createUserProvider($config['provider'] ?? null) : null;
-
-        if (! $provider instanceof AuthUserProvider) {
-            throw new InvalidArgumentException(sprintf(
-                'The pressbridge-app-password guard needs a user provider of class %s (driver "pressbridge"); got %s.',
-                AuthUserProvider::class,
-                is_object($provider) ? get_class($provider) : 'none'
-            ));
-        }
-
-        $request = $app instanceof Container && $app->bound('request') ? $app->make('request') : null;
-        $guard = new ApplicationPasswordGuard($provider, $request instanceof Request ? $request : null);
-
-        if ($app instanceof IlluminateContainer) {
-            $app->refresh('request', $guard, 'setRequest');
-        }
-
-        return $guard;
     }
 
     private function configPath(): string
