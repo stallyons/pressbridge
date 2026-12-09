@@ -593,6 +593,84 @@ class ResetPasswordController extends Controller
 
 The trait does not define `guard()`, so it does not collide with Laravel's. It refuses users marked as spam or deleted.
 
+### API access with application passwords
+
+WordPress (5.6+) lets each user create application passwords for API clients (Users → Profile → Application Passwords). The `pressbridge-app-password` guard accepts the same credentials over HTTP Basic, so one key works for the WordPress REST API and for your Laravel API. It is stateless: no session and no cookie, every request sends its credentials.
+
+```php
+// config/auth.php
+'guards' => [
+    'api' => [
+        'driver'   => 'pressbridge-app-password',
+        'provider' => 'users',              // a provider with the 'pressbridge' driver (see above)
+    ],
+],
+```
+
+```php
+// routes/api.php
+Route::middleware('auth:api')->get('/me', function (Request $request) {
+    return [
+        'user' => $request->user()->user_login,
+        'app'  => Auth::guard('api')->applicationPassword()['name'],   // the item used, never its hash
+    ];
+});
+```
+
+```bash
+curl -u editor1:'abcd efgh ijkl mnop qrst uvwx' -H 'Accept: application/json' https://example.com/api/me
+```
+
+- The user name is the login name, or the email address.
+- Paste the password as WordPress shows it: the spaces (and any other character outside A–Z, a–z and 0–9) are ignored.
+- Only application passwords are accepted. The user's account password is refused, as WordPress's REST API refuses it.
+- Users that a multisite network marked as spam or deleted are refused.
+- `applicationPassword()` returns the matched item (`uuid`, `app_id`, `name`, `created`, `last_used`, `last_ip`); `$user->applicationPasswords()` lists all of a user's items, also without hashes. Outside Laravel, `$user->checkApplicationPassword($plain)` does the same check.
+- WordPress 6.8 and later store application passwords as `$generic$` hashes, which need `ext-sodium` or `paragonie/sodium_compat` (`composer require paragonie/sodium_compat`). Without either, those passwords are refused; the phpass hashes of older sites work regardless.
+- Failed requests get a 401 from Laravel's `auth` middleware when the client asks for JSON (`Accept: application/json`). Without that header Laravel redirects guests to the `login` route, or fails with "Route [login] not defined" when the app has none; the setup below answers those clients with a 401 too.
+- `validate(['username' => ..., 'password' => ...])` checks credentials without logging anyone in.
+
+To record when and from where each password was last used, as WordPress shows it on the profile screen, turn on recording. It writes `last_used` and `last_ip` at most once a day per password, and never overwrites an item WordPress added or revoked in the meantime:
+
+```php
+// config/pressbridge.php
+'auth' => [
+    'application_passwords' => [
+        'update_last_used' => true,   // default false: it writes to the WordPress usermeta table
+    ],
+],
+```
+
+**401 responses for every client.** On Laravel 11 and later, tell `bootstrap/app.php` that API routes have no login page to redirect to and always answer in JSON. The `render` callback adds the `WWW-Authenticate` header that clients waiting for an HTTP Basic challenge need:
+
+```php
+use Illuminate\Auth\AuthenticationException;
+use Illuminate\Foundation\Configuration\Exceptions;
+use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Http\Request;
+
+->withMiddleware(function (Middleware $middleware) {
+    $middleware->redirectGuestsTo(fn (Request $request) => $request->is('api/*') ? null : route('login'));
+})
+->withExceptions(function (Exceptions $exceptions) {
+    $exceptions->shouldRenderJsonWhen(fn (Request $request) => $request->is('api/*') || $request->expectsJson());
+
+    $exceptions->render(function (AuthenticationException $e, Request $request) {
+        if (in_array('api', $e->guards(), true)) {
+            return response()->json(['message' => $e->getMessage()], 401, ['WWW-Authenticate' => 'Basic realm="API"']);
+        }
+    });
+})
+```
+
+On Laravel 9 and 10, return `null` for `api/*` requests from `redirectTo()` in `App\Http\Middleware\Authenticate`, and register the same callback with `$this->renderable(...)` in `App\Exceptions\Handler::register()`.
+
+**Timing and throttling.** For an unknown user name the guard does work similar to a wrong password for a real user: a user lookup, an application password read and one fast hash. Small differences remain. For example, checking the phpass application passwords of sites before WordPress 6.8 takes longer, and a user with several application passwords takes longer than one with a single password. WordPress login names are often public anyway (author archives, the REST API's users endpoint), so limit failed attempts with Laravel's `throttle` middleware:
+
+```php
+Route::middleware(['throttle:60,1', 'auth:api'])->group(function () { /* ... */ });
+```
+
 ### WooCommerce orders (HPOS or classic storage, same code)
 
 ```php
