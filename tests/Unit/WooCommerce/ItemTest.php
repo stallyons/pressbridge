@@ -120,6 +120,23 @@ class ItemTest extends TestCase
         OrderStorage::flush();
     }
 
+    /**
+     * Some drivers (PDO SQLite before PHP 8.1, MySQL with emulated
+     * prepares) return integer columns as strings; order_id is still an int.
+     *
+     * @group TC-106
+     */
+    #[Group('TC-106')]
+    public function test_the_order_id_is_an_int_when_the_driver_returns_strings(): void
+    {
+        $this->db()->getPdo()->setAttribute(PDO::ATTR_STRINGIFY_FETCHES, true);
+
+        $item = $this->item(1);
+
+        $this->assertSame(59, $item->order_id);
+        $this->assertSame(59, $item->toArray()['order_id']);
+    }
+
     private function item(int $id): Item
     {
         $item = Item::find($id);
