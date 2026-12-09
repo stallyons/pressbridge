@@ -127,6 +127,8 @@ class WhereAcfTest extends TestCase
 
     /**
      * @group TC-098
+     *
+     * @dataProvider invalidContainsValues
      */
     #[Group('TC-098')]
     #[DataProvider('invalidContainsValues')]
@@ -153,6 +155,8 @@ class WhereAcfTest extends TestCase
      * equality check on the string "contains".
      *
      * @group TC-098
+     *
+     * @dataProvider containsSpellings
      */
     #[Group('TC-098')]
     #[DataProvider('containsSpellings')]
