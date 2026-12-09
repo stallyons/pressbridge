@@ -107,9 +107,13 @@ class Menu extends Taxonomy
         MenuItem::resolveInstances($items);
 
         foreach ($items as $item) {
-            if (! $item->relationLoaded('parent')) {
-                $parentId = $item->menu_item_parent_id;
-                $item->setRelation('parent', $parentId === null ? null : ($items[$parentId] ?? null));
+            $parentId = $item->menu_item_parent_id;
+
+            // A copy without relations, so serializing an item never walks a
+            // parent cycle or repeats its ancestors. A top-level item needs
+            // no entry: its parent reads null without a query.
+            if ($parentId !== null && ! $item->relationLoaded('parent')) {
+                $item->setRelation('parent', isset($items[$parentId]) ? $items[$parentId]->withoutRelationsButMeta() : null);
             }
         }
 

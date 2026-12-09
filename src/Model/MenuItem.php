@@ -46,6 +46,7 @@ class MenuItem extends Post
 
     /**
      * The class parent items load as, under the type Post::parent() fixes.
+     * It exists only because PHPStan treats BelongsTo's related-model type as invariant.
      *
      * @return class-string<Post>
      */
@@ -74,13 +75,44 @@ class MenuItem extends Post
      */
     public function getRelationValue($key)
     {
+        // Nothing is stored, so a later change to the parent meta is seen.
         if ($key === 'parent' && ! $this->relationLoaded('parent') && $this->getMenuItemParentIdAttribute() === null) {
-            $this->setRelation('parent', null);
-
             return null;
         }
 
         return parent::getRelationValue($key);
+    }
+
+    /**
+     * New raw attributes (refresh(), a reload) forget the worked-out instance().
+     *
+     * @param  array<string, mixed>  $attributes
+     * @param  bool  $sync
+     * @return $this
+     */
+    public function setRawAttributes(array $attributes, $sync = false)
+    {
+        $this->instanceResolved = false;
+        $this->resolvedInstance = null;
+
+        return parent::setRawAttributes($attributes, $sync);
+    }
+
+    /**
+     * A copy of the item with no relations except its loaded meta (and its
+     * worked-out instance()), so it serializes without walking parents.
+     *
+     * @internal Called by Menu::tree() for the parent relation.
+     */
+    public function withoutRelationsButMeta(): static
+    {
+        $copy = $this->withoutRelations();
+
+        if ($this->relationLoaded('meta')) {
+            $copy->setRelation('meta', $this->getRelation('meta'));
+        }
+
+        return $copy;
     }
 
     /**

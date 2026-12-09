@@ -561,6 +561,52 @@ class MenuTest extends TestCase
         $this->assertSame('Site two news', $top->children->first()?->item->label());
     }
 
+    /**
+     * @group TC-090
+     */
+    #[Group('TC-090')]
+    public function test_menu_json_after_tree_finishes_on_a_parent_cycle(): void
+    {
+        $menu = $this->menu(self::LOOP);
+        $menu->tree();
+
+        $json = json_encode($menu);
+        $this->assertIsString($json);
+        $decoded = json_decode($json, true);
+        $this->assertIsArray($decoded);
+        $this->assertCount(4, $decoded['items']);
+
+        // 304 is its own parent.
+        $self = $menu->items->first(static fn (MenuItem $item): bool => (int) $item->getKey() === 304);
+        $this->assertInstanceOf(MenuItem::class, $self);
+        $this->assertSame(304, (int) $self->parent?->getKey());
+        $itemJson = json_encode($self);
+        $this->assertIsString($itemJson);
+        $this->assertIsArray(json_decode($itemJson, true));
+    }
+
+    /**
+     * @group TC-090
+     */
+    #[Group('TC-090')]
+    public function test_item_json_after_tree_does_not_nest_its_grandparent(): void
+    {
+        $menu = $this->menu(self::MAIN);
+        $menu->tree();
+
+        $deep = $menu->items->first(static fn (MenuItem $item): bool => (int) $item->getKey() === 204);
+        $this->assertInstanceOf(MenuItem::class, $deep);
+        $array = $deep->toArray();
+
+        $this->assertIsArray($array['parent']);
+        $this->assertSame(203, $array['parent']['ID']);
+        $this->assertArrayNotHasKey('parent', $array['parent']);
+        // The parent still answers from its loaded meta, without a query.
+        $this->startCounting();
+        $this->assertSame('Docs', $deep->parent?->label());
+        $this->assertSame(0, $this->queries());
+    }
+
     private function seedBigMenu(): void
     {
         for ($i = 1; $i <= 50; $i++) {

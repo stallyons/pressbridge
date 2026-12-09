@@ -352,6 +352,41 @@ class MenuItemTest extends TestCase
         $this->assertSame('', $this->find(108)->label());
     }
 
+    /**
+     * @group TC-089
+     */
+    #[Group('TC-089')]
+    public function test_refresh_forgets_the_cached_instance(): void
+    {
+        $item = $this->find(101);
+        $this->assertInstanceOf(Page::class, $item->instance());
+
+        $this->db()->table('postmeta')->where('post_id', 101)->where('meta_key', '_menu_item_object_id')->update(['meta_value' => '2']);
+        $this->db()->table('postmeta')->where('post_id', 101)->where('meta_key', '_menu_item_object')->update(['meta_value' => 'post']);
+        $item->refresh();
+
+        $instance = $item->instance();
+        $this->assertSame(Post::class, $instance === null ? null : get_class($instance));
+        $this->assertSame('Hello world', $item->label());
+    }
+
+    /**
+     * @group TC-090
+     */
+    #[Group('TC-090')]
+    public function test_a_top_level_parent_read_sees_a_later_meta_change(): void
+    {
+        $item = $this->find(101);
+        $this->assertNull($item->parent);
+        $this->assertFalse($item->relationLoaded('parent'));
+
+        $this->db()->table('postmeta')->where('post_id', 101)->where('meta_key', '_menu_item_menu_item_parent')->update(['meta_value' => '102']);
+        $item->load('meta');
+
+        $this->assertInstanceOf(MenuItem::class, $item->parent);
+        $this->assertSame(102, (int) $item->parent->getKey());
+    }
+
     public function test_menu_item_queries_only_menu_items_and_loads_meta(): void
     {
         $this->assertSame(13, MenuItem::count());
