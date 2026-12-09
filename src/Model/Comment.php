@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Carbon;
 use Stallyons\PressBridge\Casts\WordPressDate;
+use Stallyons\PressBridge\Concerns\AdvancedCustomFields;
 use Stallyons\PressBridge\Concerns\MetaFields;
 use Stallyons\PressBridge\Model;
 use Stallyons\PressBridge\Model\Builder\CommentBuilder;
@@ -56,6 +57,7 @@ use Stallyons\PressBridge\Model\Meta\MetaCollection;
  */
 class Comment extends Model
 {
+    use AdvancedCustomFields;
     use MetaFields;
 
     public const CREATED_AT = 'comment_date';

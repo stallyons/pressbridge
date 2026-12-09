@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Query\Builder as QueryBuilder;
+use Stallyons\PressBridge\Concerns\AdvancedCustomFields;
 use Stallyons\PressBridge\Concerns\TaxonomyScope;
 use Stallyons\PressBridge\Model;
 use Stallyons\PressBridge\Model\Builder\TaxonomyBuilder;
@@ -46,6 +47,7 @@ use Stallyons\PressBridge\Model\Relations\TaxonomyParent;
  */
 class Taxonomy extends Model
 {
+    use AdvancedCustomFields;
     use TaxonomyScope;
 
     /** The name of the global scope that constrains subclasses to their taxonomy. */

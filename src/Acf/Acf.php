@@ -18,6 +18,8 @@ final class Acf
     /** @var list<string> */
     private static array $jsonPaths = [];
 
+    private static bool $enabled = true;
+
     /**
      * Registers a field group in PHP, with the same array shape ACF's local
      * field groups use ("fields", each with "key", "name", "type" and, for a
@@ -94,17 +96,29 @@ final class Acf
     }
 
     /**
-     * Whether the ACF reader is on (pressbridge.acf.enabled, default true).
+     * Whether the ACF reader is on: pressbridge.acf.enabled when the config
+     * sets it (default true), else the value given to enable().
      */
     public static function enabled(): bool
     {
         $value = ContainerConfig::repository()?->get('pressbridge.acf.enabled');
 
         if ($value === null) {
-            return true;
+            return self::$enabled;
         }
 
         return filter_var($value, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE) ?? true;
+    }
+
+    /**
+     * Turns the ACF reader on or off when there is no Laravel config (the
+     * config key pressbridge.acf.enabled wins when it is set).
+     *
+     * @internal for plain PHP setups and tests
+     */
+    public static function enable(bool $enabled): void
+    {
+        self::$enabled = $enabled;
     }
 
     /**

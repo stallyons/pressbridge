@@ -17,6 +17,7 @@ use LogicException;
 use OutOfBoundsException;
 use RuntimeException;
 use Stallyons\PressBridge\Casts\WordPressDate;
+use Stallyons\PressBridge\Concerns\AdvancedCustomFields;
 use Stallyons\PressBridge\Concerns\Aliases;
 use Stallyons\PressBridge\Concerns\MetaFields;
 use Stallyons\PressBridge\Concerns\OrderScopes;
@@ -95,6 +96,7 @@ use Stallyons\PressBridge\Support\TermWriter;
  */
 class Post extends Model
 {
+    use AdvancedCustomFields;
     use Aliases;
     use MetaFields;
     use OrderScopes;

@@ -42,6 +42,8 @@ When `json_paths` in the config lists folders, it wins over `Acf::useJsonPaths()
 
 Each field's value is typed by its definition's `type`. Dates and times are site-local wall time: they come back as Carbon in your app's default timezone, with no conversion. An empty date is `null`, not "now". A type PressBridge doesn't know (including ACF Pro types for now) returns the stored value, safely unserialized. The reader behind `$post->acf` is `Stallyons\PressBridge\Acf\AdvancedCustomFields`, the same class name Corcel used; a typed helper called without a field name throws `MissingFieldNameException`.
 
+`Post` (and every class extending it), `Term`, `Taxonomy` (`Category`, `Tag` and your own), `User` and `Comment` get `->acf` from the trait `Stallyons\PressBridge\Concerns\AdvancedCustomFields`. Set `pressbridge.acf.enabled` to `false` to turn the reader off; reading `->acf` then throws `AcfDisabled`.
+
 ### Custom field types
 
 Register a caster for your own type, or replace a built-in one. It receives the stored value (already unserialized, or `null` when there is no value row), the field definition, the model and the reader:
