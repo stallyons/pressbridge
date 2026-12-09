@@ -215,7 +215,7 @@ function build(string $root, array $entry, string $prefix, ?array $profile = nul
     try {
         return buildIn($root, $entry, $prefix, $label, $service, $container, $scratch, $vectors, $source, $profile);
     } finally {
-        run(['docker', 'rm', '-f', $container], true);
+        run(['docker', 'rm', '-f', '-v', $container], true);
         mysql($root, $service, 'DROP DATABASE IF EXISTS '.BUILD_DATABASE);
 
         foreach ((array) glob($scratch.'/*') as $file) {
@@ -275,7 +275,7 @@ function buildIn(string $root, array $entry, string $prefix, string $label, stri
 
     // A fresh build database and a fresh builder container. WordPress lives
     // only inside the container; our scripts are mounted read-only.
-    run(['docker', 'rm', '-f', $container], true);
+    run(['docker', 'rm', '-f', '-v', $container], true);
 
     if (! $step('create database', mysql($root, $service, 'DROP DATABASE IF EXISTS '.BUILD_DATABASE.'; CREATE DATABASE '.BUILD_DATABASE.' CHARACTER SET utf8mb4') === 0)
         || ! $step('start builder container', run([

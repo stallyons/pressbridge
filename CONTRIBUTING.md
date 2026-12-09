@@ -24,7 +24,7 @@ Requirements: Docker with Compose v2 (`docker compose`), and `composer install` 
 composer matrix smoke                   # four boundary cells (oldest and newest), a quick check
 composer matrix full                    # every cell in tests/docker/matrix.json, as CI runs on every push (slow)
 composer matrix cell 8.0 9 mysql:5.7    # one cell: <php> <laravel> <db>
-composer matrix down                    # stop and remove the database containers
+composer matrix down                    # stop and remove the database containers and their data
 ```
 
 - The cell lists live in `tests/docker/matrix.json`, shared with CI. Databases: `mysql:8.4`, `mysql:5.7`, `mariadb:11`, `mariadb:10.11`.

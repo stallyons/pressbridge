@@ -19,6 +19,18 @@ class MatrixTest extends TestCase
         return Matrix::fromJson((string) file_get_contents(dirname(__DIR__, 3).'/tests/docker/matrix.json'));
     }
 
+    public function test_down_removes_the_database_volumes_but_never_named_ones(): void
+    {
+        // compose rm -v removes the containers' anonymous volumes (the MySQL
+        // data); compose down -v would also delete named volumes such as
+        // pressbridge-composer-cache, so it is never used.
+        $this->assertSame([['rm', '--stop', '--force', '-v'], ['down']], Matrix::downSteps());
+
+        foreach (Matrix::downSteps() as $step) {
+            $this->assertFalse($step[0] === 'down' && in_array('-v', $step, true), 'compose down -v would delete named volumes.');
+        }
+    }
+
     public function test_smoke_has_four_cells_and_one_coverage_cell(): void
     {
         $smoke = $this->matrix()->cells('smoke');

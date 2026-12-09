@@ -136,6 +136,19 @@ final class Matrix
     }
 
     /**
+     * The docker compose arguments `composer matrix down` runs, in order:
+     * stop and remove the database containers with their anonymous volumes
+     * (the MySQL data), then remove the network. Named volumes such as
+     * pressbridge-composer-cache are kept: "down -v" would delete them.
+     *
+     * @return list<list<string>>
+     */
+    public static function downSteps(): array
+    {
+        return [['rm', '--stop', '--force', '-v'], ['down']];
+    }
+
+    /**
      * @param  array<int, array{php:string,laravel:string,db:string,passed:bool}>  $results
      */
     public static function summary(array $results): string
