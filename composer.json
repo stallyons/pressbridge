@@ -7,15 +7,18 @@
     "authors": [
         {
             "name": "STALLYONS TECHNOLOGIES",
+            "email": "hello@stallyons.com",
             "homepage": "https://www.stallyons.com"
         },
         {
             "name": "Faizan Afzal",
+            "email": "faizan@stallyons.com",
             "homepage": "https://github.com/thefaizan",
             "role": "Maintainer"
         }
     ],
     "support": {
+        "email": "hello@stallyons.com",
         "issues": "https://github.com/stallyons/pressbridge/issues",
         "source": "https://github.com/stallyons/pressbridge",
         "security": "https://github.com/stallyons/pressbridge/security/policy"
