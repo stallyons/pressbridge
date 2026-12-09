@@ -43,7 +43,7 @@ class FastHash
      * Whether a value matches a "$generic$" hash, in constant time. Any other
      * hash, or no sodium, gives false. Never throws.
      */
-    public static function check(#[SensitiveParameter] string $plain, string $hash): bool
+    public static function check(#[SensitiveParameter] string $plain, #[SensitiveParameter] string $hash): bool
     {
         if (! static::sodiumAvailable()) {
             return false;

@@ -13,8 +13,11 @@ use PHPUnit\Framework\Attributes\Group;
 use Stallyons\PressBridge\Database;
 use Stallyons\PressBridge\Hashing\FastHash;
 use Stallyons\PressBridge\Hashing\HashFormat;
+use Stallyons\PressBridge\Model\Meta\UserMeta;
 use Stallyons\PressBridge\Model\User;
 use Stallyons\PressBridge\Tests\Support\HashVectors;
+use Stallyons\PressBridge\Tests\Support\Models\ProbedApplicationPasswordUser;
+use Stallyons\PressBridge\Tests\Support\WakeupProbe;
 use Stallyons\PressBridge\Tests\Support\WordPressSchema;
 use Stallyons\PressBridge\Tests\TestCase;
 
@@ -423,7 +426,7 @@ class UserApplicationPasswordTest extends TestCase
         $id = $this->storeItems([$this->item(self::GENERIC, 'uuid-match')]);
         $changed = serialize([$this->item(self::GENERIC, 'uuid-match'), $this->item(FastHash::hash('added'), 'uuid-added')]);
 
-        $user = ConcurrentChangeUser::findOrFail(7);
+        $user = ProbedApplicationPasswordUser::findOrFail(7);
         $user->change = function () use ($id, $changed): void {
             $this->connection()->table('usermeta')->where('umeta_id', $id)->update(['meta_value' => $changed]);
         };
@@ -457,21 +460,137 @@ class UserApplicationPasswordTest extends TestCase
 
         $this->assertSame(self::IP, $user->getRawMeta(self::KEY)[0]['last_ip'] ?? null);
     }
-}
 
-class ConcurrentChangeUser extends User
-{
-    /** @var (\Closure(): void)|null */
-    public ?\Closure $change = null;
-
-    public int $writes = 0;
-
-    protected function beforeApplicationPasswordWrite(): void
+    public function test_every_item_is_checked_even_when_the_first_matches(): void
     {
-        $this->writes++;
+        $this->storeItems([
+            $this->item(self::GENERIC, 'uuid-a'),
+            $this->item(FastHash::hash('other1'), 'uuid-b'),
+            $this->item(FastHash::hash('other2'), 'uuid-c'),
+        ]);
+        $user = ProbedApplicationPasswordUser::findOrFail(7);
 
-        if ($this->change !== null) {
-            ($this->change)();
+        $this->assertSame('uuid-a', $user->checkApplicationPassword(self::PLAIN)['uuid'] ?? null);
+        $this->assertSame(3, $user->checks);
+    }
+
+    public function test_an_integer_password_is_no_match(): void
+    {
+        $this->storeItems([['uuid' => 'u', 'password' => 12345]]);
+
+        $this->assertNull(User::findOrFail(7)->checkApplicationPassword('12345'));
+    }
+
+    public function test_an_h_phpass_item_matches(): void
+    {
+        // A "$H$" hash is the "$P$" algorithm under another marker.
+        $this->storeItems([$this->item('$H$BlwwavRTtoWG9niToaja0QuhI1Euuw0', 'uuid-h')]);
+        $user = User::findOrFail(7);
+
+        $this->assertSame('uuid-h', $user->checkApplicationPassword(self::PLAIN)['uuid'] ?? null);
+        $this->assertNull($user->checkApplicationPassword('x'.self::PLAIN));
+    }
+
+    /**
+     * @return array<string, array{int|null, bool}>
+     */
+    public static function lastUsedValues(): array
+    {
+        return [
+            'non-numeric string' => [null, true],
+            'numeric string, recent' => [100, false],
+            'numeric string, a day old' => [86401, true],
+        ];
+    }
+
+    /**
+     * @dataProvider lastUsedValues
+     */
+    #[DataProvider('lastUsedValues')]
+    public function test_a_string_last_used_is_read_numerically(?int $age, bool $writes): void
+    {
+        $this->recording(true);
+        $item = $this->item(self::GENERIC);
+        $item['last_used'] = $age === null ? 'yesterday' : (string) (time() - $age);
+        $id = $this->storeItems([$item]);
+        $before = $this->storedValue($id);
+
+        $this->assertNotNull(User::findOrFail(7)->checkApplicationPassword(self::PLAIN, self::IP));
+
+        if ($writes) {
+            $this->assertSame(self::IP, unserialize($this->storedValue($id))[0]['last_ip']);
+        } else {
+            $this->assertSame($before, $this->storedValue($id));
         }
+    }
+
+    public function test_a_stored_object_is_never_woken_up(): void
+    {
+        $probe = new WakeupProbe;
+        $values = [
+            serialize([$probe]),
+            serialize([['uuid' => 'u', 'password' => $probe]]),
+            serialize($probe),
+        ];
+        WakeupProbe::$touched = false;
+
+        foreach ($values as $value) {
+            $this->connection()->table('usermeta')->delete();
+            $this->store($value);
+            $user = User::findOrFail(7);
+
+            $this->assertNull($user->checkApplicationPassword(self::PLAIN));
+            $user->applicationPasswords();
+        }
+
+        $this->assertFalse(WakeupProbe::$touched);
+    }
+
+    /**
+     * @return array<string, array{string, bool}>
+     */
+    public static function drivers(): array
+    {
+        $drivers = ['mysql' => ['mysql', true], 'sqlite' => ['sqlite', false]];
+
+        if (class_exists('Illuminate\\Database\\MariaDbConnection')) {
+            $drivers['mariadb'] = ['mariadb', true];
+        }
+
+        return $drivers;
+    }
+
+    /**
+     * MySQL and MariaDB compare meta_value with a case- and accent-insensitive
+     * collation, so the compare-and-set compares bytes there.
+     *
+     * @dataProvider drivers
+     */
+    #[DataProvider('drivers')]
+    public function test_the_write_compares_bytes_on_mysql_and_mariadb(string $driver, bool $binary): void
+    {
+        if ($driver !== 'sqlite') {
+            Database::reset();
+            // Never connected: the SQL is only compiled.
+            Database::connect(['driver' => $driver, 'host' => '127.0.0.1', 'port' => '1', 'database' => 'none', 'username' => 'none', 'password' => '']);
+        }
+
+        $user = new ProbedApplicationPasswordUser;
+        $user->setAttribute('ID', 7);
+        $user->exists = true;
+        $row = new UserMeta;
+        $row->setAttribute('umeta_id', 3);
+
+        $query = $user->writeQueryFor($row, 'stored');
+        $sql = $query->toSql();
+
+        if ($binary) {
+            $this->assertStringContainsString('BINARY meta_value = ?', $sql);
+        } else {
+            $this->assertStringNotContainsString('BINARY', $sql);
+            $this->assertStringContainsString('"meta_value" = ?', $sql);
+        }
+
+        $this->assertSame([7, 3, 'stored'], $query->getBindings());
     }
 }

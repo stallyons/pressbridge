@@ -8,6 +8,8 @@ use Illuminate\Container\Container;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Auth\CanResetPassword;
 use Illuminate\Contracts\Notifications\Dispatcher;
+use Illuminate\Database\Connection;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use InvalidArgumentException;
@@ -21,6 +23,7 @@ use Stallyons\PressBridge\Hashing\HashFormat;
 use Stallyons\PressBridge\Hashing\Phpass;
 use Stallyons\PressBridge\Hashing\WordPressHasher;
 use Stallyons\PressBridge\Model;
+use Stallyons\PressBridge\Model\Meta\Meta;
 use Stallyons\PressBridge\Model\Meta\MetaCollection;
 use Stallyons\PressBridge\Model\Meta\UserMeta;
 use Stallyons\PressBridge\Support\ContainerConfig;
@@ -467,9 +470,9 @@ class User extends Model implements Authenticatable, CanResetPassword
      */
     public function checkApplicationPassword(#[\SensitiveParameter] string $plain, ?string $ip = null): ?array
     {
-        $candidate = (string) preg_replace('/[^A-Za-z0-9]/', '', $plain);
+        $plain = (string) preg_replace('/[^A-Za-z0-9]/', '', $plain);
 
-        if ($candidate === '') {
+        if ($plain === '') {
             return null;
         }
 
@@ -478,7 +481,7 @@ class User extends Model implements Authenticatable, CanResetPassword
 
         // Every item is checked, so the time taken does not depend on where the match is.
         foreach ($items as $index => $item) {
-            if (is_array($item) && $this->applicationPasswordMatches($candidate, $item['password'] ?? null)) {
+            if (is_array($item) && $this->applicationPasswordMatches($plain, $item['password'] ?? null)) {
                 $matchedIndex ??= $index;
             }
         }
@@ -527,20 +530,23 @@ class User extends Model implements Authenticatable, CanResetPassword
     }
 
     /**
+     * Whether a stripped application password matches one stored hash.
+     * Called once for every item; protected so tests can count the calls.
+     *
      * @param  mixed  $stored  the item's hash, as read
      */
-    private function applicationPasswordMatches(#[\SensitiveParameter] string $candidate, $stored): bool
+    protected function applicationPasswordMatches(#[\SensitiveParameter] string $plain, #[\SensitiveParameter] $stored): bool
     {
         if (! is_string($stored) || $stored === '') {
             return false;
         }
 
         if (str_starts_with($stored, '$P$') || str_starts_with($stored, '$H$')) {
-            return Phpass::check($candidate, $stored);
+            return Phpass::check($plain, $stored);
         }
 
         // Anything that is not a "$generic$" hash fails this check.
-        return FastHash::check($candidate, $stored);
+        return FastHash::check($plain, $stored);
     }
 
     /**
@@ -585,7 +591,8 @@ class User extends Model implements Authenticatable, CanResetPassword
         $lastUsed = $item['last_used'] ?? null;
         $now = time();
 
-        if (is_numeric($lastUsed) && $now - (int) $lastUsed < self::RECORD_USE_INTERVAL) {
+        // A value that is not a number counts as old.
+        if (is_numeric($lastUsed) && $now - (float) $lastUsed < self::RECORD_USE_INTERVAL) {
             return;
         }
 
@@ -594,12 +601,14 @@ class User extends Model implements Authenticatable, CanResetPassword
         $items[$index] = $item;
         $old = $row->getRawOriginal('meta_value');
 
+        if (! is_string($old)) {
+            return;
+        }
+
         try {
             $this->beforeApplicationPasswordWrite();
 
-            $written = $this->meta()
-                ->where($row->getKeyName(), $row->getKey())
-                ->where('meta_value', $old)
+            $written = $this->applicationPasswordWriteQuery($row, $old)
                 ->update(['meta_value' => serialize($items)]);
         } catch (\Throwable $e) {
             // Best effort: the query error carries stored values, so it is not passed on.
@@ -609,6 +618,27 @@ class User extends Model implements Authenticatable, CanResetPassword
         if ($written > 0) {
             $this->forgetLoadedMeta();
         }
+    }
+
+    /**
+     * The compare-and-set query for the last-used write: the row, only while
+     * it holds exactly the bytes that were read. MySQL and MariaDB compare
+     * meta_value under a case- and accent-insensitive collation, so there
+     * the comparison is made on the bytes.
+     *
+     * @return Builder<Meta>
+     */
+    protected function applicationPasswordWriteQuery(UserMeta $row, string $old): Builder
+    {
+        $query = $this->meta()->getQuery()->where($row->getKeyName(), $row->getKey());
+        $connection = $query->getConnection();
+        $driver = $connection instanceof Connection ? $connection->getDriverName() : '';
+
+        if (in_array($driver, ['mysql', 'mariadb'], true)) {
+            return $query->whereRaw('BINARY meta_value = ?', [$old]);
+        }
+
+        return $query->where('meta_value', $old);
     }
 
     /**
