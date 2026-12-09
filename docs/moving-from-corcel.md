@@ -35,9 +35,15 @@ ACF and WooCommerce support are built in, so there are no extra packages to inst
 
 - **Without Laravel:** call `Stallyons\PressBridge\Compat\CorcelAliases::register()` once, after Composer's autoloader.
 - **Loaded when used:** each `Corcel\...` class is aliased the first time your code asks for it, not all at boot. `new \Corcel\Model\Post` is a `Stallyons\PressBridge\Model\Post`, and `get_class()` returns the PressBridge name.
-- **Traits:** `Corcel\Traits\AliasesTrait` → `Concerns\Aliases`, `HasMetaFields` → `Concerns\MetaFields`, `OrderedTrait` → `Concerns\OrderScopes`, `ShortcodesTrait` → `Concerns\Shortcodes`. `Corcel\Model\Collection\MetaCollection` → `Model\Meta\MetaCollection`. `Corcel\Corcel` → `PressBridge` (`PressBridge::isLaravel()`, true in Laravel and Lumen).
-- **Not aliased yet:** the ACF classes and `Corcel\Traits\HasAcfFields`, `Corcel\Traits\TimestampsTrait` and `Corcel\WooCommerce\Traits\AddressesTrait`. Change those references by hand for now.
-- **Off while Corcel is installed:** if `corcel/corcel` is still in `vendor/`, nothing is aliased and the `corcel` auth driver is not added. Artisan commands log a warning. Remove Corcel first.
+- **Traits:** Corcel 7+'s `Corcel\Concerns\Aliases`, `MetaFields`, `OrderScopes` and `Shortcodes` map to the same names under `Stallyons\PressBridge\Concerns\`. The trait names from before Corcel 7 map too: `Corcel\Traits\AliasesTrait` → `Concerns\Aliases`, `HasMetaFields` → `Concerns\MetaFields`, `OrderedTrait` → `Concerns\OrderScopes`, `ShortcodesTrait` → `Concerns\Shortcodes`.
+- **Other names:** `Corcel\Model\Collection\MetaCollection` → `Model\Meta\MetaCollection`. `Corcel\Corcel` → `PressBridge` (`PressBridge::isLaravel()`, true in Laravel and Lumen).
+- **Not aliased yet:** change these references by hand for now:
+  - the ACF classes and `Corcel\Concerns\AdvancedCustomFields` (formerly `Corcel\Traits\HasAcfFields`);
+  - `Corcel\Concerns\CustomTimestamps` (formerly `Corcel\Traits\TimestampsTrait`);
+  - `Corcel\WooCommerce\Traits\AddressesTrait` and `Corcel\WooCommerce\Traits\HasRelationsThroughMeta`.
+- **Service provider listed by hand:** if `config/app.php` or `bootstrap/providers.php` lists `Corcel\Laravel\CorcelServiceProvider`, delete that line. Laravel builds its provider list before any provider runs, so the aliases can't cover it, and the app fails with "class not found" once Corcel is removed. The PressBridge provider is auto-discovered, so nothing replaces it.
+- **Morph maps:** polymorphic rows stored with the type `Corcel\Model\Post` (or another Corcel class) won't match the PressBridge class. Register a morph map for those names.
+- **Off while Corcel is installed:** if `corcel/corcel` is still in `vendor/`, nothing is aliased and the `corcel` auth driver is not added. Every console boot logs a warning, including `schedule:run` and each queue worker start. Remove Corcel first.
 
 If you have no `config/pressbridge.php` yet, PressBridge reads your old `config/corcel.php` automatically. If your `config/corcel.php` names no connection, models use your app's default connection, as they did with Corcel. Without either file, PressBridge uses the connection named `wordpress`.
 

@@ -1110,6 +1110,8 @@ In Laravel, turn on the switch in `config/pressbridge.php`:
 
 This also keeps the `corcel` auth driver in `config/auth.php` working.
 
+If you listed `Corcel\Laravel\CorcelServiceProvider` by hand in `config/app.php` or `bootstrap/providers.php`, delete that line before you remove Corcel. Laravel builds its provider list before any provider runs, so the aliases can't cover it and the app fails with "class not found". PressBridge's own provider is auto-discovered, so nothing replaces the line.
+
 Without Laravel, register the aliases yourself, once, after Composer's autoloader:
 
 ```php
@@ -1121,9 +1123,13 @@ CorcelAliases::register();
 How the aliases behave:
 
 - **Loaded only when used.** A `Corcel\...` class is aliased the first time your code asks for it, so the aliases cost nothing at boot.
-- **Classes and traits.** `Corcel\Model\...`, `Corcel\WooCommerce\...`, `Corcel\Laravel\...`, `Corcel\Database`, `Corcel\Shortcode` and `Corcel\Corcel` (now `Stallyons\PressBridge\PressBridge`) map to the same names under `Stallyons\PressBridge\`. The traits map to PressBridge's concerns: `AliasesTrait` to `Concerns\Aliases`, `HasMetaFields` to `Concerns\MetaFields`, `OrderedTrait` to `Concerns\OrderScopes` and `ShortcodesTrait` to `Concerns\Shortcodes`. `Corcel\Model\Collection\MetaCollection` maps to `Model\Meta\MetaCollection`.
-- **Off while Corcel is installed.** If `corcel/corcel` is still in your `vendor/` folder, nothing is aliased, so the two packages never fight over a class name. Artisan commands log a warning that tells you to remove Corcel or turn the switch off.
-- **Not aliased yet.** Corcel's ACF classes and `HasAcfFields`, `Corcel\Traits\TimestampsTrait`, and the WooCommerce `AddressesTrait` have no PressBridge counterpart yet. Code that uses them gets the usual "class not found" error until they arrive.
+- **Classes and traits.** `Corcel\Model\...`, `Corcel\WooCommerce\...`, `Corcel\Laravel\...`, `Corcel\Concerns\...`, `Corcel\Database`, `Corcel\Shortcode` and `Corcel\Corcel` (now `Stallyons\PressBridge\PressBridge`) map to the same names under `Stallyons\PressBridge\`. So Corcel 7+'s `Corcel\Concerns\Aliases`, `MetaFields`, `OrderScopes` and `Shortcodes` work as they are. The older trait names from before Corcel 7 work too: `Corcel\Traits\AliasesTrait`, `HasMetaFields`, `OrderedTrait` and `ShortcodesTrait`. `Corcel\Model\Collection\MetaCollection` maps to `Model\Meta\MetaCollection`.
+- **Off while Corcel is installed.** If `corcel/corcel` is still in your `vendor/` folder, nothing is aliased, so the two packages never fight over a class name. Every console boot logs a warning that tells you to remove Corcel or turn the switch off. That includes `schedule:run` and each queue worker start.
+- **Not aliased yet.** These have no PressBridge counterpart yet, so code that uses them gets the usual "class not found" error until they arrive:
+  - Corcel's ACF classes and `Corcel\Concerns\AdvancedCustomFields` (formerly `Corcel\Traits\HasAcfFields`);
+  - `Corcel\Concerns\CustomTimestamps` (formerly `Corcel\Traits\TimestampsTrait`);
+  - the WooCommerce traits `Corcel\WooCommerce\Traits\AddressesTrait` and `HasRelationsThroughMeta`.
+- **Morph maps.** The aliases don't change what is stored in the database. Polymorphic rows saved with the type `Corcel\Model\Post` won't match the PressBridge class, so register a morph map for them, for example `Relation::morphMap(['Corcel\Model\Post' => \Stallyons\PressBridge\Model\Post::class])`.
 
 Treat the aliases as a bridge: move your code to the `Stallyons\PressBridge\` names when you can. They may be removed in a future major release.
 
@@ -1140,9 +1146,9 @@ Without `--connection`, it checks the connection PressBridge models use. It repo
 
 | Check | What it shows |
 |---|---|
-| Connection | The connection name, its driver and how long `select 1` took |
+| Connection | The connection name, its driver and how long `select 1` took (including connecting) |
 | Table prefix | The prefix, and on a multisite sub-site (`wp_2_`) the base prefix its users and network tables use |
-| Core tables | Which of the 12 core WordPress tables are missing (a missing one fails) |
+| Core tables | Which of the 12 core WordPress tables are missing or unreadable (either one fails) |
 | Multisite | Whether the database holds a network, and which network tables it has |
 | WordPress | The `db_version` option, whether any WordPress 6.8+ `$wp$` hashes exist, and `auth.wordpress_version` |
 | ACF | How many ACF field groups the site has |
