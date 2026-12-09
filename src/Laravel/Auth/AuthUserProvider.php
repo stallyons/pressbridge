@@ -1,0 +1,321 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Stallyons\PressBridge\Laravel\Auth;
+
+use Closure;
+use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Contracts\Auth\UserProvider;
+use Illuminate\Database\Eloquent\Builder;
+use InvalidArgumentException;
+use RuntimeException;
+use Stallyons\PressBridge\Hashing\WordPressHasher;
+use Stallyons\PressBridge\Model\User;
+use Stallyons\PressBridge\Support\ContainerConfig;
+use Throwable;
+
+/**
+ * Logs Laravel users in against the WordPress users table: by email or login
+ * name, with any password hash WordPress stored, remember-me tokens in
+ * usermeta, and multisite spam or deleted users refused.
+ *
+ * Portions adapted from Corcel (MIT), see THIRD_PARTY_NOTICES.md
+ */
+class AuthUserProvider implements UserProvider
+{
+    private const REHASH_KEY = 'pressbridge.auth.rehash_on_login';
+
+    /** Credential keys that look up the email address. */
+    private const EMAIL_KEYS = ['email', 'user_email'];
+
+    /** Credential keys that look up the login name (falling back to the email). */
+    private const LOGIN_KEYS = ['username', 'login', 'user_login'];
+
+    /** Credential keys that look up the ID. */
+    private const ID_KEYS = ['ID', 'id'];
+
+    /** @var array<string, mixed> */
+    protected $config = [];
+
+    /** @var class-string<User> */
+    private string $model;
+
+    /** A bcrypt hash checked when no user matched, so a miss takes as long as a wrong password. */
+    private static ?string $dummyHash = null;
+
+    /**
+     * @param  array<string, mixed>  $config  The auth.providers entry; 'model' may name a User subclass.
+     */
+    public function __construct(array $config = [])
+    {
+        $model = $config['model'] ?? User::class;
+
+        if (! is_string($model) || ! class_exists($model)) {
+            throw new InvalidArgumentException('The PressBridge user provider model must be an existing class that extends '.User::class.'.');
+        }
+
+        if (! is_a($model, User::class, true)) {
+            throw new InvalidArgumentException(sprintf('The PressBridge user provider model %s must extend %s.', $model, User::class));
+        }
+
+        $this->config = $config;
+        $this->model = $model;
+    }
+
+    /**
+     * The user with this ID, or null (also for multisite spam or deleted users).
+     *
+     * @param  mixed  $identifier
+     */
+    public function retrieveById($identifier): ?User
+    {
+        if (! is_int($identifier) && ! is_string($identifier)) {
+            return null;
+        }
+
+        $user = $this->newQuery()->whereKey($identifier)->first();
+
+        return $user instanceof User && ! $user->isRefusedLogin() ? $user : null;
+    }
+
+    /**
+     * The user with this ID whose stored remember token matches, or null.
+     *
+     * @param  mixed  $identifier
+     * @param  mixed  $token
+     */
+    public function retrieveByToken($identifier, #[\SensitiveParameter] $token): ?User
+    {
+        if (! is_string($token) || $token === '') {
+            return null;
+        }
+
+        $user = $this->retrieveById($identifier);
+
+        if ($user === null) {
+            return null;
+        }
+
+        $stored = $user->getRememberToken();
+
+        if (! is_string($stored) || $stored === '') {
+            return null;
+        }
+
+        return hash_equals($stored, $token) ? $user : null;
+    }
+
+    /**
+     * Stores the token in usermeta; the users row is not saved.
+     *
+     * @param  mixed  $token
+     */
+    public function updateRememberToken(Authenticatable $user, #[\SensitiveParameter] $token): void
+    {
+        $user->setRememberToken($token);
+    }
+
+    /**
+     * Finds the user by email, login name or ID. Keys containing "password"
+     * are left out; any other key is refused, so a constraint the app passed
+     * is never dropped.
+     *
+     * @param  array<array-key, mixed>  $credentials
+     */
+    public function retrieveByCredentials(#[\SensitiveParameter] array $credentials): ?User
+    {
+        $constraints = [];
+        $login = null;
+
+        foreach ($credentials as $key => $value) {
+            $key = (string) $key;
+
+            if (str_contains($key, 'password')) {
+                continue;
+            }
+
+            if ($value instanceof Closure) {
+                $constraints[] = $value;
+
+                continue;
+            }
+
+            if (in_array($key, self::EMAIL_KEYS, true)) {
+                $column = 'user_email';
+            } elseif (in_array($key, self::LOGIN_KEYS, true)) {
+                $column = 'user_login';
+            } elseif (in_array($key, self::ID_KEYS, true)) {
+                $column = 'ID';
+            } else {
+                throw new InvalidArgumentException(sprintf(
+                    'The credential "%s" is not supported by the PressBridge user provider; use email, username, user_login or ID, or pass a Closure.',
+                    $key
+                ));
+            }
+
+            if (! is_string($value) && ! is_int($value)) {
+                throw new InvalidArgumentException(sprintf('The credential "%s" must be a string.', $key));
+            }
+
+            if ($column === 'user_login') {
+                $login = (string) $value;
+            }
+
+            $constraints[] = [$column, (string) $value];
+        }
+
+        $user = $constraints === [] ? null : $this->firstMatching($constraints);
+
+        if ($user === null && $login !== null && str_contains($login, '@')) {
+            $user = $this->firstMatching(array_map(
+                static fn ($constraint) => is_array($constraint) && $constraint[0] === 'user_login' ? ['user_email', $constraint[1]] : $constraint,
+                $constraints
+            ));
+        }
+
+        if ($user === null && isset($credentials['password'])) {
+            // Same work as a wrong password, so a miss doesn't show which accounts exist.
+            password_verify(is_string($credentials['password']) ? $credentials['password'] : '', self::dummyHash());
+        }
+
+        return $user;
+    }
+
+    /**
+     * Whether the password matches the stored hash, in any format WordPress
+     * has used. Multisite spam or deleted users are refused.
+     *
+     * @param  array<array-key, mixed>  $credentials
+     */
+    public function validateCredentials(Authenticatable $user, #[\SensitiveParameter] array $credentials): bool
+    {
+        $password = $credentials['password'] ?? null;
+
+        if (! is_string($password) && ! is_int($password)) {
+            return false;
+        }
+
+        $valid = (new WordPressHasher)->check($password, $user->getAuthPassword());
+
+        // Checked after the hash, so a refused user takes as long as any other.
+        if (! $valid || ($user instanceof User && $user->isRefusedLogin())) {
+            return false;
+        }
+
+        if ($this->rehashOnLogin()) {
+            $this->rehash($user, $password, true);
+        }
+
+        return true;
+    }
+
+    /**
+     * Rewrites the hash in the site's format when it is older, if
+     * pressbridge.auth.rehash_on_login is on or $force is true.
+     *
+     * @param  array<array-key, mixed>  $credentials
+     */
+    public function rehashPasswordIfRequired(Authenticatable $user, #[\SensitiveParameter] array $credentials, bool $force = false): void
+    {
+        if (! $force && ! $this->rehashOnLogin()) {
+            return;
+        }
+
+        $password = $credentials['password'] ?? null;
+
+        if (! is_string($password) && ! is_int($password)) {
+            return;
+        }
+
+        $this->rehash($user, $password, false);
+    }
+
+    /**
+     * @return Builder<User>
+     */
+    protected function newQuery(): Builder
+    {
+        $model = $this->model;
+
+        return (new $model)->newQuery();
+    }
+
+    /**
+     * @param  list<Closure|array{string, string}>  $constraints
+     */
+    private function firstMatching(array $constraints): ?User
+    {
+        $query = $this->newQuery();
+
+        foreach ($constraints as $constraint) {
+            if ($constraint instanceof Closure) {
+                $constraint($query);
+            } else {
+                $query->where($constraint[0], '=', $constraint[1]);
+            }
+        }
+
+        $user = $query->first();
+
+        return $user instanceof User ? $user : null;
+    }
+
+    /**
+     * Saves a new hash in the site's format, writing only user_pass and
+     * user_activation_key: other unsaved changes on the model stay pending.
+     *
+     * @param  string|int  $password
+     * @param  bool  $verified  Whether the password was just checked against the stored hash.
+     */
+    private function rehash(Authenticatable $user, #[\SensitiveParameter] $password, bool $verified): void
+    {
+        if (! $user instanceof User || ! $user->exists || ! $user->passwordNeedsRehash()) {
+            return;
+        }
+
+        $hasher = new WordPressHasher;
+
+        if (! $verified && ! $hasher->check($password, $user->getAuthPassword())) {
+            return;
+        }
+
+        $hash = $user->passwordHasher()->make($password);
+
+        // make() trims the password as WordPress does; never write a hash the typed password won't match.
+        if (! $hasher->check($password, $hash)) {
+            return;
+        }
+
+        $copy = clone $user;
+        $copy->syncOriginal();
+        $copy->user_pass = $hash;
+
+        try {
+            $saved = $copy->save();
+        } catch (Throwable $e) {
+            // The query error would carry the new hash in its bindings: report the failure without it.
+            throw new RuntimeException(sprintf('The password hash of user %s could not be upgraded (%s).', (string) $user->getKey(), get_class($e)));
+        }
+
+        if (! $saved) {
+            return;
+        }
+
+        $columns = ['user_pass', 'user_activation_key'];
+        $user->setRawAttributes(array_merge($user->getAttributes(), array_intersect_key($copy->getAttributes(), array_flip($columns))));
+        $user->syncOriginalAttributes($columns);
+    }
+
+    private function rehashOnLogin(): bool
+    {
+        $config = ContainerConfig::repository();
+
+        return $config !== null && filter_var($config->get(self::REHASH_KEY), FILTER_VALIDATE_BOOLEAN);
+    }
+
+    private static function dummyHash(): string
+    {
+        return self::$dummyHash ??= password_hash('', PASSWORD_BCRYPT);
+    }
+}

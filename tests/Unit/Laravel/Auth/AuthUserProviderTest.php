@@ -1,0 +1,624 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Stallyons\PressBridge\Tests\Unit\Laravel\Auth;
+
+use Illuminate\Config\Repository;
+use Illuminate\Container\Container;
+use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Contracts\Auth\UserProvider;
+use Illuminate\Database\Capsule\Manager as Capsule;
+use Illuminate\Database\Connection;
+use InvalidArgumentException;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
+use Stallyons\PressBridge\Database;
+use Stallyons\PressBridge\Hashing\HashFormat;
+use Stallyons\PressBridge\Hashing\WordPressHasher;
+use Stallyons\PressBridge\Laravel\Auth\AuthUserProvider;
+use Stallyons\PressBridge\Model\User;
+use Stallyons\PressBridge\Tests\Support\WordPressSchema;
+use Stallyons\PressBridge\Tests\TestCase;
+use stdClass;
+
+class AuthUserProviderTest extends TestCase
+{
+    private const KEY = 'pressbridge_remember_token';
+
+    private Capsule $capsule;
+
+    private ?Repository $config = null;
+
+    /** @var array<string, string> */
+    private static array $hashes = [];
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        HashFormat::flush();
+        Database::reset();
+        $this->capsule = Database::connect(['driver' => 'sqlite', 'database' => ':memory:']);
+        $pdo = $this->capsule->getConnection('wordpress')->getPdo();
+        WordPressSchema::create($pdo);
+        $pdo->exec('ALTER TABLE wp_users ADD COLUMN spam INTEGER NOT NULL DEFAULT 0');
+        $pdo->exec('ALTER TABLE wp_users ADD COLUMN deleted INTEGER NOT NULL DEFAULT 0');
+
+        $this->insertUser(1, 'ada', 'ada@example.com', self::phpass('ada-pass'));
+        $this->insertUser(2, 'a@b.test', 'login-owner@example.com', self::phpass('login-pass'));
+        $this->insertUser(3, 'email-owner', 'a@b.test', self::phpass('email-pass'));
+        $this->insertUser(4, 'xavier', 'x@y.test', self::phpass('xavier-pass'));
+        $this->insertUser(5, 'spammer', 'spam@example.com', self::phpass('spam-pass'), ['spam' => 1]);
+        $this->insertUser(6, 'gone', 'gone@example.com', self::phpass('gone-pass'), ['deleted' => 1]);
+    }
+
+    protected function tearDown(): void
+    {
+        $container = Container::getInstance();
+
+        if ($this->config !== null && $container->bound('config')) {
+            $container->forgetInstance('config');
+            unset($container['config']);
+        }
+
+        User::flushEventListeners();
+        HashFormat::flush();
+        Database::reset();
+        parent::tearDown();
+    }
+
+    private static function phpass(string $plain): string
+    {
+        return self::$hashes[$plain] ??= (new WordPressHasher(WordPressHasher::FORMAT_PHPASS))->make($plain);
+    }
+
+    /**
+     * @param  array<string, mixed>  $extra
+     */
+    private function insertUser(int $id, string $login, string $email, string $pass, array $extra = []): void
+    {
+        $this->connection()->table('users')->insert(array_merge([
+            'ID' => $id, 'user_login' => $login, 'user_email' => $email, 'user_pass' => $pass,
+        ], $extra));
+    }
+
+    private function connection(): Connection
+    {
+        return $this->capsule->getConnection('wordpress');
+    }
+
+    /**
+     * @param  array<string, mixed>  $auth
+     */
+    private function configure(array $auth): void
+    {
+        $this->config = new Repository(['pressbridge' => ['auth' => $auth]]);
+        Container::getInstance()->instance('config', $this->config);
+    }
+
+    private function storedPass(int $id): string
+    {
+        return (string) $this->connection()->table('users')->where('ID', $id)->value('user_pass');
+    }
+
+    private function idOf(?Authenticatable $user): mixed
+    {
+        return $user === null ? null : $user->getAuthIdentifier();
+    }
+
+    public function test_it_is_a_user_provider(): void
+    {
+        $this->assertInstanceOf(UserProvider::class, new AuthUserProvider);
+    }
+
+    /**
+     * @group TC-070
+     */
+    #[Group('TC-070')]
+    public function test_lookup_by_email(): void
+    {
+        $provider = new AuthUserProvider;
+
+        $this->assertSame(1, $this->idOf($provider->retrieveByCredentials(['email' => 'ada@example.com', 'password' => 'x'])));
+        $this->assertSame(1, $this->idOf($provider->retrieveByCredentials(['user_email' => 'ada@example.com'])));
+        $this->assertNull($provider->retrieveByCredentials(['email' => 'nobody@example.com', 'password' => 'x']));
+    }
+
+    /**
+     * @group TC-070
+     */
+    #[Group('TC-070')]
+    public function test_lookup_by_username_and_user_login(): void
+    {
+        $provider = new AuthUserProvider;
+
+        $this->assertSame(1, $this->idOf($provider->retrieveByCredentials(['username' => 'ada', 'password' => 'x'])));
+        $this->assertSame(1, $this->idOf($provider->retrieveByCredentials(['user_login' => 'ada'])));
+        $this->assertSame(1, $this->idOf($provider->retrieveByCredentials(['login' => 'ada'])));
+        $this->assertSame(1, $this->idOf($provider->retrieveByCredentials(['ID' => 1])));
+        $this->assertSame(1, $this->idOf($provider->retrieveByCredentials(['id' => '1'])));
+        $this->assertNull($provider->retrieveByCredentials(['username' => 'nobody']));
+    }
+
+    /**
+     * @group TC-071
+     */
+    #[Group('TC-071')]
+    public function test_a_login_name_that_looks_like_an_email_finds_its_owner_first(): void
+    {
+        $provider = new AuthUserProvider;
+
+        $this->assertSame(2, $this->idOf($provider->retrieveByCredentials(['username' => 'a@b.test', 'password' => 'x'])));
+    }
+
+    /**
+     * @group TC-071
+     */
+    #[Group('TC-071')]
+    public function test_a_username_with_an_at_sign_falls_back_to_the_email(): void
+    {
+        $provider = new AuthUserProvider;
+
+        $this->assertSame(4, $this->idOf($provider->retrieveByCredentials(['username' => 'x@y.test', 'password' => 'x'])));
+        $this->assertNull($provider->retrieveByCredentials(['username' => 'ada@nowhere.test']));
+    }
+
+    public function test_a_username_without_an_at_sign_does_not_fall_back(): void
+    {
+        $this->insertUser(9, 'other', 'plainname', self::phpass('p'));
+
+        $this->assertNull((new AuthUserProvider)->retrieveByCredentials(['username' => 'plainname']));
+    }
+
+    public function test_a_closure_credential_is_applied(): void
+    {
+        $provider = new AuthUserProvider;
+
+        $found = $provider->retrieveByCredentials([
+            'email' => 'ada@example.com',
+            'scope' => static function ($query): void {
+                $query->where('user_login', 'ada');
+            },
+        ]);
+        $this->assertSame(1, $this->idOf($found));
+
+        $this->assertNull($provider->retrieveByCredentials([
+            'email' => 'ada@example.com',
+            'scope' => static function ($query): void {
+                $query->where('user_login', 'someone-else');
+            },
+        ]));
+    }
+
+    /**
+     * @group TC-079
+     */
+    #[Group('TC-079')]
+    public function test_an_unknown_credential_key_throws_naming_the_key(): void
+    {
+        $this->connection()->enableQueryLog();
+        $thrown = null;
+
+        try {
+            (new AuthUserProvider)->retrieveByCredentials(['email' => 'ada@example.com', 'password' => 'x', 'active' => 1]);
+        } catch (InvalidArgumentException $e) {
+            $thrown = $e;
+        }
+
+        $this->assertInstanceOf(InvalidArgumentException::class, $thrown);
+        $this->assertStringContainsString('active', $thrown->getMessage());
+        $this->assertSame([], $this->connection()->getQueryLog());
+    }
+
+    /**
+     * @return array<string, array{array<string, mixed>}>
+     */
+    public static function unusableCredentials(): array
+    {
+        return [
+            'empty' => [[]],
+            'password only' => [['password' => 'ada-pass']],
+            'password confirmation only' => [['password' => 'ada-pass', 'password_confirmation' => 'ada-pass']],
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $credentials
+     */
+    #[DataProvider('unusableCredentials')]
+    public function test_credentials_without_a_lookup_key_give_null(array $credentials): void
+    {
+        $this->connection()->enableQueryLog();
+
+        $this->assertNull((new AuthUserProvider)->retrieveByCredentials($credentials));
+        $this->assertSame([], $this->connection()->getQueryLog());
+    }
+
+    public function test_a_non_scalar_lookup_value_throws_naming_the_key(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('email');
+
+        (new AuthUserProvider)->retrieveByCredentials(['email' => ['ada@example.com', 'x@y.test']]);
+    }
+
+    /**
+     * @group TC-078
+     */
+    #[Group('TC-078')]
+    public function test_spam_and_deleted_users_are_still_found_by_credentials(): void
+    {
+        $provider = new AuthUserProvider;
+
+        $this->assertSame(5, $this->idOf($provider->retrieveByCredentials(['email' => 'spam@example.com'])));
+        $this->assertSame(6, $this->idOf($provider->retrieveByCredentials(['username' => 'gone'])));
+    }
+
+    /**
+     * @group TC-070
+     */
+    #[Group('TC-070')]
+    public function test_validate_credentials_checks_the_password(): void
+    {
+        $provider = new AuthUserProvider;
+        $user = User::findOrFail(1);
+
+        $this->assertTrue($provider->validateCredentials($user, ['email' => 'ada@example.com', 'password' => 'ada-pass']));
+        $this->assertFalse($provider->validateCredentials($user, ['email' => 'ada@example.com', 'password' => 'wrong']));
+    }
+
+    /**
+     * @return array<string, array{array<string, mixed>}>
+     */
+    public static function oddPasswords(): array
+    {
+        return [
+            'missing' => [['email' => 'ada@example.com']],
+            'null' => [['password' => null]],
+            'array' => [['password' => ['ada-pass']]],
+            'object' => [['password' => new stdClass]],
+            'float' => [['password' => 1.5]],
+            'bool' => [['password' => true]],
+            'empty' => [['password' => '']],
+        ];
+    }
+
+    /**
+     * @group TC-079
+     *
+     * @param  array<string, mixed>  $credentials
+     */
+    #[Group('TC-079')]
+    #[DataProvider('oddPasswords')]
+    public function test_validate_credentials_with_odd_input_is_false_without_throwing(array $credentials): void
+    {
+        $this->assertFalse((new AuthUserProvider)->validateCredentials(User::findOrFail(1), $credentials));
+    }
+
+    public function test_an_integer_password_is_checked(): void
+    {
+        $this->insertUser(9, 'numeric', 'n@example.com', self::phpass('123456'));
+
+        $this->assertTrue((new AuthUserProvider)->validateCredentials(User::findOrFail(9), ['password' => 123456]));
+    }
+
+    /**
+     * @group TC-078
+     */
+    #[Group('TC-078')]
+    public function test_spam_and_deleted_users_are_refused_with_the_right_password(): void
+    {
+        $provider = new AuthUserProvider;
+
+        $this->assertFalse($provider->validateCredentials(User::findOrFail(5), ['password' => 'spam-pass']));
+        $this->assertFalse($provider->validateCredentials(User::findOrFail(6), ['password' => 'gone-pass']));
+    }
+
+    /**
+     * @group TC-078
+     */
+    #[Group('TC-078')]
+    public function test_retrieve_by_id_refuses_spam_and_deleted_users(): void
+    {
+        $provider = new AuthUserProvider;
+
+        $this->assertSame(1, $this->idOf($provider->retrieveById(1)));
+        $this->assertSame(1, $this->idOf($provider->retrieveById('1')));
+        $this->assertNull($provider->retrieveById(5));
+        $this->assertNull($provider->retrieveById(6));
+        $this->assertNull($provider->retrieveById(999));
+        $this->assertNull($provider->retrieveById(null));
+        $this->assertNull($provider->retrieveById(['1']));
+    }
+
+    /**
+     * @group TC-072
+     */
+    #[Group('TC-072')]
+    public function test_retrieve_by_token_with_the_right_token_returns_the_user(): void
+    {
+        $this->connection()->table('usermeta')->insert(['user_id' => 1, 'meta_key' => self::KEY, 'meta_value' => 'right-token']);
+
+        $this->assertSame(1, $this->idOf((new AuthUserProvider)->retrieveByToken(1, 'right-token')));
+    }
+
+    /**
+     * @return array<string, array{mixed}>
+     */
+    public static function badTokens(): array
+    {
+        return [
+            'wrong' => ['wrong-token'],
+            'prefix' => ['right'],
+            'longer' => ['right-token-and-more'],
+            'empty' => [''],
+            'null' => [null],
+            'array' => [['right-token']],
+            'integer' => [0],
+        ];
+    }
+
+    /**
+     * @group TC-072
+     *
+     * @param  mixed  $token
+     */
+    #[Group('TC-072')]
+    #[DataProvider('badTokens')]
+    public function test_retrieve_by_token_with_a_bad_token_returns_null($token): void
+    {
+        $this->connection()->table('usermeta')->insert(['user_id' => 1, 'meta_key' => self::KEY, 'meta_value' => 'right-token']);
+
+        $this->assertNull((new AuthUserProvider)->retrieveByToken(1, $token));
+    }
+
+    /**
+     * @group TC-072
+     *
+     * @param  mixed  $token
+     */
+    #[Group('TC-072')]
+    #[DataProvider('badTokens')]
+    public function test_retrieve_by_token_without_a_stored_token_returns_null($token): void
+    {
+        $this->assertNull((new AuthUserProvider)->retrieveByToken(1, $token));
+    }
+
+    public function test_retrieve_by_token_with_an_empty_stored_token_returns_null(): void
+    {
+        $this->connection()->table('usermeta')->insert(['user_id' => 1, 'meta_key' => self::KEY, 'meta_value' => '']);
+
+        $this->assertNull((new AuthUserProvider)->retrieveByToken(1, ''));
+    }
+
+    /**
+     * @group TC-078
+     */
+    #[Group('TC-078')]
+    public function test_retrieve_by_token_refuses_a_spam_user(): void
+    {
+        $this->connection()->table('usermeta')->insert(['user_id' => 5, 'meta_key' => self::KEY, 'meta_value' => 'spam-token']);
+
+        $this->assertNull((new AuthUserProvider)->retrieveByToken(5, 'spam-token'));
+    }
+
+    public function test_retrieve_by_token_for_an_unknown_user_returns_null(): void
+    {
+        $this->assertNull((new AuthUserProvider)->retrieveByToken(999, 'anything'));
+    }
+
+    /**
+     * @group TC-072
+     */
+    #[Group('TC-072')]
+    public function test_update_remember_token_writes_meta_and_leaves_the_users_row(): void
+    {
+        $user = User::findOrFail(1);
+        $this->connection()->enableQueryLog();
+
+        (new AuthUserProvider)->updateRememberToken($user, 'new-token');
+
+        $this->assertSame('new-token', $this->connection()->table('usermeta')
+            ->where('user_id', 1)->where('meta_key', self::KEY)->value('meta_value'));
+
+        foreach ($this->connection()->getQueryLog() as $entry) {
+            $this->assertDoesNotMatchRegularExpression('/^\s*update\s+"?wp_users"?/i', $entry['query']);
+        }
+
+        $this->assertSame(1, $this->idOf((new AuthUserProvider)->retrieveByToken(1, 'new-token')));
+    }
+
+    /**
+     * @group TC-068
+     */
+    #[Group('TC-068')]
+    public function test_rehash_on_login_upgrades_a_phpass_hash_on_a_six_eight_site(): void
+    {
+        $this->configure(['rehash_on_login' => true, 'wordpress_version' => '6.8']);
+        $user = User::findOrFail(1);
+
+        $this->assertTrue((new AuthUserProvider)->validateCredentials($user, ['password' => 'ada-pass']));
+
+        $this->assertStringStartsWith('$wp$2y$', $this->storedPass(1));
+        $this->assertTrue((new WordPressHasher)->check('ada-pass', $this->storedPass(1)));
+        $this->assertTrue((new AuthUserProvider)->validateCredentials(User::findOrFail(1), ['password' => 'ada-pass']));
+    }
+
+    /**
+     * @group TC-068
+     */
+    #[Group('TC-068')]
+    public function test_without_rehash_on_login_the_hash_is_unchanged(): void
+    {
+        $this->configure(['rehash_on_login' => false, 'wordpress_version' => '6.8']);
+        $provider = new AuthUserProvider;
+        $user = User::findOrFail(1);
+
+        $this->assertTrue($provider->validateCredentials($user, ['password' => 'ada-pass']));
+        $provider->rehashPasswordIfRequired($user, ['password' => 'ada-pass']);
+
+        $this->assertSame(self::phpass('ada-pass'), $this->storedPass(1));
+    }
+
+    /**
+     * @group TC-068
+     */
+    #[Group('TC-068')]
+    public function test_without_any_config_the_hash_is_unchanged(): void
+    {
+        $this->assertTrue((new AuthUserProvider)->validateCredentials(User::findOrFail(1), ['password' => 'ada-pass']));
+
+        $this->assertSame(self::phpass('ada-pass'), $this->storedPass(1));
+    }
+
+    /**
+     * @group TC-068
+     */
+    #[Group('TC-068')]
+    public function test_a_wrong_password_never_rehashes(): void
+    {
+        $this->configure(['rehash_on_login' => true, 'wordpress_version' => '6.8']);
+
+        $this->assertFalse((new AuthUserProvider)->validateCredentials(User::findOrFail(1), ['password' => 'wrong']));
+
+        $this->assertSame(self::phpass('ada-pass'), $this->storedPass(1));
+    }
+
+    /**
+     * @group TC-068
+     */
+    #[Group('TC-068')]
+    public function test_forced_rehash_runs_even_when_rehash_on_login_is_off(): void
+    {
+        $this->configure(['rehash_on_login' => false, 'wordpress_version' => '6.8']);
+
+        (new AuthUserProvider)->rehashPasswordIfRequired(User::findOrFail(1), ['password' => 'ada-pass'], true);
+
+        $this->assertStringStartsWith('$wp$2y$', $this->storedPass(1));
+        $this->assertTrue((new WordPressHasher)->check('ada-pass', $this->storedPass(1)));
+    }
+
+    /**
+     * @group TC-068
+     */
+    #[Group('TC-068')]
+    public function test_rehash_with_a_wrong_password_does_nothing(): void
+    {
+        $this->configure(['wordpress_version' => '6.8']);
+
+        (new AuthUserProvider)->rehashPasswordIfRequired(User::findOrFail(1), ['password' => 'wrong'], true);
+        (new AuthUserProvider)->rehashPasswordIfRequired(User::findOrFail(1), ['password' => null], true);
+
+        $this->assertSame(self::phpass('ada-pass'), $this->storedPass(1));
+    }
+
+    /**
+     * @group TC-068
+     */
+    #[Group('TC-068')]
+    public function test_a_phpass_site_keeps_its_phpass_hash(): void
+    {
+        $this->configure(['rehash_on_login' => true, 'wordpress_version' => '6.4']);
+
+        $this->assertTrue((new AuthUserProvider)->validateCredentials(User::findOrFail(1), ['password' => 'ada-pass']));
+
+        $this->assertSame(self::phpass('ada-pass'), $this->storedPass(1));
+    }
+
+    /**
+     * @group TC-068
+     */
+    #[Group('TC-068')]
+    public function test_rehash_writes_only_the_password_columns(): void
+    {
+        $this->configure(['rehash_on_login' => true, 'wordpress_version' => '6.8']);
+        $this->connection()->table('users')->where('ID', 1)->update(['user_activation_key' => 'pending-reset']);
+        $user = User::findOrFail(1);
+        $user->display_name = 'Unsaved Change';
+
+        $this->connection()->enableQueryLog();
+        $this->assertTrue((new AuthUserProvider)->validateCredentials($user, ['password' => 'ada-pass']));
+
+        $updates = array_values(array_filter(
+            $this->connection()->getQueryLog(),
+            static fn (array $entry): bool => preg_match('/^\s*update\s+"?wp_users"?/i', $entry['query']) === 1
+        ));
+
+        $this->assertCount(1, $updates);
+        $this->assertStringContainsString('user_pass', $updates[0]['query']);
+        $this->assertStringContainsString('user_activation_key', $updates[0]['query']);
+        $this->assertStringNotContainsString('display_name', $updates[0]['query']);
+
+        $row = $this->connection()->table('users')->where('ID', 1)->first();
+        $this->assertNotNull($row);
+        $this->assertSame('', $row->display_name);
+        $this->assertSame('', $row->user_activation_key);
+
+        // The model keeps the new hash as saved and the app's own change as pending.
+        $this->assertSame($this->storedPass(1), $user->getAuthPassword());
+        $this->assertFalse($user->isDirty('user_pass'));
+        $this->assertTrue($user->isDirty('display_name'));
+    }
+
+    /**
+     * @group TC-068
+     */
+    #[Group('TC-068')]
+    public function test_rehash_twice_is_harmless(): void
+    {
+        $this->configure(['rehash_on_login' => true, 'wordpress_version' => '6.8']);
+        $provider = new AuthUserProvider;
+        $user = User::findOrFail(1);
+
+        $this->assertTrue($provider->validateCredentials($user, ['password' => 'ada-pass']));
+        $first = $this->storedPass(1);
+        $provider->rehashPasswordIfRequired($user, ['password' => 'ada-pass']);
+
+        $this->assertSame($first, $this->storedPass(1));
+    }
+
+    public function test_a_model_that_is_not_a_user_is_refused(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage(stdClass::class);
+
+        new AuthUserProvider(['model' => stdClass::class]);
+    }
+
+    public function test_a_model_class_that_does_not_exist_is_refused(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+
+        new AuthUserProvider(['model' => 'App\\Models\\Missing']);
+    }
+
+    public function test_a_user_subclass_is_used_for_lookups(): void
+    {
+        $provider = new AuthUserProvider(['model' => ProviderTestUser::class]);
+
+        $this->assertInstanceOf(ProviderTestUser::class, $provider->retrieveByCredentials(['email' => 'ada@example.com']));
+        $this->assertInstanceOf(ProviderTestUser::class, $provider->retrieveById(1));
+    }
+
+    public function test_the_subclass_query_scopes_apply(): void
+    {
+        $provider = new AuthUserProvider(['model' => ProviderTestEditorsOnly::class]);
+
+        $this->assertNull($provider->retrieveByCredentials(['email' => 'ada@example.com']));
+        $this->assertNull($provider->retrieveById(1));
+        $this->assertSame(4, $this->idOf($provider->retrieveById(4)));
+    }
+}
+
+class ProviderTestUser extends User {}
+
+class ProviderTestEditorsOnly extends User
+{
+    protected static function booted(): void
+    {
+        static::addGlobalScope('xavier', static function ($query): void {
+            $query->where('user_login', 'xavier');
+        });
+    }
+}
