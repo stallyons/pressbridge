@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Stallyons\PressBridge\Model;
 
+use Illuminate\Database\QueryException;
 use Stallyons\PressBridge\Model;
 use Stallyons\PressBridge\Support\Serialization;
 
@@ -49,6 +50,8 @@ class Option extends Model
      * Create an option, storing the value the way WordPress does.
      *
      * @param  string|null  $autoload  written only when given, otherwise the column default applies
+     *
+     * @throws QueryException when the name already exists (unique key)
      */
     public static function add(string $key, mixed $value, ?string $autoload = null): static
     {

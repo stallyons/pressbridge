@@ -78,5 +78,9 @@ class OptionTest extends IntegrationTestCase
 
         $this->assertSame(['a' => [1, 2]], Option::get('pb_added_option'));
         $this->assertSame(serialize(['a' => [1, 2]]), Capsule::connection('wordpress')->table('options')->where('option_name', 'pb_added_option')->value('option_value'));
+
+        Capsule::connection('wordpress')->rollBack();
+
+        $this->assertNull(Option::get('pb_added_option'));
     }
 }

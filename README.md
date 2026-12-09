@@ -702,7 +702,7 @@ Option::add('my_settings', ['enabled' => true]);   // stored the way WordPress s
 Option::add('my_flag', 'x', 'no');                 // optional autoload value
 ```
 
-Serialized values are unserialized for you; objects are never instantiated. `autoload` is written only when you pass it, so the column default applies (WordPress changed its accepted values in 6.6, so check your site's before passing one).
+Serialized values are unserialized for you; objects are never instantiated. `autoload` is written only when you pass it, so the column default applies (WordPress changed its accepted values in 6.6, so check your site's before passing one). `add()` throws `Illuminate\Database\QueryException` when the name already exists (unique key).
 
 ### Several WordPress databases
 

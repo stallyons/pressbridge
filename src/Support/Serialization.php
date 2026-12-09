@@ -122,7 +122,7 @@ final class Serialization
     }
 
     /**
-     * A value in the string form WordPress writes to a meta_value column.
+     * A value in the string form WordPress writes to a meta or option value column.
      *
      * @throws InvalidArgumentException for closures, resources and other values PHP cannot serialize
      */
@@ -146,14 +146,14 @@ final class Serialization
         }
 
         if ($value instanceof Closure || is_resource($value) || (! is_array($value) && ! is_object($value))) {
-            throw new InvalidArgumentException(sprintf('A %s cannot be stored as meta.', get_debug_type($value)));
+            throw new InvalidArgumentException(sprintf('A %s cannot be stored in the database.', get_debug_type($value)));
         }
 
         try {
             return serialize($value);
         } catch (Throwable $e) {
             throw new InvalidArgumentException(
-                sprintf('A %s cannot be stored as meta: %s', get_debug_type($value), $e->getMessage()),
+                sprintf('A %s cannot be stored in the database: %s', get_debug_type($value), $e->getMessage()),
                 0,
                 $e
             );
