@@ -77,7 +77,9 @@ class PressBridgeHashEvidenceTest extends TestCase
 
             $fresh = (new WordPressHasher($row['format']))->make($row['plain']);
             $this->assertSame($hasher->info($fresh)['algo'], $hasher->info($row['hash'])['algo'], $row['label']);
-            $len = $row['format'] === 'phpass' ? 4 : 10;
+            // The bcrypt cost (two digits after "$wp$2y$") follows PHP's default, which is 10 before
+            // PHP 8.4 and 12 from it, so it is left out of the comparison.
+            $len = $row['format'] === 'phpass' ? 4 : 7;
             $this->assertSame(substr($fresh, 0, $len), substr($row['hash'], 0, $len), $row['label']);
             $this->assertSame(strlen($fresh), strlen($row['hash']), $row['label']);
         }
