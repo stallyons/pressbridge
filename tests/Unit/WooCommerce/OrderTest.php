@@ -1121,7 +1121,7 @@ class OrderTest extends TestCase
     }
 
     /**
-     * Review focus: no address rows, or no address meta, gives every key
+     * No address rows, or no address meta, gives every key
      * null and no exception.
      *
      * @group TC-106
@@ -1334,7 +1334,7 @@ class OrderTest extends TestCase
     }
 
     /**
-     * Review focus: a site's items and addresses come from its own tables.
+     * A site's items and addresses come from its own tables.
      *
      * @group TC-106
      */
@@ -1393,7 +1393,7 @@ class OrderTest extends TestCase
     }
 
     /**
-     * Review focus: two connections, one with the order tables and one
+     * Two connections, one with the order tables and one
      * with posts, each read through its own store.
      *
      * @group TC-103

@@ -28,7 +28,12 @@ use Illuminate\Database\Query\Builder as QueryBuilder;
  * (numerically on MySQL and SQLite), while loading compares strings; the
  * two agree on the canonical integers WooCommerce stores.
  *
- * @internal
+ * An eager load binds the parents' keys twice (in the row filter and in the
+ * selected meta value), so very large eager loads (tens of thousands of
+ * parents) should be split with chunkById() to stay within the database's
+ * limit on bound values.
+ *
+ * It is not a HasMany: it reads, and has no create(), save() or make().
  *
  * @template TRelatedModel of Model
  * @template TDeclaringModel of Model

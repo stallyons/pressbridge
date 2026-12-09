@@ -211,8 +211,8 @@ class CustomerTest extends TestCase
     }
 
     /**
-     * Review focus: each customer gets exactly their orders, one with no
-     * orders an empty collection, and no matching column leaks out.
+     * Each customer gets exactly their orders, one with no orders an empty
+     * collection, and no matching column leaks out.
      *
      * @dataProvider stores
      */
@@ -316,8 +316,8 @@ class CustomerTest extends TestCase
     }
 
     /**
-     * Review focus: a site's customer orders come from that site's order
-     * tables, whatever storage the main site uses.
+     * A customer model whose table prefix is set explicitly reads that
+     * site's order tables, whatever storage the main site uses.
      */
     public function test_a_multisite_prefix_reads_its_own_orders(): void
     {
@@ -419,6 +419,36 @@ class CustomerTest extends TestCase
         $this->assertSame('San Francisco', $array['billing_address']['city']);
         $this->assertArrayHasKey('shipping_address', $array);
         $this->assertArrayNotHasKey('user_pass', $array);
+    }
+
+    // Lists of orders with their customers
+
+    /**
+     * Orders listed with their details, items and customers (with the
+     * customers' meta) serialize without another query.
+     *
+     * @dataProvider stores
+     */
+    #[DataProvider('stores')]
+    public function test_orders_with_items_and_customer_meta_serialize_without_queries(string $storage): void
+    {
+        $this->sampleOrders($storage);
+        $this->userMeta(16, 'billing_city', 'San Francisco');
+        $this->userMeta(16, '_order_count', '3');
+        $this->db()->table('woocommerce_order_items')->insert(['order_item_id' => 1, 'order_item_name' => 'PB Simple Shirt', 'order_item_type' => 'line_item', 'order_id' => 59]);
+        $this->db()->table('woocommerce_order_itemmeta')->insert(['order_item_id' => 1, 'meta_key' => '_line_total', 'meta_value' => '27']);
+
+        $orders = Order::query()->withDetails()->with(['items', 'customer.meta'])->get();
+        Eloquent::preventLazyLoading();
+
+        $this->assertSame(0, $this->queries(function () use ($orders): void {
+            $array = $orders->keyBy(static fn (Order $order): int => (int) $order->getKey())->toArray();
+
+            $this->assertSame('San Francisco', $array[59]['customer']['billing_address']['city']);
+            $this->assertSame(3, $array[59]['customer']['order_count']);
+            $this->assertSame('27.00', $array[59]['items'][0]['line_total']);
+            $this->assertNull($array[63]['customer']);
+        }));
     }
 
     // The order's customer
