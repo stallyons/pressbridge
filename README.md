@@ -14,7 +14,7 @@ Posts, pages, meta, taxonomies, users, comments, menus and WooCommerce (includin
 <img src="https://img.shields.io/badge/Laravel-9%20%E2%86%92%2013-FF2D20?style=flat-square&logo=laravel&logoColor=white" alt="Laravel 9 to 13">
 <img src="https://img.shields.io/badge/WordPress-4.4%20%E2%86%92%207.1-21759B?style=flat-square&logo=wordpress&logoColor=white" alt="WordPress 4.4 to 7.1">
 <img src="https://img.shields.io/badge/WooCommerce-HPOS%20ready-96588A?style=flat-square&logo=woocommerce&logoColor=white" alt="WooCommerce HPOS ready">
-<a href="LICENSE"><img src="https://img.shields.io/packagist/l/stallyons/pressbridge?style=flat-square" alt="License: MIT"></a>
+<a href="LICENSE"><img src="https://img.shields.io/github/license/stallyons/pressbridge?style=flat-square" alt="License: MIT"></a>
 <a href="CONTRIBUTING.md"><img src="https://img.shields.io/badge/PRs-welcome-brightgreen?style=flat-square" alt="PRs welcome"></a>
 </p>
 
