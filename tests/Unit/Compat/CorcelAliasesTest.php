@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Stallyons\PressBridge\Tests\Unit\Compat;
 
+use Composer\InstalledVersions;
 use Corcel\Corcel;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
@@ -99,6 +100,68 @@ class CorcelAliasesTest extends TestCase
     public function test_corcel_is_not_installed_in_this_repository(): void
     {
         $this->assertFalse(CorcelAliases::corcelInstalled());
+    }
+
+    /**
+     * @param  list<string>  $packages
+     */
+    private static function pretendInstalled(array $packages): void
+    {
+        $versions = [];
+        foreach ($packages as $package) {
+            $versions[$package] = ['pretty_version' => '9.0.0', 'version' => '9.0.0.0', 'reference' => null, 'type' => 'library', 'install_path' => '', 'aliases' => [], 'dev_requirement' => false];
+        }
+
+        InstalledVersions::reload([
+            'root' => ['name' => 'app/app', 'pretty_version' => '1.0.0', 'version' => '1.0.0.0', 'reference' => null, 'type' => 'project', 'install_path' => '', 'aliases' => [], 'dev' => true],
+            'versions' => $versions,
+        ]);
+    }
+
+    private static function vendorDirWith(string $package): string
+    {
+        $vendor = sys_get_temp_dir().'/pressbridge-vendor-'.bin2hex(random_bytes(6));
+        mkdir($vendor.'/'.$package, 0777, true);
+
+        return $vendor;
+    }
+
+    /**
+     * @runInSeparateProcess
+     */
+    #[RunInSeparateProcess]
+    public function test_corcel_counts_as_installed_when_composer_reports_jgrossi_corcel(): void
+    {
+        self::pretendInstalled(['jgrossi/corcel']);
+
+        $this->assertTrue(CorcelAliases::corcelInstalled());
+        $this->assertFalse(CorcelAliases::register());
+    }
+
+    /**
+     * @runInSeparateProcess
+     */
+    #[RunInSeparateProcess]
+    public function test_the_old_corcel_corcel_path_does_not_count(): void
+    {
+        self::pretendInstalled(['corcel/corcel']);
+
+        $this->assertFalse(CorcelAliases::corcelInstalled());
+    }
+
+    public function test_the_vendor_folder_fallback_looks_for_jgrossi_corcel(): void
+    {
+        $current = self::vendorDirWith('jgrossi/corcel');
+        $old = self::vendorDirWith('corcel/corcel');
+
+        try {
+            $this->assertTrue(CorcelAliases::installedInVendorDir($current));
+            $this->assertFalse(CorcelAliases::installedInVendorDir($old));
+        } finally {
+            foreach ([$current.'/jgrossi/corcel', $current.'/jgrossi', $current, $old.'/corcel/corcel', $old.'/corcel', $old] as $dir) {
+                rmdir($dir);
+            }
+        }
     }
 
     public function test_the_detector_seam_overrides_detection_until_reset(): void

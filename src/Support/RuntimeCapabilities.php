@@ -12,6 +12,8 @@ use WeakMap;
  * role and user grants: from wp-config.php constants, server checks and
  * whether the site belongs to a network. PressBridge has no WordPress
  * runtime, so these are denied (see HasRoles::capabilities()).
+ *
+ * @internal
  */
 final class RuntimeCapabilities
 {

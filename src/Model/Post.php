@@ -386,6 +386,11 @@ class Post extends Model
         static::$postTypes[$type] = self::checkPostClass($class);
     }
 
+    /**
+     * Forgets every post type class registered with registerPostType().
+     * Types listed under post_types in the config still load as their
+     * classes.
+     */
     public static function clearRegisteredPostTypes(): void
     {
         static::$postTypes = [];

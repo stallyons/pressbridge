@@ -145,6 +145,7 @@ class CorcelAliasesProviderTest extends TestCase
 
         $this->assertFalse(class_exists('Corcel\Model\Post'));
         $this->assertSame([self::WARNING], self::$warnings);
+        $this->assertStringContainsString('Remove jgrossi/corcel ', self::WARNING);
 
         $this->expectException(InvalidArgumentException::class);
         Auth::createUserProvider('legacy');

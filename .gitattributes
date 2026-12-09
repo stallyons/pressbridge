@@ -9,6 +9,7 @@
 /.gitattributes     export-ignore
 /.gitignore         export-ignore
 /phpunit.xml*       export-ignore
+/phpunit-9.xml*     export-ignore
 /phpstan*           export-ignore
 /pint.json          export-ignore
 /CHANGELOG.md       export-ignore

@@ -14,14 +14,26 @@ use Stallyons\PressBridge\Laravel\Auth\ApplicationPasswordGuard;
 use Stallyons\PressBridge\Laravel\Auth\AuthUserProvider;
 use Stallyons\PressBridge\Laravel\Console\DoctorCommand;
 
+/**
+ * Wires PressBridge into Laravel; auto-discovered, so apps never list it.
+ * It merges config/pressbridge.php over the package defaults (or reads
+ * config/corcel.php when that is the only file), adds the "pressbridge" auth
+ * provider driver and the "pressbridge-app-password" guard, registers the
+ * Corcel aliases when compat.corcel_aliases is on, and, in the console, the
+ * pressbridge:doctor command and the pressbridge-config publish tag.
+ */
 class PressBridgeServiceProvider extends ServiceProvider
 {
-    public const CORCEL_INSTALLED_WARNING = 'PressBridge: Corcel is installed, so Corcel class aliases were not registered. Remove corcel/corcel or turn compat.corcel_aliases off.';
+    public const CORCEL_INSTALLED_WARNING = 'PressBridge: Corcel is installed, so Corcel class aliases were not registered. Remove jgrossi/corcel or turn compat.corcel_aliases off.';
 
     private bool $usingCorcelConfig = false;
 
     private bool $corcelAliasesSkipped = false;
 
+    /**
+     * Registers the Corcel aliases and auth drivers, then merges the config
+     * over the package defaults. With a cached config, the merge is skipped.
+     */
     public function register(): void
     {
         // Before the cached-config return: the aliases are needed either way.
@@ -42,6 +54,10 @@ class PressBridgeServiceProvider extends ServiceProvider
         ));
     }
 
+    /**
+     * In the console only: offers the config for publishing, adds the doctor
+     * command and logs the Corcel warnings.
+     */
     public function boot(): void
     {
         if (! $this->app->runningInConsole()) {

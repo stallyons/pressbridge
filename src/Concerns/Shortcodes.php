@@ -42,6 +42,10 @@ trait Shortcodes
         self::$shortcodes[$tag] = $handler;
     }
 
+    /**
+     * Drops the runtime handler for a tag. A handler for it in the
+     * `shortcodes` config applies again; with none, the tag is left as written.
+     */
     public static function removeShortcode(string $tag): void
     {
         unset(self::$shortcodes[$tag]);

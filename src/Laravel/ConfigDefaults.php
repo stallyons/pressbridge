@@ -6,6 +6,8 @@ namespace Stallyons\PressBridge\Laravel;
 
 /**
  * Fills in the package defaults that a user's config file leaves out.
+ *
+ * @internal
  */
 final class ConfigDefaults
 {

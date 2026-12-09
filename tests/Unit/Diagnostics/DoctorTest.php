@@ -485,7 +485,7 @@ class DoctorTest extends TestCase
         $check = $this->check((new Doctor)->run(), 'Corcel aliases');
 
         $this->assertSame(Check::WARN, $check->status());
-        $this->assertSame('on, but corcel/corcel is installed', $check->detail());
+        $this->assertSame('on, but jgrossi/corcel is installed', $check->detail());
     }
 
     public function test_a_report_passes_only_without_failures(): void

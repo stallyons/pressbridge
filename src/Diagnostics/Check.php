@@ -18,12 +18,18 @@ final class Check
 
     public const INFO = 'info';
 
+    /**
+     * @param  string  $status  one of Check::OK, WARN, FAIL or INFO
+     */
     public function __construct(
         private string $name,
         private string $status,
         private string $detail
     ) {}
 
+    /**
+     * What was checked, such as "Connection" or "Password hashes".
+     */
     public function name(): string
     {
         return $this->name;
@@ -37,6 +43,9 @@ final class Check
         return $this->status;
     }
 
+    /**
+     * What was found, in one line, safe to paste into a bug report.
+     */
     public function detail(): string
     {
         return $this->detail;

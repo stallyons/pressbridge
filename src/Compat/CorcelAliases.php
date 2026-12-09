@@ -51,13 +51,16 @@ final class CorcelAliases
         'corcel\\woocommerce\\traits\\addressestrait' => null,
     ];
 
+    private const CORCEL_PACKAGE = 'jgrossi/corcel';
+
     private static bool $registered = false;
 
     private static ?Closure $detector = null;
 
     /**
      * Start aliasing Corcel class names. Returns false, and registers
-     * nothing, when corcel/corcel itself is installed. Safe to call again.
+     * nothing, when Corcel itself (jgrossi/corcel) is installed. Safe to
+     * call again.
      */
     public static function register(): bool
     {
@@ -107,8 +110,9 @@ final class CorcelAliases
     }
 
     /**
-     * Whether the corcel/corcel package is installed. Never autoloads a
-     * Corcel class, which would trigger the aliases.
+     * Whether Corcel is installed. Its Composer package is jgrossi/corcel
+     * (its add-ons are corcel/acf and corcel/woocommerce). Never autoloads
+     * a Corcel class, which would trigger the aliases.
      */
     public static function corcelInstalled(): bool
     {
@@ -117,16 +121,26 @@ final class CorcelAliases
         }
 
         if (class_exists(InstalledVersions::class)) {
-            return InstalledVersions::isInstalled('corcel/corcel');
+            return InstalledVersions::isInstalled(self::CORCEL_PACKAGE);
         }
 
         if (class_exists(ClassLoader::class, false)) {
             $file = (new ReflectionClass(ClassLoader::class))->getFileName();
 
-            return $file !== false && is_dir(dirname($file, 2).'/corcel/corcel');
+            return $file !== false && self::installedInVendorDir(dirname($file, 2));
         }
 
         return false;
+    }
+
+    /**
+     * Whether Corcel's package folder exists in a Composer vendor folder.
+     *
+     * @internal
+     */
+    public static function installedInVendorDir(string $vendorDir): bool
+    {
+        return is_dir($vendorDir.'/'.self::CORCEL_PACKAGE);
     }
 
     /**

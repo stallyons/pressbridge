@@ -74,11 +74,12 @@ return [
         'allow' => [],
     ],
 
+    // Reserved for 2.1 (ACF); not read yet.
     'acf' => [
-        // Make the ACF field reader available on models.
+        // From 2.1: makes the ACF field reader available on models.
         'enabled' => true,
 
-        // Folders holding ACF local JSON field-group files.
+        // From 2.1: folders holding ACF local JSON field-group files.
         'json_paths' => [],
     ],
 
@@ -90,14 +91,16 @@ return [
         'order_storage' => 'auto',
     ],
 
+    // Reserved for 2.1 (block rendering); not read yet.
     'blocks' => [
-        // Your own block renderers, for example
+        // From 2.1: your own block renderers, for example
         // 'core/latest-posts' => App\Blocks\LatestPosts::class.
         'renderers' => [],
     ],
 
+    // Reserved for 2.1 (rendered content); not read yet.
     'content' => [
-        // The steps used to build rendered post content, in order.
+        // From 2.1: the steps used to build rendered post content, in order.
         'pipeline' => ['blocks', 'shortcodes', 'autop'],
     ],
 

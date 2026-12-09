@@ -35,6 +35,9 @@ class TermNotFound extends InvalidArgumentException
         return $exception;
     }
 
+    /**
+     * The taxonomy the missing terms were looked up in, such as "post_tag".
+     */
     public function taxonomy(): string
     {
         return $this->taxonomy;

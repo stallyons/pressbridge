@@ -3,7 +3,7 @@
 - Status: Accepted (2026-12-08)
 
 ## Context
-The founder requires support from Laravel 5.1 to 13:
+The project supports Laravel 5.1 to 13:
 - Laravel 5.1 needs PHP 5.5.9, while Laravel 13 needs PHP 8.3+.
 - Illuminate APIs changed across that range (e.g. `$dates` removed in Laravel 10, string/array helpers removed in Laravel 6).
 
