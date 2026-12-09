@@ -137,7 +137,7 @@ class WordPressRoundTripTest extends TestCase
         $this->assertSame('2026-03-01 04:30:00', $expectedGmt);
         $this->assertSame($expectedGmt, $theirs['post_date_gmt']);
 
-        $listed = $this->wp->json(['post', 'list', '--post__in='.$post->getKey(), '--post_type=post', '--post_status=publish', '--fields=ID,post_name']);
+        $listed = $this->wp->json(['post', 'list', '--post__in='.$post->getKey(), '--ignore_sticky_posts=1', '--post_type=post', '--post_status=publish', '--fields=ID,post_name']);
         $this->assertSame([['ID' => (int) $post->getKey(), 'post_name' => (string) $ours['post_name']]], $listed, 'WordPress does not list the new post as published.');
     }
 
