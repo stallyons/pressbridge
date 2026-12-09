@@ -17,7 +17,7 @@ class PressBridgeHashEvidenceTest extends TestCase
 {
     private const SHAPES = [
         'phpass' => '/^\$P\$B[.\/0-9A-Za-z]{30}$/',
-        'wp-bcrypt' => '/^\$wp\$2y\$\d\d\$/',
+        'wp-bcrypt' => '/^\$wp\$2y\$\d\d\$[.\/0-9A-Za-z]{53}$/',
     ];
 
     /**
@@ -67,12 +67,22 @@ class PressBridgeHashEvidenceTest extends TestCase
     public function test_the_input_rows_verify_and_have_the_shape_make_writes(): void
     {
         $hasher = new WordPressHasher;
+        $formats = [];
 
         foreach ($this->inputRows() as $row) {
+            $formats[$row['format']] = true;
             $this->assertTrue($hasher->check($row['plain'], $row['hash']), $row['label']);
             $this->assertArrayHasKey($row['format'], self::SHAPES, $row['label']);
             $this->assertMatchesRegularExpression(self::SHAPES[$row['format']], $row['hash'], $row['label']);
+
+            $fresh = (new WordPressHasher($row['format']))->make($row['plain']);
+            $this->assertSame($hasher->info($fresh)['algo'], $hasher->info($row['hash'])['algo'], $row['label']);
+            $len = $row['format'] === 'phpass' ? 4 : 10;
+            $this->assertSame(substr($fresh, 0, $len), substr($row['hash'], 0, $len), $row['label']);
+            $this->assertSame(strlen($fresh), strlen($row['hash']), $row['label']);
         }
+
+        $this->assertEqualsCanonicalizing(['phpass', 'wp-bcrypt'], array_keys($formats));
     }
 
     /**

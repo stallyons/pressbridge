@@ -8,7 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 Work towards **2.0.0** (Laravel 9–13, PHP 8.0–8.5).
 
 ### Added
-- Automatic password hash format: new hashes use `$wp$2y$` only when the site is known to run WordPress 6.8+, otherwise phpass (`pressbridge.auth.hash_format`, `pressbridge.auth.wordpress_version`). `User` hashes `password` and `user_pass` on assignment (an existing well-formed hash is kept), adds `checkPassword()` and `passwordNeedsRehash()`, and allows mass assignment of its user columns.
+- Automatic password hash format: new hashes use `$wp$2y$` only when the site is known to run WordPress 6.8+, otherwise phpass (`pressbridge.auth.hash_format`, `pressbridge.auth.wordpress_version`). `User` hashes `password` and `user_pass` on assignment (an existing well-formed hash is kept), adds `checkPassword()` and `passwordNeedsRehash()`, and allows mass assignment of its user columns (`user_login`, `user_nicename`, `user_email`, `user_url`, `display_name`, `password`, `login`, `email`, `slug`, `url`; not `user_pass`). `PasswordService::makeHash()` now follows the same rule and may write `$wp$2y$`, where Corcel always wrote phpass.
 - `WordPressHasher` (verifies WordPress 6.8+ `$wp$2y$` bcrypt, bcrypt, Argon2, phpass and MD5; writes phpass or `$wp$2y$`; `needsRehash()`) and the Corcel-compatible `PasswordService`. The `hautelook/phpass` dependency is gone.
 - Package scaffold: Composer manifest, README, Moving from Corcel guide, ADRs 0001–0004, CI workflows.
 - Branching and versioning: `develop` for ongoing work, `main` for tagged releases (Semantic Versioning).

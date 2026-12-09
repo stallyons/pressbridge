@@ -6,6 +6,8 @@ namespace Stallyons\PressBridge\Tests\Unit\Services;
 
 use Illuminate\Config\Repository;
 use Illuminate\Container\Container;
+use Illuminate\Database\Capsule\Manager;
+use Illuminate\Database\Eloquent\Model;
 use Stallyons\PressBridge\Database;
 use Stallyons\PressBridge\Hashing\HashFormat;
 use Stallyons\PressBridge\Hashing\WordPressHasher;
@@ -38,6 +40,21 @@ class PasswordServiceTest extends TestCase
 
         $this->assertTrue($service->check('pb', $hash));
         $this->assertFalse($service->check('no', $hash));
+    }
+
+    public function test_without_a_configured_connection_it_writes_phpass(): void
+    {
+        Database::reset();
+        $capsule = new Manager;
+        $capsule->addConnection(['driver' => 'sqlite', 'database' => ':memory:'], 'elsewhere');
+        $capsule->bootEloquent();
+        HashFormat::flush();
+
+        try {
+            $this->assertStringStartsWith('$P$', (new PasswordService)->makeHash('pb'));
+        } finally {
+            Model::unsetConnectionResolver();
+        }
     }
 
     public function test_without_a_hasher_it_follows_the_resolved_format(): void

@@ -32,7 +32,7 @@ final class HashFormat
     /**
      * The format for new hashes in the model's users table.
      *
-     * @return self::FORMAT_*|string
+     * @return WordPressHasher::FORMAT_*|string
      */
     public static function for(Model $model): string
     {
@@ -102,9 +102,16 @@ final class HashFormat
             return false;
         }
 
-        $connection = $model->getConnection();
+        try {
+            $connection = $model->getConnection();
+        } catch (InvalidArgumentException $e) {
+            // The users connection is not configured (older Illuminate throws this exact class,
+            // newer ones a subclass): there is nothing to look at.
+            return false;
+        }
+
         $prefix = $model instanceof PressBridgeModel ? $model->getTablePrefix() : $connection->getTablePrefix();
-        $key = $connection->getName()."\0".$prefix;
+        $key = $connection->getName()."\0".$connection->getDatabaseName()."\0".$prefix;
 
         if (isset(self::$wpBcryptSites[$key])) {
             return true;

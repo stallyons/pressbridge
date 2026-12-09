@@ -68,7 +68,7 @@ class UserPasswordTest extends TestCase
     #[Group('TC-056')]
     public function test_create_with_a_plain_user_pass_stores_a_phpass_hash_on_an_old_site(): void
     {
-        $user = User::create(['user_login' => 'a', 'user_pass' => 'secret']);
+        $user = User::create(['user_login' => 'a', 'password' => 'secret']);
 
         $stored = $this->stored((int) $user->ID);
         $this->assertStringStartsWith('$P$', $stored);
@@ -84,7 +84,7 @@ class UserPasswordTest extends TestCase
     {
         $this->configure(['wordpress_version' => '6.8']);
 
-        $user = User::create(['user_login' => 'a', 'user_pass' => 'secret']);
+        $user = User::create(['user_login' => 'a', 'password' => 'secret']);
 
         $this->assertStringStartsWith('$wp$2y$', $this->stored((int) $user->ID));
         $this->assertTrue($user->checkPassword('secret'));
@@ -179,7 +179,7 @@ class UserPasswordTest extends TestCase
 
     public function test_check_password_runs_no_query(): void
     {
-        $user = User::create(['user_login' => 'a', 'user_pass' => 'secret']);
+        $user = User::create(['user_login' => 'a', 'password' => 'secret']);
         $found = User::findOrFail($user->ID);
         $connection = $this->capsule->getConnection('wordpress');
         $connection->enableQueryLog();
@@ -241,7 +241,7 @@ class UserPasswordTest extends TestCase
 
     public function test_save_of_an_existing_user_keeps_a_hash_it_did_not_touch(): void
     {
-        $user = User::create(['user_login' => 'a', 'user_pass' => 'secret']);
+        $user = User::create(['user_login' => 'a', 'password' => 'secret']);
         $before = $this->stored((int) $user->ID);
 
         $found = User::findOrFail($user->ID);
@@ -253,7 +253,7 @@ class UserPasswordTest extends TestCase
 
     public function test_changing_the_password_of_an_existing_user_hashes_it(): void
     {
-        $user = User::create(['user_login' => 'a', 'user_pass' => 'secret']);
+        $user = User::create(['user_login' => 'a', 'password' => 'secret']);
 
         $found = User::findOrFail($user->ID);
         $found->password = 'changed';
@@ -267,7 +267,7 @@ class UserPasswordTest extends TestCase
     public function test_a_phpass_user_needs_rehash_under_wp_bcrypt_format(): void
     {
         $this->configure(['hash_format' => 'phpass']);
-        $user = User::create(['user_login' => 'a', 'user_pass' => 'secret']);
+        $user = User::create(['user_login' => 'a', 'password' => 'secret']);
         $this->assertFalse($user->passwordNeedsRehash());
 
         $this->configure(['hash_format' => 'wp-bcrypt']);
@@ -298,5 +298,11 @@ class UserPasswordTest extends TestCase
 
         $this->assertArrayNotHasKey('user_pass', $user->toArray());
         $this->assertArrayNotHasKey('password', $user->toArray());
+    }
+
+    public function test_user_pass_is_not_mass_assignable(): void
+    {
+        $this->assertFalse((new User)->isFillable('user_pass'));
+        $this->assertTrue((new User)->isFillable('password'));
     }
 }

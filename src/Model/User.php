@@ -68,7 +68,7 @@ class User extends Model
 
     /** @var list<string> */
     protected $fillable = [
-        'user_login', 'user_pass', 'user_nicename', 'user_email', 'user_url', 'display_name', 'password',
+        'user_login', 'user_nicename', 'user_email', 'user_url', 'display_name', 'password',
         'login', 'email', 'slug', 'url',
     ];
 

@@ -72,9 +72,9 @@ class HashFormatFixtureTest extends IntegrationTestCase
     }
 
     /**
-     * @group TC-065
+     * @group TC-067
      */
-    #[Group('TC-065')]
+    #[Group('TC-067')]
     public function test_a_site_with_wp_bcrypt_hashes_gets_wp_bcrypt(): void
     {
         $this->open('7.1');
@@ -113,7 +113,7 @@ class HashFormatFixtureTest extends IntegrationTestCase
     {
         $this->open('7.1');
 
-        $user = User::create(['user_login' => 'pbnew', 'user_email' => 'pbnew@pressbridge.test', 'user_pass' => 'pb-secret']);
+        $user = User::create(['user_login' => 'pbnew', 'user_email' => 'pbnew@pressbridge.test', 'password' => 'pb-secret']);
 
         $stored = (string) $this->db()->table('users')->where('user_login', 'pbnew')->value('user_pass');
 
@@ -131,7 +131,7 @@ class HashFormatFixtureTest extends IntegrationTestCase
     {
         $this->open('6.4');
 
-        User::create(['user_login' => 'pbnew', 'user_email' => 'pbnew@pressbridge.test', 'user_pass' => 'pb-secret']);
+        User::create(['user_login' => 'pbnew', 'user_email' => 'pbnew@pressbridge.test', 'password' => 'pb-secret']);
 
         $stored = (string) $this->db()->table('users')->where('user_login', 'pbnew')->value('user_pass');
 

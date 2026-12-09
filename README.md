@@ -516,7 +516,7 @@ $hash = $hasher->make('secret');
 $hasher->check('secret', $hash);   // true
 $hasher->needsRehash($hash);       // true when the hash is not in the format this hasher writes
 
-$service = new PasswordService();  // the Corcel-style helper
+$service = new PasswordService();  // the Corcel-style helper; without a hasher, makeHash() follows `auto`
 $hash = $service->makeHash('secret');
 $service->check('secret', $hash);
 ```
@@ -525,7 +525,7 @@ Which format a `User` writes is chosen for you (`pressbridge.auth.hash_format`, 
 
 1. `hash_format` set to `phpass` or `wp-bcrypt`: that format.
 2. `wordpress_version` (a string such as `'6.8'`, never a number: `6.10` would read as `6.1`) of 6.8 or later: `wp-bcrypt`; an earlier version: `phpass`.
-3. Any `$wp$2y$` hash in the users table: `wp-bcrypt`.
+3. Any `$wp$` hash in the users table: `wp-bcrypt`.
 4. Otherwise `phpass`.
 
 ```php
@@ -537,12 +537,14 @@ Which format a `User` writes is chosen for you (`pressbridge.auth.hash_format`, 
 ```
 
 ```php
-$user = User::create(['user_login' => 'jane', 'user_email' => 'jane@example.com', 'user_pass' => 'secret']); // hashed
+$user = User::create(['user_login' => 'jane', 'user_email' => 'jane@example.com', 'password' => 'secret']); // hashed
 $user->password = 'new-secret';           // always hashed
-$user->user_pass = $existingHash;         // a well-formed hash is kept as it is, so imports work
+$user->user_pass = $existingHash;         // for imports: a well-formed hash is kept as it is
 $user->checkPassword('secret');           // true or false, any WordPress format
 $user->passwordNeedsRehash();             // true when the stored hash is not in this site's format
 ```
+
+Pass user input through `password`, which always hashes; `user_pass` is not mass assignable and is meant for importing existing hashes. An invalid `hash_format` throws an `InvalidArgumentException`. A site downgraded below 6.8, or restored from an older backup, keeps `$wp$` rows that hold `auto` on wp-bcrypt: set `wordpress_version` or `hash_format` to `phpass` there.
 
 WordPress 6.8 and later upgrade phpass hashes to `$wp$2y$` at the user's next login.
 

@@ -220,6 +220,36 @@ class HashFormatTest extends TestCase
         $this->assertSame(WordPressHasher::FORMAT_PHPASS, HashFormat::for(new User));
     }
 
+    public function test_the_cache_is_isolated_by_database(): void
+    {
+        $dir = sys_get_temp_dir();
+        $a = tempnam($dir, 'pba');
+        $b = tempnam($dir, 'pbb');
+        $this->assertIsString($a);
+        $this->assertIsString($b);
+
+        try {
+            $this->capsule->addConnection(['driver' => 'sqlite', 'database' => $a, 'prefix' => 'wp_'], 'swap');
+            WordPressSchema::create($this->capsule->getConnection('swap')->getPdo());
+            $this->capsule->getConnection('swap')->table('users')->insert(['ID' => 1, 'user_login' => 'a', 'user_pass' => self::WPB]);
+
+            $user = new User;
+            $user->setConnection('swap');
+            $this->assertSame(WordPressHasher::FORMAT_WP_BCRYPT, HashFormat::for($user));
+
+            // Same connection name and prefix, now another database holding no wp-bcrypt row.
+            $this->capsule->getDatabaseManager()->purge('swap');
+            $this->capsule->addConnection(['driver' => 'sqlite', 'database' => $b, 'prefix' => 'wp_'], 'swap');
+            WordPressSchema::create($this->capsule->getConnection('swap')->getPdo());
+
+            $this->assertSame(WordPressHasher::FORMAT_PHPASS, HashFormat::for($user));
+        } finally {
+            $this->capsule->getDatabaseManager()->purge('swap');
+            @unlink($a);
+            @unlink($b);
+        }
+    }
+
     public function test_the_models_own_table_prefix_is_used(): void
     {
         $connection = $this->capsule->getConnection('wordpress');
