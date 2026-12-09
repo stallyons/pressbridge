@@ -83,7 +83,7 @@ class DoctorCommandTest extends TestCase
         [$code, $output] = $this->doctor();
 
         $this->assertSame(1, $code);
-        $this->assertMatchesRegularExpression('/Core tables\s*\|\s*FAIL\s*\|\s*missing: wp_links/', $output);
+        $this->assertMatchesRegularExpression('/Core tables\s*\|\s*FAIL\s*\|\s*missing or unreadable: wp_links/', $output);
     }
 
     public function test_an_unknown_connection_exits_one(): void

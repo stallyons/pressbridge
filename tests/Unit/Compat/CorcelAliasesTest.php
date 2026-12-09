@@ -22,6 +22,7 @@ use Stallyons\PressBridge\PressBridge;
 use Stallyons\PressBridge\Tests\TestCase;
 use Stallyons\PressBridge\Tests\Unit\Compat\Fixtures\LegacyMetaModel;
 use Stallyons\PressBridge\Tests\Unit\Compat\Fixtures\LegacyPost;
+use Stallyons\PressBridge\Tests\Unit\Compat\Fixtures\LegacyTraitMetaModel;
 use Stallyons\PressBridge\WooCommerce\Model\Order;
 
 class CorcelAliasesTest extends TestCase
@@ -41,10 +42,14 @@ class CorcelAliasesTest extends TestCase
             'helper' => ['Corcel\\Corcel', PressBridge::class],
             'service provider' => ['Corcel\\Laravel\\CorcelServiceProvider', PressBridgeServiceProvider::class],
             'meta collection' => ['Corcel\\Model\\Collection\\MetaCollection', MetaCollection::class],
-            'aliases trait' => ['Corcel\\Traits\\AliasesTrait', Aliases::class],
-            'meta trait' => ['Corcel\\Traits\\HasMetaFields', MetaFields::class],
-            'order trait' => ['Corcel\\Traits\\OrderedTrait', OrderScopes::class],
-            'shortcodes trait' => ['Corcel\\Traits\\ShortcodesTrait', Shortcodes::class],
+            'aliases concern' => ['Corcel\\Concerns\\Aliases', Aliases::class],
+            'meta concern' => ['Corcel\\Concerns\\MetaFields', MetaFields::class],
+            'order concern' => ['Corcel\\Concerns\\OrderScopes', OrderScopes::class],
+            'shortcodes concern' => ['Corcel\\Concerns\\Shortcodes', Shortcodes::class],
+            'legacy aliases trait' => ['Corcel\\Traits\\AliasesTrait', Aliases::class],
+            'legacy meta trait' => ['Corcel\\Traits\\HasMetaFields', MetaFields::class],
+            'legacy order trait' => ['Corcel\\Traits\\OrderedTrait', OrderScopes::class],
+            'legacy shortcodes trait' => ['Corcel\\Traits\\ShortcodesTrait', Shortcodes::class],
             'model by prefix' => ['Corcel\\Model\\Post', Post::class],
             'meta by prefix' => ['Corcel\\Model\\Meta\\PostMeta', PostMeta::class],
             'auth by prefix' => ['Corcel\\Laravel\\Auth\\AuthUserProvider', AuthUserProvider::class],
@@ -69,6 +74,8 @@ class CorcelAliasesTest extends TestCase
     {
         return [
             'acf not built' => ['Corcel\\Acf\\AdvancedCustomFields'],
+            'acf concern not built' => ['Corcel\\Concerns\\AdvancedCustomFields'],
+            'timestamps concern not built' => ['Corcel\\Concerns\\CustomTimestamps'],
             'acf trait not built' => ['Corcel\\Traits\\HasAcfFields'],
             'timestamps trait not built' => ['Corcel\\Traits\\TimestampsTrait'],
             'woo addresses trait' => ['Corcel\\WooCommerce\\Traits\\AddressesTrait'],
@@ -139,6 +146,10 @@ class CorcelAliasesTest extends TestCase
         $this->assertContains(MetaFields::class, class_uses(LegacyMetaModel::class));
         $this->assertTrue(method_exists(new LegacyMetaModel, 'getMeta'));
 
+        // Corcel before 7.0 named its traits Corcel\Traits\...
+        $this->assertContains(MetaFields::class, class_uses(LegacyTraitMetaModel::class));
+        $this->assertTrue(method_exists(new LegacyTraitMetaModel, 'getMeta'));
+
         $legacy = new LegacyPost;
         $this->assertInstanceOf(Post::class, $legacy);
         $this->assertInstanceOf(\Corcel\Model\Post::class, $legacy);
@@ -157,6 +168,8 @@ class CorcelAliasesTest extends TestCase
 
         $this->assertFalse(class_exists('Corcel\\Acf\\AdvancedCustomFields'));
         $this->assertFalse(trait_exists('Corcel\\Traits\\TimestampsTrait'));
+        $this->assertFalse(trait_exists('Corcel\\Concerns\\AdvancedCustomFields'));
+        $this->assertFalse(trait_exists('Corcel\\Concerns\\CustomTimestamps'));
         $this->assertFalse(trait_exists('Corcel\\WooCommerce\\Traits\\AddressesTrait'));
     }
 

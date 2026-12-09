@@ -157,7 +157,7 @@ class DoctorTest extends TestCase
         $report = (new Doctor)->run();
 
         $this->assertSame(Check::FAIL, $this->check($report, 'Core tables')->status());
-        $this->assertSame('missing: wp_termmeta, wp_links', $this->check($report, 'Core tables')->detail());
+        $this->assertSame('missing or unreadable: wp_termmeta, wp_links', $this->check($report, 'Core tables')->detail());
         $this->assertFalse($report->passed());
     }
 
@@ -391,6 +391,26 @@ class DoctorTest extends TestCase
         foreach ($users as [, $pass, $email]) {
             $this->assertStringNotContainsString($pass, $output);
             $this->assertStringNotContainsString($email, $output);
+        }
+    }
+
+    public function test_no_query_reads_a_users_row_into_php(): void
+    {
+        $this->createNetworkTables('wp_');
+        $this->user('p1', '$P$Babcdefghijklmnopqrstuvwxyz012', 'one@example.test');
+
+        $queries = [];
+        $this->db()->listen(static function ($query) use (&$queries): void {
+            $queries[] = strtolower((string) $query->sql);
+        });
+
+        (new Doctor)->run();
+
+        $this->assertNotEmpty($queries);
+
+        foreach ($queries as $sql) {
+            $this->assertStringNotContainsString('select *', $sql);
+            $this->assertDoesNotMatchRegularExpression('/^select\s+"?user_pass/', $sql, 'A query selects user_pass: '.$sql);
         }
     }
 

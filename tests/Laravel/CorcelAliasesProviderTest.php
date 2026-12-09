@@ -77,6 +77,7 @@ class CorcelAliasesProviderTest extends TestCase
         $this->refreshApplication();
 
         $this->assertInstanceOf(Post::class, new \Corcel\Model\Post);
+        $this->assertTrue(trait_exists('Corcel\Concerns\MetaFields'));
         $this->assertSame([], self::$warnings);
     }
 

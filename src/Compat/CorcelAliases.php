@@ -33,18 +33,21 @@ final class CorcelAliases
 
     /**
      * Corcel classes whose PressBridge name differs, keyed in lower case.
-     * A null target has no PressBridge counterpart.
+     * A null target has no PressBridge counterpart. Corcel 7+ names its
+     * traits Corcel\Concerns\..., which the prefix rule already maps.
      */
     private const EXPLICIT = [
         'corcel\\corcel' => PressBridge::class,
         'corcel\\laravel\\corcelserviceprovider' => PressBridgeServiceProvider::class,
         'corcel\\model\\collection\\metacollection' => MetaCollection::class,
+        // Corcel's trait names before 7.0.
         'corcel\\traits\\aliasestrait' => Aliases::class,
         'corcel\\traits\\hasmetafields' => MetaFields::class,
         'corcel\\traits\\orderedtrait' => OrderScopes::class,
         'corcel\\traits\\shortcodestrait' => Shortcodes::class,
-        // Corcel\Traits\HasAcfFields needs its own entry here once the ACF
-        // concern exists: the prefix rule would look for a Traits\ class.
+        // Once the ACF concern exists, Corcel\Concerns\AdvancedCustomFields
+        // and the older Corcel\Traits\HasAcfFields each need an entry here
+        // if its PressBridge name differs.
         'corcel\\woocommerce\\traits\\addressestrait' => null,
     ];
 

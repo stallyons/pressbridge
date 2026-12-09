@@ -47,7 +47,10 @@ final class Doctor
         'other' => 'other',
     ];
 
-    /** Sorts each user_pass into a format, inside the database. */
+    /**
+     * Sorts each user_pass into a format, inside the database. LIKE follows
+     * the column's collation, so it may ignore case.
+     */
     private const HASH_FORMAT_SQL = <<<'SQL'
         CASE
             WHEN user_pass IS NULL OR user_pass = '' THEN 'empty'
@@ -146,7 +149,7 @@ final class Doctor
         }
 
         if ($missing !== []) {
-            return new Check('Core tables', Check::FAIL, 'missing: '.implode(', ', $missing));
+            return new Check('Core tables', Check::FAIL, 'missing or unreadable: '.implode(', ', $missing));
         }
 
         return new Check('Core tables', Check::OK, sprintf('%d of %d found', count(self::CORE_TABLES), count(self::CORE_TABLES)));
@@ -192,7 +195,9 @@ final class Doctor
             $status = Check::WARN;
         }
 
-        $wpBcrypt = $this->table($db, $base, 'users')->where('user_pass', 'like', '$wp$%')->exists();
+        // A constant, not EXISTS(select *) or the row: nothing from users reaches PHP.
+        $found = $this->table($db, $base, 'users')->selectRaw('1')->where('user_pass', 'like', '$wp$%')->limit(1)->get();
+        $wpBcrypt = count($found) > 0;
         $parts[] = 'wp-bcrypt hashes: '.($wpBcrypt ? 'yes' : 'no');
 
         $version = self::config('pressbridge.auth.wordpress_version');
@@ -296,7 +301,8 @@ final class Doctor
     private function exists(Connection $db, string $prefix, string $table): bool
     {
         try {
-            $this->table($db, $prefix, $table)->limit(1)->get();
+            // Selects a constant: no row (a hash, an email) is read into PHP.
+            $this->table($db, $prefix, $table)->selectRaw('1')->limit(1)->get();
 
             return true;
         } catch (Throwable $e) {
