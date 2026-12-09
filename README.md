@@ -734,7 +734,7 @@ $product->regular_price;  // "20.00"
 $product->sale_price;     // "15.00"
 $product->on_sale;        // true (see the rule below)
 $product->sku;            // "PB-SIMPLE"
-$product->stock;          // "48", or null when stock isn't managed
+$product->stock;          // "48" as stored (WooCommerce 3.x stores "48.000000"), or null when stock isn't managed
 $product->stock_status;   // "instock", "outofstock" or "onbackorder"
 $product->in_stock;       // true
 $product->weight;         // also length, width, height, tax_status, is_taxable, is_virtual, is_downloadable
@@ -762,17 +762,17 @@ $variable = Product::published()->productType('variable')->with('variations')->p
 - a custom attribute (typed into the product) by its stored name: `Size`. Its `options` are its values, `terms` is empty and `taxonomy()` returns null;
 - when a custom attribute has the same key as a global one, the global one wins. Keys are compared case-sensitively, so `color` and `Color` are two entries.
 
-Every entry also has `position`, `is_visible`, `is_variation` and `is_taxonomy`. The global attribute definitions are read with one query when you read `attributes`, never when a product is loaded.
+Every entry also has `position`, `is_visible`, `is_variation` and `is_taxonomy`. An entry with no row in `woocommerce_attribute_taxonomies` (a custom attribute, or a global one whose definition was deleted) is read-only: `save()` throws a `LogicException`. The global attribute definitions are read with one query when you read `attributes`, never when a product is loaded.
 
 **On sale:** `on_sale` follows the rule WooCommerce applied in our tests (WooCommerce 3.9 and 11.3):
 - `_sale_price` and `_regular_price` are both numbers, and the sale price is the lower one (compared as numbers, so `"9"` is below `"10"`);
 - the sale has no start date, or now is at or after it;
 - the sale has no end date, or now is at or before it;
-- a variable product is on sale when any of its published variations is.
+- a product with no numeric regular price (a variable product's parent stores none) is on sale when it is a variable product and any of its published variations is.
 
 Sale dates are stored as Unix timestamps and compared exactly as stored, so the store's time zone does not matter. Dates set through WooCommerce's own setters are stored at midnight UTC on our test sites: a sale "until 2099-12-31" ends at 2099-12-31 00:00:00 UTC. Dates saved from the admin screen may be stored differently (for example the end of the day); PressBridge doesn't adjust them. A date that isn't a number means the product is not on sale; this case isn't covered by evidence from WooCommerce.
 
-**Serializing lists:** `toArray()` and JSON add Corcel's fields (`price`, `regular_price`, `sale_price`, `on_sale`, `sku`, `tax_status`, `weight`, `length`, `width`, `height`, `is_virtual`, `is_downloadable`, `stock`, `in_stock`). `type`, `stock_status`, `product_url` and `button_text` are not added; use `append()`. To serialize many products without a query per product, eager-load what those fields read:
+**Serializing lists:** `toArray()` and JSON add Corcel's fields (`price`, `regular_price`, `sale_price`, `on_sale`, `sku`, `tax_status`, `weight`, `length`, `width`, `height`, `is_virtual`, `is_downloadable`, `stock`, `in_stock`). `type`, `stock_status`, `product_url` and `button_text` are not added; use `append()`. To serialize many products without a query per product, eager-load what those fields read: `meta` for every product, `productTypes` for products without a numeric regular price (variable, grouped and external products), because `on_sale` then checks the product type, and `variations.meta` for variable products:
 
 ```php
 Product::published()->with(['meta', 'productTypes', 'variations.meta'])->get()->toJson();
