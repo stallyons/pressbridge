@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace Stallyons\PressBridge\Laravel\Auth;
 
+use Illuminate\Container\Container as IlluminateContainer;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Auth\Guard;
+use Illuminate\Contracts\Container\Container;
 use Illuminate\Http\Request;
+use InvalidArgumentException;
 use Stallyons\PressBridge\Hashing\FastHash;
 use Stallyons\PressBridge\Model\User;
 
@@ -46,6 +49,37 @@ class ApplicationPasswordGuard implements Guard
     {
         $this->provider = $provider;
         $this->request = $request;
+    }
+
+    /**
+     * The "pressbridge-app-password" guard, following the current request
+     * (also under Octane, where the request is rebound). Called by the
+     * service provider's driver callback; that callback is re-scoped to the
+     * auth manager on newer Laravel versions, so it names this class in full
+     * rather than relying on self::.
+     *
+     * @param  array<string, mixed>  $config  The auth.guards entry.
+     */
+    public static function fromAuthManager(object $auth, mixed $app, array $config): self
+    {
+        $provider = method_exists($auth, 'createUserProvider') ? $auth->createUserProvider($config['provider'] ?? null) : null;
+
+        if (! $provider instanceof AuthUserProvider) {
+            throw new InvalidArgumentException(sprintf(
+                'The pressbridge-app-password guard needs a user provider of class %s (driver "pressbridge"); got %s.',
+                AuthUserProvider::class,
+                is_object($provider) ? get_class($provider) : 'none'
+            ));
+        }
+
+        $request = $app instanceof Container && $app->bound('request') ? $app->make('request') : null;
+        $guard = new self($provider, $request instanceof Request ? $request : null);
+
+        if ($app instanceof IlluminateContainer) {
+            $app->refresh('request', $guard, 'setRequest');
+        }
+
+        return $guard;
     }
 
     /**

@@ -435,6 +435,26 @@ class ApplicationPasswordGuardTest extends TestCase
         $this->assertNull($guard->user());
     }
 
+    /**
+     * Newer Laravel versions re-scope a driver callback to the auth manager
+     * before calling it, so the callback must not rely on self::. This binds
+     * it the same way on every version.
+     */
+    public function test_the_driver_callback_works_when_scoped_to_the_auth_manager(): void
+    {
+        $auth = $this->app->make('auth');
+        $creators = new \ReflectionProperty($auth, 'customCreators');
+        $creators->setAccessible(true);
+        $callback = $creators->getValue($auth)['pressbridge-app-password'];
+
+        $scoped = \Closure::bind($callback, null, get_class($auth));
+        $this->assertInstanceOf(\Closure::class, $scoped);
+
+        $guard = $scoped($this->app, 'api', $this->app['config']->get('auth.guards.api'));
+
+        $this->assertInstanceOf(ApplicationPasswordGuard::class, $guard);
+    }
+
     public function test_a_provider_of_another_class_is_refused_naming_the_class(): void
     {
         try {
