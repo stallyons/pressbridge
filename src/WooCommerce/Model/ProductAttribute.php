@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Stallyons\PressBridge\WooCommerce\Model;
 
 use Illuminate\Support\Collection;
+use LogicException;
 use Stallyons\PressBridge\Concerns\Aliases;
 use Stallyons\PressBridge\Model;
 use Stallyons\PressBridge\Model\Term;
@@ -62,6 +63,9 @@ class ProductAttribute extends Model
      */
     private array $productSettings = ['position' => 0, 'visible' => false, 'variation' => false];
 
+    /** Whether this is an entry with no definition row, which can't be saved. */
+    private bool $readOnly = false;
+
     /** Whether the attribute's values are terms of a "pa_" taxonomy. */
     private bool $isTaxonomy = true;
 
@@ -110,6 +114,35 @@ class ProductAttribute extends Model
     public function taxonomy(): ?string
     {
         return $this->isTaxonomy ? self::TAXONOMY_PREFIX.(string) $this->getAttribute('attribute_name') : null;
+    }
+
+    /**
+     * Marks this instance as a product's attribute entry with no definition
+     * row (a custom attribute, or a global one whose row was deleted).
+     *
+     * @internal Called by Product when it reads its attributes.
+     */
+    public function markReadOnly(): void
+    {
+        $this->readOnly = true;
+    }
+
+    /**
+     * Saves a definition row. A product's attribute entry with no
+     * definition row is read-only.
+     *
+     * @param  array<string, mixed>  $options
+     * @return bool
+     *
+     * @throws LogicException for a read-only attribute entry
+     */
+    public function save(array $options = [])
+    {
+        if ($this->readOnly) {
+            throw new LogicException('This is a read-only attribute entry: it has no row in woocommerce_attribute_taxonomies to save.');
+        }
+
+        return parent::save($options);
     }
 
     /**

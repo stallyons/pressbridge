@@ -8,6 +8,7 @@ use Illuminate\Database\Capsule\Manager as Capsule;
 use Illuminate\Database\Connection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\LazyLoadingViolationException;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
@@ -42,13 +43,13 @@ class ProductTest extends TestCase
         $this->capsule = Database::connect(['driver' => 'sqlite', 'database' => ':memory:']);
         WordPressSchema::create($this->db()->getPdo());
         self::createAttributeTable($this->db()->getPdo());
-        Product::setClock(static fn (): int => self::NOW);
+        Carbon::setTestNow(Carbon::createFromTimestamp(self::NOW));
         $this->seed();
     }
 
     protected function tearDown(): void
     {
-        Product::setClock(null);
+        Carbon::setTestNow();
         Model::preventLazyLoading(false);
         Post::clearRegisteredPostTypes();
         Database::reset();
@@ -369,16 +370,26 @@ class ProductTest extends TestCase
             '_sale_price_dates_from' => '1000', '_sale_price_dates_to' => '2000',
         ]);
 
-        $at = static fn (int $now): \Closure => static fn (): int => $now;
+        Carbon::setTestNow(Carbon::createFromTimestamp(999));
+        $this->assertFalse($product->on_sale);
+        Carbon::setTestNow(Carbon::createFromTimestamp(1000));
+        $this->assertTrue($product->on_sale);
+        Carbon::setTestNow(Carbon::createFromTimestamp(2000));
+        $this->assertTrue($product->on_sale);
+        Carbon::setTestNow(Carbon::createFromTimestamp(2001));
+        $this->assertFalse($product->on_sale);
+    }
 
-        Product::setClock($at(999));
-        $this->assertFalse($product->on_sale);
-        Product::setClock($at(1000));
-        $this->assertTrue($product->on_sale);
-        Product::setClock($at(2000));
-        $this->assertTrue($product->on_sale);
-        Product::setClock($at(2001));
-        $this->assertFalse($product->on_sale);
+    /**
+     * The schedule follows Carbon's clock; there is no clock of its own.
+     *
+     * @group TC-102
+     */
+    #[Group('TC-102')]
+    public function test_the_sale_clock_is_carbons(): void
+    {
+        $this->assertFalse(method_exists(Product::class, 'setClock'));
+        $this->assertSame(self::NOW, Product::saleTime());
     }
 
     /**
@@ -670,6 +681,83 @@ class ProductTest extends TestCase
             $this->assertTrue($color->is_taxonomy);
             $this->assertSame(['red'], $color->options);
         }
+    }
+
+    /**
+     * A custom attribute named "42" is stored under the key "42", which
+     * unserialize() turns into the integer 42.
+     *
+     * @group TC-102
+     */
+    #[Group('TC-102')]
+    public function test_a_numeric_custom_attribute_name_is_read(): void
+    {
+        $this->meta(15, ['_product_attributes' => serialize([
+            '42' => ['name' => '42', 'value' => 'S | M', 'position' => 0, 'is_visible' => 1, 'is_variation' => 0, 'is_taxonomy' => 0],
+            '2024' => ['name' => '', 'value' => 'Yes', 'position' => 1, 'is_visible' => 1, 'is_variation' => 0, 'is_taxonomy' => 0],
+        ])]);
+
+        $attributes = $this->find(15)->attributes;
+
+        $this->assertSame(['42', '2024'], array_map('strval', $attributes->keys()->all()));
+        $entry = $attributes->get('42');
+        $this->assertInstanceOf(ProductAttribute::class, $entry);
+        $this->assertSame('42', $entry->name);
+        $this->assertSame('42', $entry->slug);
+        $this->assertSame(['S', 'M'], $entry->options);
+        $year = $attributes->get('2024');
+        $this->assertInstanceOf(ProductAttribute::class, $year);
+        $this->assertSame('2024', $year->name);
+    }
+
+    /**
+     * @group TC-102
+     */
+    #[Group('TC-102')]
+    public function test_unsaved_attribute_entries_are_read_only(): void
+    {
+        $size = $this->find(10)->attributes->get('Size');
+        $this->assertInstanceOf(ProductAttribute::class, $size);
+        $this->assertFalse($size->exists);
+
+        try {
+            $size->save();
+            $this->fail('A custom attribute entry was saved.');
+        } catch (\LogicException $e) {
+            $this->assertStringContainsString('read-only attribute entry', $e->getMessage());
+        }
+
+        $this->assertSame(1, $this->db()->table('woocommerce_attribute_taxonomies')->count());
+
+        // A definition row read through a product, and a new definition, still save.
+        $color = $this->find(10)->attributes->get('color');
+        $this->assertInstanceOf(ProductAttribute::class, $color);
+        $color->setAttribute('attribute_label', 'Colour');
+        $this->assertTrue($color->save());
+        $this->assertTrue((new ProductAttribute)->forceFill(['attribute_name' => 'material', 'attribute_label' => 'Material'])->save());
+        $this->assertSame(2, $this->db()->table('woocommerce_attribute_taxonomies')->count());
+    }
+
+    /**
+     * A grouped or external product stores no regular price, so on_sale
+     * reads its product type: lists of them need productTypes loaded.
+     *
+     * @group TC-102
+     */
+    #[Group('TC-102')]
+    public function test_serializing_grouped_products_needs_their_product_types(): void
+    {
+        Model::preventLazyLoading();
+
+        $products = Product::query()->with(['meta', 'productTypes'])->whereIn('ID', [12, 13])->orderBy('ID')->get();
+        $this->startCounting();
+        $array = $products->toArray();
+        $this->assertSame(0, $this->queries());
+        $this->assertSame([false, false], array_column($array, 'on_sale'));
+
+        $products = Product::query()->with('meta')->whereIn('ID', [12, 13])->orderBy('ID')->get();
+        $this->expectException(LazyLoadingViolationException::class);
+        $products->toArray();
     }
 
     /**

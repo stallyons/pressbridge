@@ -73,12 +73,16 @@ class ProductTest extends IntegrationTestCase
             $this->assertSame($expected['stock_status'] === 'instock', $model->in_stock, "{$at} in stock");
             $this->assertSame($expected['on_sale'], $model->on_sale, "{$at} on sale");
             $this->assertSame($expected['parent'], (int) $model->post_parent, "{$at} parent");
+            $this->assertSame($expected['sale_from'], $this->rawMeta($model, '_sale_price_dates_from'), "{$at} raw sale start");
+            $this->assertSame($expected['sale_to'], $this->rawMeta($model, '_sale_price_dates_to'), "{$at} raw sale end");
 
             if ($model instanceof ProductVariation) {
                 $parent = $model->product;
                 $this->assertInstanceOf(Product::class, $parent, "{$at} parent product");
                 $this->assertSame($expected['parent'], (int) $parent->getKey(), "{$at} parent product");
                 $this->assertSame($this->variationOptions($expected['attributes']), $model->variation_attributes, "{$at} variation attributes");
+                $this->assertSame([], $expected['children'], "{$at} manifest children");
+                $this->assertSame($expected['children'], $this->ids($model->children), "{$at} children");
 
                 continue;
             }
@@ -170,6 +174,7 @@ class ProductTest extends IntegrationTestCase
         }
         $this->assertSame(['pb-shop-sale'], $tags);
 
+        // A seed input (set_weight('0.5')), not a manifest value.
         $this->assertSame('0.5', $simple->weight);
     }
 
@@ -205,7 +210,7 @@ class ProductTest extends IntegrationTestCase
     }
 
     /**
-     * @return array<string, array{id: int, type: string, price: string, regular_price: string, sale_price: string, stock: int|null, stock_status: string, on_sale: bool, parent: int, children: list<int>, attributes: array<string, list<string>>}>
+     * @return array<string, array{id: int, type: string, price: string, regular_price: string, sale_price: string, stock: int|null, stock_status: string, on_sale: bool, sale_from: string|null, sale_to: string|null, parent: int, children: list<int>, attributes: array<string, list<string>>}>
      */
     private function connectTo(string $label): array
     {
@@ -218,10 +223,20 @@ class ProductTest extends IntegrationTestCase
         $this->assertIsArray($woo);
         $this->assertIsArray($woo['products']);
 
-        /** @var array<string, array{id: int, type: string, price: string, regular_price: string, sale_price: string, stock: int|null, stock_status: string, on_sale: bool, parent: int, children: list<int>, attributes: array<string, list<string>>}> $products */
+        /** @var array<string, array{id: int, type: string, price: string, regular_price: string, sale_price: string, stock: int|null, stock_status: string, on_sale: bool, sale_from: string|null, sale_to: string|null, parent: int, children: list<int>, attributes: array<string, list<string>>}> $products */
         $products = $woo['products'];
 
         return $products;
+    }
+
+    /**
+     * A meta value as stored, or null when the row does not exist.
+     */
+    private function rawMeta(Product|ProductVariation $model, string $key): ?string
+    {
+        $row = $model->meta->firstWhere('meta_key', $key);
+
+        return $row === null ? null : $row->getRawOriginal('meta_value');
     }
 
     /**

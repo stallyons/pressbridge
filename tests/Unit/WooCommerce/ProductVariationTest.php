@@ -6,6 +6,7 @@ namespace Stallyons\PressBridge\Tests\Unit\WooCommerce;
 
 use Illuminate\Database\Capsule\Manager as Capsule;
 use Illuminate\Database\Connection;
+use Illuminate\Support\Carbon;
 use PHPUnit\Framework\Attributes\Group;
 use Stallyons\PressBridge\Database;
 use Stallyons\PressBridge\Model\Post;
@@ -26,7 +27,7 @@ class ProductVariationTest extends TestCase
         Database::reset();
         $this->capsule = Database::connect(['driver' => 'sqlite', 'database' => ':memory:']);
         WordPressSchema::create($this->db()->getPdo());
-        Product::setClock(static fn (): int => 1765000000);
+        Carbon::setTestNow(Carbon::createFromTimestamp(1765000000));
 
         $db = $this->db();
         $db->table('posts')->insert([
@@ -58,7 +59,7 @@ class ProductVariationTest extends TestCase
 
     protected function tearDown(): void
     {
-        Product::setClock(null);
+        Carbon::setTestNow();
         Post::clearRegisteredPostTypes();
         Database::reset();
         parent::tearDown();

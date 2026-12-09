@@ -76,9 +76,6 @@ class Product extends Post
         'in_stock',
     ];
 
-    /** @var (callable(): int)|null */
-    private static $clock = null;
-
     /**
      * @param  Builder  $query
      * @return ProductBuilder<static>
@@ -92,19 +89,6 @@ class Product extends Post
     }
 
     /**
-     * Replaces the clock (Unix seconds) the on-sale schedule is checked
-     * against; null restores the current time. For tests.
-     *
-     * @internal
-     *
-     * @param  (callable(): int)|null  $clock
-     */
-    public static function setClock(?callable $clock): void
-    {
-        self::$clock = $clock;
-    }
-
-    /**
      * The time (Unix seconds) sale schedules are checked against. Follows
      * Carbon's test time when one is set.
      *
@@ -112,10 +96,6 @@ class Product extends Post
      */
     public static function saleTime(): int
     {
-        if (self::$clock !== null) {
-            return (self::$clock)();
-        }
-
         return Carbon::now()->getTimestamp();
     }
 
@@ -300,9 +280,9 @@ class Product extends Post
 
         $taxonomies = array_keys(array_filter(
             $rows,
-            static fn (array $row, string $key): bool => self::flag($row['is_taxonomy'] ?? null)
-                && str_starts_with($key, ProductAttribute::TAXONOMY_PREFIX)
-                && strlen($key) > strlen(ProductAttribute::TAXONOMY_PREFIX),
+            static fn (array $row, int|string $key): bool => self::flag($row['is_taxonomy'] ?? null)
+                && str_starts_with((string) $key, ProductAttribute::TAXONOMY_PREFIX)
+                && strlen((string) $key) > strlen(ProductAttribute::TAXONOMY_PREFIX),
             ARRAY_FILTER_USE_BOTH
         ));
         $definitions = $this->attributeDefinitions($taxonomies);
@@ -311,6 +291,8 @@ class Product extends Post
         $globalKeys = [];
 
         foreach ($rows as $key => $row) {
+            // An attribute named "42" comes back from unserialize() keyed by the integer 42.
+            $key = (string) $key;
             $isTaxonomy = in_array($key, $taxonomies, true);
 
             if ($isTaxonomy) {
@@ -322,7 +304,7 @@ class Product extends Post
                 $attribute->setTerms(new BaseCollection($terms[$key] ?? []));
                 $globalKeys[$name] = true;
             } else {
-                $name = is_string($row['name'] ?? null) && $row['name'] !== '' ? $row['name'] : $key;
+                $name = is_scalar($row['name'] ?? null) && (string) $row['name'] !== '' ? (string) $row['name'] : $key;
 
                 if (isset($globalKeys[$name])) {
                     continue;
@@ -416,6 +398,7 @@ class Product extends Post
     {
         $attribute = $this->newRelatedInstance(ProductAttribute::class);
         $attribute->setRawAttributes(['attribute_name' => $slug, 'attribute_label' => $label], true);
+        $attribute->markReadOnly();
 
         return $attribute;
     }
