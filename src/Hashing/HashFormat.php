@@ -21,13 +21,29 @@ final class HashFormat
 
     private const VERSION_KEY = 'pressbridge.auth.wordpress_version';
 
+    /** Seconds a "no wp-bcrypt hash here" answer is kept. */
+    private const NEGATIVE_TTL = 300;
+
     /**
-     * Connections and table prefixes known to hold a wp-bcrypt hash. Only a
-     * positive answer is kept, so a site that upgrades is noticed.
+     * Connections, databases and table prefixes known to hold a wp-bcrypt
+     * hash. Kept for the life of the process: a site never goes back.
      *
      * @var array<string, true>
      */
     private static array $wpBcryptSites = [];
+
+    /**
+     * Connections, databases and table prefixes found without a wp-bcrypt
+     * hash, each with the clock time the answer expires. Kept for a short
+     * while only, so a site that upgrades to 6.8 is noticed within minutes,
+     * while a run of failed logins doesn't scan the users table each time.
+     *
+     * @var array<string, float>
+     */
+    private static array $phpassSites = [];
+
+    /** @var (callable(): float)|null */
+    private static $clock = null;
 
     /**
      * The format for new hashes in the model's users table.
@@ -73,6 +89,29 @@ final class HashFormat
     public static function flush(): void
     {
         self::$wpBcryptSites = [];
+        self::$phpassSites = [];
+    }
+
+    /**
+     * Replaces the monotonic clock (seconds) used to expire a cached
+     * negative answer; null restores it. For tests.
+     *
+     * @internal
+     *
+     * @param  (callable(): float)|null  $clock
+     */
+    public static function setClock(?callable $clock): void
+    {
+        self::$clock = $clock;
+    }
+
+    private static function now(): float
+    {
+        if (self::$clock !== null) {
+            return (self::$clock)();
+        }
+
+        return hrtime(true) / 1e9;
     }
 
     /**
@@ -117,10 +156,17 @@ final class HashFormat
             return true;
         }
 
-        if (! $model->newModelQuery()->where('user_pass', 'like', '$wp$%')->exists()) {
+        if (isset(self::$phpassSites[$key]) && self::now() < self::$phpassSites[$key]) {
             return false;
         }
 
+        if (! $model->newModelQuery()->where('user_pass', 'like', '$wp$%')->exists()) {
+            self::$phpassSites[$key] = self::now() + self::NEGATIVE_TTL;
+
+            return false;
+        }
+
+        unset(self::$phpassSites[$key]);
         self::$wpBcryptSites[$key] = true;
 
         return true;

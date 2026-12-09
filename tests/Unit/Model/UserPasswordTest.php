@@ -136,14 +136,17 @@ class UserPasswordTest extends TestCase
     #[DataProvider('existingHashes')]
     public function test_an_existing_hash_assigned_to_user_pass_is_kept(string $hash): void
     {
+        // A wp-bcrypt hash is kept only on a site that writes wp-bcrypt.
+        $this->configure(['wordpress_version' => '6.8']);
         $user = new User;
         $user->user_pass = $hash;
 
         $this->assertSame($hash, $user->getAttributes()['user_pass']);
     }
 
-    public function test_an_argon2i_hash_is_kept(): void
+    public function test_an_argon2i_hash_is_kept_on_a_6_8_site(): void
     {
+        $this->configure(['wordpress_version' => '6.8']);
         $user = new User;
         $user->user_pass = '$argon2i$v=19$m=65536,t=4,p=1$WklpZ0hxRmtmMmtQLlFMLw$G8SWZ+MrnfrwXSaO85jeiaF0ixbosUwKYpYvytkSTjQ';
 
@@ -197,8 +200,9 @@ class UserPasswordTest extends TestCase
         $this->assertStringNotContainsString('2001', (string) $row->user_registered);
     }
 
-    public function test_an_argon_hash_is_kept(): void
+    public function test_an_argon_hash_is_kept_on_a_6_8_site(): void
     {
+        $this->configure(['wordpress_version' => '6.8']);
         $hash = '$argon2id$v=19$m=65536,t=4,p=1$UjZGRkd3RkZsOEFZcmRaLg$ahzhFguGqeGtudOHFGJrsjFMhtSqIh+AURKMTKvXmLU';
         $user = new User;
         $user->user_pass = $hash;

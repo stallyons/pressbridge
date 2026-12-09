@@ -53,14 +53,44 @@ class UserRememberTokenTest extends TestCase
     }
 
     /**
+     * The stored meta values, raw: each is "<token>|<fingerprint>".
+     *
      * @return list<string|null>
      */
-    private function storedTokens(int $userId): array
+    private function storedValues(int $userId): array
     {
         return array_values(array_map(
             static fn ($value): ?string => $value === null ? null : (string) $value,
             $this->connection()->table('usermeta')->where('user_id', $userId)->where('meta_key', self::KEY)->pluck('meta_value')->all()
         ));
+    }
+
+    /**
+     * The stored tokens, each checked to carry the fingerprint of the
+     * user's current password hash.
+     *
+     * @return list<string>
+     */
+    private function storedTokens(int $userId): array
+    {
+        $pass = (string) $this->connection()->table('users')->where('ID', $userId)->value('user_pass');
+        $tokens = [];
+
+        foreach ($this->storedValues($userId) as $value) {
+            $this->assertIsString($value);
+            $cut = strrpos($value, '|');
+            $this->assertIsInt($cut, 'the stored token carries a fingerprint');
+            $token = substr($value, 0, $cut);
+            $this->assertSame(self::fingerprint($pass, $token), substr($value, $cut + 1));
+            $tokens[] = $token;
+        }
+
+        return $tokens;
+    }
+
+    private static function fingerprint(string $pass, string $token): string
+    {
+        return substr(hash_hmac('sha256', $pass, $token), 0, 32);
     }
 
     public function test_the_token_name_is_the_meta_key(): void
@@ -96,7 +126,7 @@ class UserRememberTokenTest extends TestCase
 
     public function test_reading_the_token_costs_one_meta_query(): void
     {
-        $this->connection()->table('usermeta')->insert(['user_id' => 7, 'meta_key' => self::KEY, 'meta_value' => 'abc']);
+        $this->connection()->table('usermeta')->insert(['user_id' => 7, 'meta_key' => self::KEY, 'meta_value' => 'abc|'.self::fingerprint('', 'abc')]);
         $user = User::findOrFail(7);
 
         $this->connection()->enableQueryLog();
@@ -272,5 +302,84 @@ class UserRememberTokenTest extends TestCase
         $user->save();
 
         $this->assertSame([], $this->storedTokens((int) $user->ID));
+    }
+
+    /**
+     * @group TC-079
+     */
+    #[Group('TC-079')]
+    public function test_the_stored_value_is_the_token_and_a_32_character_fingerprint(): void
+    {
+        $this->connection()->table('users')->where('ID', 7)->update(['user_pass' => '$P$Babcdefghijklmnopqrstuvwxyz01']);
+        User::findOrFail(7)->setRememberToken('abc');
+
+        $this->assertSame(['abc|'.self::fingerprint('$P$Babcdefghijklmnopqrstuvwxyz01', 'abc')], $this->storedValues(7));
+        $this->assertMatchesRegularExpression('/^abc\|[0-9a-f]{32}$/', (string) $this->storedValues(7)[0]);
+        $this->assertStringNotContainsString('$P$', (string) $this->storedValues(7)[0]);
+    }
+
+    /**
+     * @group TC-079
+     */
+    #[Group('TC-079')]
+    public function test_a_password_changed_in_the_database_invalidates_the_token(): void
+    {
+        $this->connection()->table('users')->where('ID', 7)->update(['user_pass' => '$P$Bfirstfirstfirstfirstfirstfir']);
+        User::findOrFail(7)->setRememberToken('abc');
+        $this->assertSame('abc', User::findOrFail(7)->getRememberToken());
+
+        $this->connection()->table('users')->where('ID', 7)->update(['user_pass' => '$P$Bsecondsecondsecondsecondsec']);
+
+        $this->assertNull(User::findOrFail(7)->getRememberToken());
+        $this->assertNull(User::findOrFail(7)->remember_token);
+    }
+
+    /**
+     * @group TC-079
+     */
+    #[Group('TC-079')]
+    public function test_a_password_changed_through_the_model_invalidates_the_token(): void
+    {
+        $user = User::findOrFail(7);
+        $user->setRememberToken('abc');
+
+        $user->password = 'a new password';
+        $user->save();
+
+        $this->assertNull($user->getRememberToken());
+        $this->assertNull(User::findOrFail(7)->getRememberToken());
+    }
+
+    /**
+     * @group TC-079
+     */
+    #[Group('TC-079')]
+    public function test_a_token_without_a_fingerprint_or_with_a_wrong_one_reads_null(): void
+    {
+        $this->connection()->table('usermeta')->insert(['user_id' => 7, 'meta_key' => self::KEY, 'meta_value' => 'abc']);
+        $this->assertNull(User::findOrFail(7)->getRememberToken());
+
+        $this->connection()->table('usermeta')->where('meta_key', self::KEY)->update(['meta_value' => 'abc|'.str_repeat('0', 32)]);
+        $this->assertNull(User::findOrFail(7)->getRememberToken());
+
+        $this->connection()->table('usermeta')->where('meta_key', self::KEY)->update(['meta_value' => '|'.self::fingerprint('', '')]);
+        $this->assertNull(User::findOrFail(7)->getRememberToken());
+    }
+
+    public function test_a_token_containing_the_separator_round_trips(): void
+    {
+        User::findOrFail(7)->setRememberToken('a|b');
+
+        $this->assertSame('a|b', User::findOrFail(7)->getRememberToken());
+    }
+
+    public function test_a_held_token_is_fingerprinted_with_the_password_it_was_saved_with(): void
+    {
+        $user = new User;
+        $user->forceFill(['user_login' => 'bob', 'user_pass' => '$P$Bbobbobbobbobbobbobbobbobbobbo', 'remember_token' => 'x']);
+        $user->save();
+
+        $this->assertSame(['x'], $this->storedTokens((int) $user->ID));
+        $this->assertSame('x', User::findOrFail((int) $user->ID)->getRememberToken());
     }
 }

@@ -50,7 +50,7 @@ class AuthSecretsTest extends TestCase
         // Phpass: the fixed length of a phpass hash.
         'self::HASH_LENGTH',
         // User: lists of hash format names.
-        'self::PORTABLE_HASH_ALGOS', 'self::NEW_HASH_ALGOS', 'self::KEPT_HASH_ALGOS',
+        'self::PORTABLE_HASH_ALGOS', 'self::NEW_HASH_ALGOS',
         // AuthUserProvider: lists of credential field names (email, username, ID).
         'self::EMAIL_KEYS', 'self::LOGIN_KEYS', 'self::ID_KEYS',
     ];
@@ -129,7 +129,7 @@ class AuthSecretsTest extends TestCase
             'strlen' => ['strlen($hash) !== 34'],
             'strpos with a literal prefix' => ["strpos(\$hash, '\$P\$') === 0"],
             'str_starts_with with a literal prefix' => ["str_starts_with(\$hash, '\$wp\$')"],
-            'in_array over format names' => ['in_array($algo, self::KEPT_HASH_ALGOS, true)'],
+            'in_array over format names' => ['in_array($algo, self::PORTABLE_HASH_ALGOS, true)'],
             'hash_equals' => ['hash_equals($stored, $token)'],
             'no secret word' => ['$format === $other'],
         ];

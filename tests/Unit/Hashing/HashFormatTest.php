@@ -45,6 +45,7 @@ class HashFormatTest extends TestCase
             unset($container['config']);
         }
 
+        HashFormat::setClock(null);
         HashFormat::flush();
         Database::reset();
         parent::tearDown();
@@ -192,18 +193,96 @@ class HashFormatTest extends TestCase
         }
     }
 
-    public function test_a_negative_result_is_queried_again_and_a_positive_one_is_cached(): void
+    /**
+     * The test clock: seconds, moved by hand.
+     */
+    private float $now = 1000.0;
+
+    private function useTestClock(): void
     {
+        HashFormat::setClock(fn (): float => $this->now);
+    }
+
+    private function likeQueries(): int
+    {
+        return count(array_filter(
+            $this->capsule->getConnection('wordpress')->getQueryLog(),
+            static fn (array $entry): bool => stripos($entry['query'], 'like') !== false
+        ));
+    }
+
+    /**
+     * @group TC-065
+     * @group TC-079
+     */
+    #[Group('TC-065')]
+    #[Group('TC-079')]
+    public function test_a_negative_answer_is_cached_for_five_minutes_and_a_positive_one_for_good(): void
+    {
+        $this->useTestClock();
         $this->assertSame(WordPressHasher::FORMAT_PHPASS, HashFormat::for(new User));
 
-        $this->insertUser(1, '$wp$2y$10$abcdefghijklmnopqrstuuabcdefghijklmnopqrstuvwxyz01234');
-        $this->assertSame(WordPressHasher::FORMAT_WP_BCRYPT, HashFormat::for(new User));
+        $this->insertUser(1, self::WPB);
+        $this->now += 299;
+        $this->assertSame(WordPressHasher::FORMAT_PHPASS, HashFormat::for(new User), 'negative answer cached');
+
+        $this->now += 1;
+        $this->assertSame(WordPressHasher::FORMAT_WP_BCRYPT, HashFormat::for(new User), 'negative answer expired');
 
         $this->capsule->getConnection('wordpress')->table('users')->delete();
-        $this->assertSame(WordPressHasher::FORMAT_WP_BCRYPT, HashFormat::for(new User), 'cached');
+        $this->now += 100000;
+        $this->assertSame(WordPressHasher::FORMAT_WP_BCRYPT, HashFormat::for(new User), 'positive answer cached');
 
         HashFormat::flush();
         $this->assertSame(WordPressHasher::FORMAT_PHPASS, HashFormat::for(new User));
+    }
+
+    /**
+     * @group TC-065
+     * @group TC-079
+     */
+    #[Group('TC-065')]
+    #[Group('TC-079')]
+    public function test_two_misses_in_a_row_run_the_table_query_once_until_the_ttl_passes(): void
+    {
+        $this->useTestClock();
+        $connection = $this->capsule->getConnection('wordpress');
+        $connection->enableQueryLog();
+
+        HashFormat::for(new User);
+        HashFormat::for(new User);
+        $this->assertSame(1, $this->likeQueries());
+
+        $this->now += 300;
+        HashFormat::for(new User);
+        $this->assertSame(2, $this->likeQueries());
+    }
+
+    /**
+     * @group TC-066
+     * @group TC-079
+     */
+    #[Group('TC-066')]
+    #[Group('TC-079')]
+    public function test_a_configured_version_wins_over_a_cached_negative_answer(): void
+    {
+        $this->useTestClock();
+        $this->assertSame(WordPressHasher::FORMAT_PHPASS, HashFormat::for(new User));
+
+        $this->configure(['wordpress_version' => '6.8']);
+
+        $this->assertSame(WordPressHasher::FORMAT_WP_BCRYPT, HashFormat::for(new User));
+    }
+
+    public function test_the_default_clock_caches_a_negative_answer(): void
+    {
+        $connection = $this->capsule->getConnection('wordpress');
+        $connection->enableQueryLog();
+
+        HashFormat::for(new User);
+        HashFormat::for(new User);
+
+        $this->assertSame(1, $this->likeQueries());
     }
 
     public function test_the_cache_is_isolated_by_connection_and_prefix(): void

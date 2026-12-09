@@ -98,6 +98,25 @@ class AuthUserProviderTest extends TestCase
         Container::getInstance()->instance('config', $this->config);
     }
 
+    /**
+     * Stores a remember token the way the user model writes it: the token
+     * and a fingerprint of the user's current password hash.
+     */
+    private function storeToken(int $id, string $token): void
+    {
+        $fingerprint = substr(hash_hmac('sha256', $this->storedPass($id), $token), 0, 32);
+
+        $this->connection()->table('usermeta')->insert(['user_id' => $id, 'meta_key' => self::KEY, 'meta_value' => $token.'|'.$fingerprint]);
+    }
+
+    private function likeQueries(): int
+    {
+        return count(array_filter(
+            $this->connection()->getQueryLog(),
+            static fn (array $entry): bool => stripos($entry['query'], 'like') !== false
+        ));
+    }
+
     private function storedPass(int $id): string
     {
         return (string) $this->connection()->table('users')->where('ID', $id)->value('user_pass');
@@ -343,7 +362,7 @@ class AuthUserProviderTest extends TestCase
     #[Group('TC-072')]
     public function test_retrieve_by_token_with_the_right_token_returns_the_user(): void
     {
-        $this->connection()->table('usermeta')->insert(['user_id' => 1, 'meta_key' => self::KEY, 'meta_value' => 'right-token']);
+        $this->storeToken(1, 'right-token');
 
         $this->assertSame(1, $this->idOf((new AuthUserProvider)->retrieveByToken(1, 'right-token')));
     }
@@ -375,7 +394,7 @@ class AuthUserProviderTest extends TestCase
     #[DataProvider('badTokens')]
     public function test_retrieve_by_token_with_a_bad_token_returns_null($token): void
     {
-        $this->connection()->table('usermeta')->insert(['user_id' => 1, 'meta_key' => self::KEY, 'meta_value' => 'right-token']);
+        $this->storeToken(1, 'right-token');
 
         $this->assertNull((new AuthUserProvider)->retrieveByToken(1, $token));
     }
@@ -407,9 +426,39 @@ class AuthUserProviderTest extends TestCase
     #[Group('TC-078')]
     public function test_retrieve_by_token_refuses_a_spam_user(): void
     {
-        $this->connection()->table('usermeta')->insert(['user_id' => 5, 'meta_key' => self::KEY, 'meta_value' => 'spam-token']);
+        $this->storeToken(5, 'spam-token');
 
         $this->assertNull((new AuthUserProvider)->retrieveByToken(5, 'spam-token'));
+    }
+
+    /**
+     * @group TC-072
+     * @group TC-079
+     */
+    #[Group('TC-072')]
+    #[Group('TC-079')]
+    public function test_a_password_changed_in_the_database_invalidates_the_remember_token(): void
+    {
+        (new AuthUserProvider)->updateRememberToken(User::findOrFail(1), 'kept-token');
+        $this->assertSame(1, $this->idOf((new AuthUserProvider)->retrieveByToken(1, 'kept-token')));
+
+        $this->connection()->table('users')->where('ID', 1)->update(['user_pass' => self::phpass('changed-in-wordpress')]);
+
+        $this->assertNull(User::findOrFail(1)->getRememberToken());
+        $this->assertNull((new AuthUserProvider)->retrieveByToken(1, 'kept-token'));
+    }
+
+    /**
+     * @group TC-072
+     * @group TC-079
+     */
+    #[Group('TC-072')]
+    #[Group('TC-079')]
+    public function test_a_token_stored_without_a_fingerprint_is_refused(): void
+    {
+        $this->connection()->table('usermeta')->insert(['user_id' => 1, 'meta_key' => self::KEY, 'meta_value' => 'bare-token']);
+
+        $this->assertNull((new AuthUserProvider)->retrieveByToken(1, 'bare-token'));
     }
 
     public function test_retrieve_by_token_for_an_unknown_user_returns_null(): void
@@ -428,7 +477,7 @@ class AuthUserProviderTest extends TestCase
 
         (new AuthUserProvider)->updateRememberToken($user, 'new-token');
 
-        $this->assertSame('new-token', $this->connection()->table('usermeta')
+        $this->assertSame('new-token|'.substr(hash_hmac('sha256', $this->storedPass(1), 'new-token'), 0, 32), $this->connection()->table('usermeta')
             ->where('user_id', 1)->where('meta_key', self::KEY)->value('meta_value'));
 
         foreach ($this->connection()->getQueryLog() as $entry) {
@@ -649,6 +698,46 @@ class AuthUserProviderTest extends TestCase
         $this->assertIsString($dummy);
         $this->assertSame('phpass', (new WordPressHasher)->info($dummy)['algo']);
         $this->assertSame([$dummy], $provider->checked);
+    }
+
+    /**
+     * @group TC-065
+     * @group TC-079
+     */
+    #[Group('TC-065')]
+    #[Group('TC-079')]
+    public function test_two_misses_in_a_row_scan_the_users_table_once(): void
+    {
+        $provider = new AuthUserProvider;
+        $this->connection()->enableQueryLog();
+
+        $this->assertNull($provider->retrieveByCredentials(['email' => 'nobody@example.com', 'password' => 'guess']));
+        $this->assertNull($provider->retrieveByCredentials(['email' => 'nobody-else@example.com', 'password' => 'guess']));
+
+        $this->assertSame(1, $this->likeQueries());
+    }
+
+    /**
+     * @group TC-079
+     */
+    #[Group('TC-079')]
+    public function test_a_miss_and_a_hit_run_the_same_number_of_queries(): void
+    {
+        $provider = new AuthUserProvider;
+        $provider->retrieveByCredentials(['email' => 'warm-up@example.com', 'password' => 'guess']);
+        $this->connection()->enableQueryLog();
+
+        $this->connection()->flushQueryLog();
+        $hit = $provider->retrieveByCredentials(['email' => 'ada@example.com', 'password' => 'wrong']);
+        $this->assertNotNull($hit);
+        $this->assertFalse($provider->validateCredentials($hit, ['password' => 'wrong']));
+        $hitQueries = count($this->connection()->getQueryLog());
+
+        $this->connection()->flushQueryLog();
+        $this->assertNull($provider->retrieveByCredentials(['email' => 'nobody@example.com', 'password' => 'wrong']));
+        $missQueries = count($this->connection()->getQueryLog());
+
+        $this->assertSame($hitQueries, $missQueries);
     }
 
     /**

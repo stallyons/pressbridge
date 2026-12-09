@@ -89,10 +89,12 @@ class ResetsPasswordsTest extends TestCase
         $this->assertStringStartsWith('$P$', $row->user_pass);
         $this->assertSame('', $row->user_activation_key);
 
-        $token = $this->storedToken();
-        $this->assertNotNull($token);
-        $this->assertNotSame('old-token', $token);
-        $this->assertSame(60, strlen($token));
+        // Stored as "<token>|<fingerprint of the new hash>".
+        $stored = $this->storedToken();
+        $this->assertNotNull($stored);
+        $this->assertNotSame('old-token', $stored);
+        $this->assertMatchesRegularExpression('/^[A-Za-z0-9]{60}\|[0-9a-f]{32}$/', $stored);
+        $this->assertSame(substr($stored, 0, 60), User::findOrFail(7)->getRememberToken());
 
         $this->assertCount(1, $guard->logins);
         $this->assertSame(7, $guard->logins[0]->getAuthIdentifier());

@@ -182,6 +182,67 @@ class UserPasswordInputTest extends TestCase
         $this->assertSame($hash, $user->getAttributes()['user_pass']);
     }
 
+    /**
+     * @group TC-079
+     *
+     * @dataProvider newFormatHashes
+     */
+    #[Group('TC-079')]
+    #[DataProvider('newFormatHashes')]
+    public function test_a_6_8_hash_assigned_to_user_pass_on_a_6_4_site_throws_without_naming_it(string $kind): void
+    {
+        $this->configure(['wordpress_version' => '6.4']);
+        $hash = $this->hashFor($kind);
+        $user = new User;
+        $thrown = null;
+
+        try {
+            $user->user_pass = $hash;
+        } catch (InvalidArgumentException $e) {
+            $thrown = $e;
+        }
+
+        $this->assertInstanceOf(InvalidArgumentException::class, $thrown);
+        $this->assertStringNotContainsString($hash, $thrown->getMessage());
+        $this->assertStringContainsString('pressbridge.auth.wordpress_version', $thrown->getMessage());
+        $this->assertArrayNotHasKey('user_pass', $user->getAttributes());
+    }
+
+    /**
+     * @group TC-079
+     *
+     * @dataProvider newFormatHashes
+     */
+    #[Group('TC-079')]
+    #[DataProvider('newFormatHashes')]
+    public function test_a_6_8_hash_assigned_to_user_pass_on_a_6_8_site_is_kept(string $kind): void
+    {
+        $this->configure(['wordpress_version' => '6.8']);
+        $hash = $this->hashFor($kind);
+
+        $user = new User;
+        $user->user_pass = $hash;
+
+        $this->assertSame($hash, $user->getAttributes()['user_pass']);
+    }
+
+    /**
+     * @group TC-079
+     */
+    #[Group('TC-079')]
+    public function test_portable_hashes_assigned_to_user_pass_are_kept_on_a_6_4_site(): void
+    {
+        $this->configure(['wordpress_version' => '6.4']);
+        $bcrypt = '$2y$10$1Wf2dQ/uVT.RmZ55fidVGe1o.jCP4dzqASpX6T/4uTcH/wYHOdTKS';
+
+        $user = new User;
+        $user->user_pass = self::PHPASS;
+        $this->assertSame(self::PHPASS, $user->getAttributes()['user_pass']);
+
+        $user->user_pass = $bcrypt;
+        $this->assertSame($bcrypt, $user->getAttributes()['user_pass']);
+    }
+
     public function test_a_6_8_hash_is_kept_when_the_table_already_holds_one(): void
     {
         $this->capsule->getConnection('wordpress')->table('users')->insert(['user_login' => 'old', 'user_pass' => self::WP_BCRYPT]);
