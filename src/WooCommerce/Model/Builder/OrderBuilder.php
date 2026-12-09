@@ -136,7 +136,7 @@ class OrderBuilder extends Builder
      * Newest first. Without a column, or with "date_created", by the
      * creation date.
      *
-     * @param  Expression<float|int|string>|string|null  $column
+     * @param  Expression<literal-string|int|float>|string|null  $column
      * @return $this
      */
     public function latest($column = null)
@@ -148,7 +148,7 @@ class OrderBuilder extends Builder
      * Oldest first. Without a column, or with "date_created", by the
      * creation date.
      *
-     * @param  Expression<float|int|string>|string|null  $column
+     * @param  Expression<literal-string|int|float>|string|null  $column
      * @return $this
      */
     public function oldest($column = null)
@@ -194,8 +194,8 @@ class OrderBuilder extends Builder
     }
 
     /**
-     * @param  Expression<float|int|string>|string|null  $column
-     * @return Expression<float|int|string>|string
+     * @param  Expression<literal-string|int|float>|string|null  $column
+     * @return Expression<literal-string|int|float>|string
      */
     private function dateColumn($column)
     {
