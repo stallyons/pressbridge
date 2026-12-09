@@ -46,11 +46,13 @@ Work towards **2.0.0** (Laravel 9–13, PHP 8.0–8.5).
 - `hasCapability()` denies the capabilities WordPress decides from its configuration (`do_not_allow`, file editing, plugin, theme, core and language updates, unfiltered HTML and uploads) unless they are listed in the new config key `capabilities.allow`, and on a multisite database also the user, plugin, theme, core and `unfiltered_html` capabilities WordPress keeps for super admins.
 - Comments: the `Comment` model with Corcel's `findByPostId()`, `post`, `parent` / `original`, `replies`, `isApproved()`, `isReply()`, `hasReplies()` and the `approved()` scope, plus the new `pending()`, `spam()`, `inTrash()`, `ofType()` and `topLevel()` scopes, `$comment->user`, commentmeta, `$post->comments` and `$user->comments`.
 - `Comment::compose()` writes a comment the way WordPress writes one (every column, both dates, meta) and updates the post's `comment_count`, in one transaction; the status defaults to pending. `$post->recountComments()` recomputes the count.
+- Menus: `Menu`, `MenuItem`, `CustomLink` and `MenuNode`. `Menu::slug()` and the new `Menu::location()` (theme location) find a menu; `items` lists every item in `menu_order`; `tree()` returns the items visitors see, nested, in at most 4 queries (2 when the items are loaded), serializable to JSON; `MenuItem::label()` gives the navigation label (Corcel #493); `instance()` resolves posts of any type, terms of any taxonomy including WooCommerce product categories (Corcel #621), and custom links.
 
 ### Changed
 - `User::user_pass` follows the same rule as `password`: a `$wp$2y$` or Argon2 hash is kept only on a site known to run WordPress 6.8+ (`pressbridge.auth.wordpress_version` of `'6.8'` or later, or a `$wp$` hash already in the users table), and otherwise throws an `InvalidArgumentException`.
 - The `auto` hash format remembers what it found in the users table, in the PHP process and in the app's cache store when one is bound (so it holds across PHP-FPM requests): a site with `$wp$` hashes for a day in the store (and for the worker's life in the process), a site without them for up to 5 minutes. A failing cache store is skipped. `HashFormat::forget($user)` clears the answer for one users table, for example after upgrading a site to WordPress 6.8.
 - `User::password` keeps a hash WordPress can read (bcrypt and phpass always; `$wp$2y$` and Argon2 only on 6.8+ sites) instead of hashing it again, and setting `password` or `user_pass` clears `user_activation_key`.
+- `MenuItem::parent()` is a relation to the parent menu item: read `$item->parent` or `$item->parent()->first()` (Corcel returned a model, often the wrong one: #520, #436, #365). `MenuItem::$instanceRelations` is removed; registered post type classes are used instead.
 
 ### Security
 - Remember-me tokens are bound to the user's password hash (stored as the token and a 32-character HMAC fingerprint) and stop working when the password changes, in Laravel or in WordPress. A user loaded without `user_pass` can't be given a token.
@@ -61,4 +63,5 @@ Work towards **2.0.0** (Laravel 9–13, PHP 8.0–8.5).
 ### Fixed
 - A meta insert cancelled by a `creating` or `saving` listener is reported: `saveMeta()` returns `false`, `createMeta()` and `setThumbnail()` throw a `RuntimeException`, and `Post::compose()` (with `meta()` or `featuredImage()`) throws and rolls the whole post back. Before, the cancelled row was silently skipped.
 - `Taxonomy::parent()` joins on the parent term's `term_id`, which is what WordPress stores in the `parent` column. Corcel joined on `term_taxonomy_id` and returned the wrong row wherever the two IDs differ.
+- `MenuItem::instance()` finds a linked term by its `term_id` within the item's taxonomy; Corcel used `term_taxonomy_id`, so terms resolved wrongly or not at all (Corcel #621).
 - `$post->main_category` is always a category, never a tag or another taxonomy (Corcel #557).

@@ -508,4 +508,50 @@ update_option('pb_comment_evidence', [
     'stored' => (int) get_post($pb_evidence_post)->comment_count,
 ]);
 
+// 14. Menu evidence, appended so the rows above keep their ids. More items
+//     in the menu "Main": a third level, a page item with its own label, a
+//     genre term, items whose target is a draft post or a trashed page, and
+//     the menu assigned to the theme location "header". The manifest records
+//     which of them WordPress lists for visitors.
+$pb_menu_position = function () use ($wpdb, $pb_menu) {
+    $pb_taxonomy_id = (int) $wpdb->get_var($wpdb->prepare("SELECT term_taxonomy_id FROM {$wpdb->term_taxonomy} WHERE term_id = %d AND taxonomy = 'nav_menu'", $pb_menu));
+
+    return 1 + (int) $wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM {$wpdb->term_relationships} WHERE term_taxonomy_id = %d", $pb_taxonomy_id));
+};
+$pb_sticky_item = (int) $wpdb->get_var($wpdb->prepare(
+    "SELECT p.ID FROM {$wpdb->posts} p JOIN {$wpdb->postmeta} m ON m.post_id = p.ID AND m.meta_key = '_menu_item_object_id' WHERE p.post_type = 'nav_menu_item' AND m.meta_value = %s",
+    (string) $pb_sticky
+));
+$pb_child_page = (int) $wpdb->get_var("SELECT ID FROM {$wpdb->posts} WHERE post_name = 'pb-child-page' AND post_type = 'page' AND post_status = 'publish'");
+$pb_fiction = get_term_by('slug', 'pb-fiction', 'genre');
+if ($pb_sticky_item === 0 || $pb_child_page === 0 || ! $pb_fiction) {
+    WP_CLI::error('Seeding the menu evidence failed: the sticky post item, pb-child-page or pb-fiction is missing.');
+}
+$pb_item([
+    'menu-item-type' => 'custom', 'menu-item-title' => 'PB Grandchild Link', 'menu-item-url' => 'https://example.com/pressbridge-grandchild',
+    'menu-item-parent-id' => $pb_sticky_item, 'menu-item-position' => $pb_menu_position(),
+]);
+$pb_item([
+    'menu-item-type' => 'post_type', 'menu-item-object' => 'page', 'menu-item-object-id' => $pb_child_page,
+    'menu-item-title' => 'PB Custom Label', 'menu-item-position' => $pb_menu_position(),
+]);
+$pb_item([
+    'menu-item-type' => 'taxonomy', 'menu-item-object' => 'genre', 'menu-item-object-id' => (int) $pb_fiction->term_id,
+    'menu-item-position' => $pb_menu_position(),
+]);
+// The draft post seeded in section 4 (pb-draft-post) is the draft target.
+$pb_item([
+    'menu-item-type' => 'post_type', 'menu-item-object' => 'post', 'menu-item-object-id' => $pb_draft_id,
+    'menu-item-position' => $pb_menu_position(),
+]);
+$pb_trashed_page = $pb_post('pb-menu-trashed-target', 'PB Menu Trashed Target', '<p>A page in the trash.</p>', [
+    'post_type' => 'page', 'post_author' => $pb_users['admin'], 'comment_status' => 'closed',
+]);
+$pb_fail('trash pb-menu-trashed-target', wp_trash_post($pb_trashed_page));
+$pb_item([
+    'menu-item-type' => 'post_type', 'menu-item-object' => 'page', 'menu-item-object-id' => $pb_trashed_page,
+    'menu-item-position' => $pb_menu_position(),
+]);
+set_theme_mod('nav_menu_locations', ['header' => $pb_menu]);
+
 WP_CLI::success('Seeded the fixture site.');
