@@ -8,6 +8,7 @@ use Illuminate\Database\Capsule\Manager as Capsule;
 use Illuminate\Database\Connection;
 use Illuminate\Database\QueryException;
 use PHPUnit\Framework\Attributes\Group;
+use RuntimeException;
 use Stallyons\PressBridge\Database;
 use Stallyons\PressBridge\Hashing\HashFormat;
 use Stallyons\PressBridge\Model\Meta\UserMeta;
@@ -229,6 +230,24 @@ class UserRememberTokenTest extends TestCase
         $user->save();
 
         $this->assertSame(['x'], $this->storedTokens((int) $user->ID));
+    }
+
+    public function test_a_cancelled_meta_write_on_a_saved_user_throws_without_the_token(): void
+    {
+        UserMeta::creating(static fn (): bool => false);
+        $user = User::findOrFail(7);
+        $thrown = null;
+
+        try {
+            $user->setRememberToken('secret-token-sentinel');
+        } catch (RuntimeException $e) {
+            $thrown = $e;
+        }
+
+        $this->assertInstanceOf(RuntimeException::class, $thrown);
+        $this->assertStringNotContainsString('secret-token-sentinel', $thrown->getMessage());
+        $this->assertStringContainsString(self::KEY, $thrown->getMessage());
+        $this->assertSame([], $this->storedTokens(7));
     }
 
     public function test_replicate_does_not_carry_the_held_token(): void

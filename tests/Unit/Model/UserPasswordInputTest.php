@@ -106,6 +106,8 @@ class UserPasswordInputTest extends TestCase
             'md5-looking' => [md5('x')],
             'wp prefix only' => ['$wp$2y$10$abc'],
             'plain' => ['correct horse'],
+            'unsupported bcrypt variant' => ['$2x$10$'.str_repeat('a', 53)],
+            'empty' => [''],
         ];
     }
 

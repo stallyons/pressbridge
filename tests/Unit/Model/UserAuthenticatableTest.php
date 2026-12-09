@@ -11,6 +11,7 @@ use Illuminate\Contracts\Auth\CanResetPassword;
 use Illuminate\Contracts\Notifications\Dispatcher;
 use Illuminate\Database\Capsule\Manager as Capsule;
 use PHPUnit\Framework\Attributes\Group;
+use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use Stallyons\PressBridge\Database;
 use Stallyons\PressBridge\Hashing\HashFormat;
 use Stallyons\PressBridge\Model\User;
@@ -103,8 +104,40 @@ class UserAuthenticatableTest extends TestCase
         $this->addToAssertionCount(1);
     }
 
+    /**
+     * Without a bound dispatcher the notification class is never autoloaded:
+     * with illuminate/auth but not illuminate/notifications installed, loading
+     * it would be fatal (its parent class is missing).
+     *
+     * @runInSeparateProcess
+     */
+    #[RunInSeparateProcess]
+    public function test_reset_notification_does_not_load_the_notification_class_without_a_dispatcher(): void
+    {
+        $requested = [];
+        $spy = static function (string $class) use (&$requested): void {
+            $requested[] = $class;
+        };
+        spl_autoload_register($spy, true, true);
+
+        try {
+            $this->assertFalse(class_exists(ResetPassword::class, false));
+
+            User::findOrFail(7)->sendPasswordResetNotification('t');
+        } finally {
+            spl_autoload_unregister($spy);
+        }
+
+        $this->assertNotContains(ResetPassword::class, $requested);
+        $this->assertFalse(class_exists(ResetPassword::class, false));
+    }
+
     public function test_reset_notification_goes_through_the_bound_dispatcher(): void
     {
+        if (! class_exists(ResetPassword::class)) {
+            $this->markTestSkipped('illuminate/auth is not installed.');
+        }
+
         $dispatcher = new class implements Dispatcher
         {
             /** @var list<array{mixed, mixed}> */

@@ -11,6 +11,7 @@ use Illuminate\Contracts\Notifications\Dispatcher;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use InvalidArgumentException;
+use RuntimeException;
 use Stallyons\PressBridge\Concerns\Aliases;
 use Stallyons\PressBridge\Concerns\HasRoles;
 use Stallyons\PressBridge\Concerns\MetaFields;
@@ -316,7 +317,8 @@ class User extends Model implements Authenticatable, CanResetPassword
 
     /**
      * Writes the token to usermeta now, or after the first successful save
-     * of an unsaved user. Null deletes it.
+     * of an unsaved user. Null deletes it. Throws RuntimeException when a
+     * meta model event cancels the write on a saved user.
      *
      * @param  string|null  $value
      */
@@ -331,7 +333,13 @@ class User extends Model implements Authenticatable, CanResetPassword
         }
 
         $this->heldRememberToken = null;
-        $this->writeRememberToken($value);
+
+        if (! $this->writeRememberToken($value)) {
+            throw new RuntimeException(sprintf(
+                'The meta row "%s" was not saved: a model event cancelled it.',
+                self::REMEMBER_TOKEN_KEY
+            ));
+        }
     }
 
     /**
@@ -367,15 +375,17 @@ class User extends Model implements Authenticatable, CanResetPassword
      */
     public function sendPasswordResetNotification(#[\SensitiveParameter] $token): void
     {
-        $notification = 'Illuminate\\Auth\\Notifications\\ResetPassword';
-
-        if (! class_exists($notification)) {
-            return;
-        }
-
+        // The dispatcher first: with illuminate/auth but not illuminate/notifications
+        // installed, autoloading the notification is fatal (its parent class is missing).
         $container = Container::getInstance();
 
         if (! $container->bound(Dispatcher::class)) {
+            return;
+        }
+
+        $notification = 'Illuminate\\Auth\\Notifications\\ResetPassword';
+
+        if (! class_exists($notification)) {
             return;
         }
 
