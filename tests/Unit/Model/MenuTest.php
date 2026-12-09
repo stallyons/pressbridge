@@ -377,6 +377,51 @@ class MenuTest extends TestCase
     }
 
     /**
+     * @group TC-091
+     */
+    #[Group('TC-091')]
+    public function test_tree_of_an_all_draft_menu_is_empty_without_resolving_targets(): void
+    {
+        $this->db()->table('terms')->insert(['term_id' => 35, 'name' => 'Drafts', 'slug' => 'drafts', 'term_group' => 0]);
+        $this->db()->table('term_taxonomy')->insert(['term_taxonomy_id' => 45, 'term_id' => 35, 'taxonomy' => 'nav_menu', 'description' => '', 'parent' => 0, 'count' => 0]);
+        $this->item(401, 45, ['type' => 'post_type', 'object' => 'page', 'object_id' => 1, 'order' => 1, 'status' => 'draft']);
+        $this->item(402, 45, ['type' => 'taxonomy', 'object' => 'category', 'object_id' => 1, 'order' => 2, 'status' => 'draft']);
+        $menu = $this->menu(45);
+        $this->assertCount(2, $menu->items);
+
+        $this->startCounting();
+        $tree = $menu->tree();
+
+        $this->assertCount(0, $tree);
+        $this->assertSame(0, $this->queries());
+    }
+
+    /**
+     * @group TC-088
+     */
+    #[Group('TC-088')]
+    public function test_tree_json_parent_id_is_the_parent_in_the_tree(): void
+    {
+        $parents = [];
+
+        foreach ([self::MAIN, self::LOOP] as $id) {
+            foreach ($this->flatten($this->menu($id)->tree()) as $node) {
+                $parents[(int) $node->item->getKey()] = $node->toArray()['parent_id'];
+            }
+        }
+
+        // Real children.
+        $this->assertSame(201, $parents[216]);
+        $this->assertSame(203, $parents[204]);
+        $this->assertSame(301, $parents[303]);
+        // Top level, including promoted orphans (208: draft parent, 215:
+        // missing parent) and cycle members (301, 302, 304).
+        foreach ([201, 208, 215, 301, 302, 304] as $top) {
+            $this->assertNull($parents[$top], "item $top");
+        }
+    }
+
+    /**
      * @group TC-088
      */
     #[Group('TC-088')]

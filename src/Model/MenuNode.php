@@ -23,13 +23,18 @@ class MenuNode implements Arrayable, JsonSerializable
     /** @var Collection<int, MenuNode> The entries below this one, in menu_order. */
     public Collection $children;
 
+    /** The ID of the item this entry sits under in the tree, null at the top level. */
+    public ?int $parentId;
+
     /**
      * @param  Collection<int, MenuNode>|null  $children
+     * @param  int|null  $parentId  the item this entry sits under in the tree
      */
-    public function __construct(MenuItem $item, ?Collection $children = null)
+    public function __construct(MenuItem $item, ?Collection $children = null, ?int $parentId = null)
     {
         $this->item = $item;
         $this->children = $children ?? new Collection;
+        $this->parentId = $parentId;
     }
 
     /**
@@ -40,7 +45,9 @@ class MenuNode implements Arrayable, JsonSerializable
      * - url: _menu_item_url for a custom link, null otherwise;
      * - type, object, object_id: _menu_item_type, _menu_item_object and
      *   _menu_item_object_id (null when missing);
-     * - parent_id: the stored parent item's ID, null at the top level;
+     * - parent_id: the ID of the entry above in the tree, null at the top
+     *   level (also for an item moved there because its stored parent is
+     *   hidden or on a loop; $item->parent still gives the stored parent);
      * - target: _menu_item_target ('' when unset);
      * - classes: the CSS classes of _menu_item_classes (empty when unset);
      * - children: the entries below, in the same form.
@@ -60,7 +67,7 @@ class MenuNode implements Arrayable, JsonSerializable
             'type' => $type,
             'object' => $this->meta('_menu_item_object'),
             'object_id' => is_numeric($objectId) ? (int) $objectId : null,
-            'parent_id' => $item->menu_item_parent_id,
+            'parent_id' => $this->parentId,
             'menu_order' => (int) $item->getAttribute('menu_order'),
             'target' => $this->meta('_menu_item_target'),
             'classes' => $this->classes(),

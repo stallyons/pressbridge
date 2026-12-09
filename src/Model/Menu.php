@@ -82,9 +82,10 @@ class Menu extends Taxonomy
      *
      * Runs at most four queries whatever the number of items (items, their
      * meta, the linked posts and the linked terms); two when the items are
-     * loaded. Afterwards instance(), label() and parent on every item need no
-     * query. The parent relation of an item whose parent is not in this menu
-     * is set to null.
+     * loaded; none when no item is published (unpublished items' targets are
+     * never looked up). Afterwards instance(), label() and parent on every
+     * shown item need no query. The parent relation of an item whose parent
+     * is not in this menu is set to null.
      * A parent's own parent is not loaded: reading it runs a query, and
      * under preventLazyLoading it raises a lazy-loading error.
      *
@@ -106,7 +107,14 @@ class Menu extends Taxonomy
             return new Collection;
         }
 
-        MenuItem::resolveInstances($items);
+        // Only published items can show, so only their targets are looked up.
+        $published = array_filter($items, static fn (MenuItem $item): bool => $item->getAttributeFromArray('post_status') === 'publish');
+
+        if ($published === []) {
+            return new Collection;
+        }
+
+        MenuItem::resolveInstances($published);
 
         foreach ($items as $item) {
             $parentId = $item->menu_item_parent_id;
@@ -119,7 +127,7 @@ class Menu extends Taxonomy
             }
         }
 
-        $shown = array_filter($items, static fn (MenuItem $item): bool => self::shows($item));
+        $shown = array_filter($published, static fn (MenuItem $item): bool => self::shows($item));
         $parents = [];
 
         foreach ($shown as $id => $item) {
@@ -204,15 +212,16 @@ class Menu extends Taxonomy
     /**
      * @param  list<MenuItem>  $items
      * @param  array<int, list<MenuItem>>  $children  parent item ID => its children
+     * @param  int|null  $parentId  the tree parent of these items, null at the top level
      * @return Collection<int, MenuNode>
      */
-    private static function nodes(array $items, array $children): Collection
+    private static function nodes(array $items, array $children, ?int $parentId = null): Collection
     {
         $nodes = [];
 
         foreach ($items as $item) {
             $below = self::sorted($children[(int) $item->getKey()] ?? []);
-            $nodes[] = new MenuNode($item, self::nodes($below, $children));
+            $nodes[] = new MenuNode($item, self::nodes($below, $children, (int) $item->getKey()), $parentId);
         }
 
         return new Collection($nodes);

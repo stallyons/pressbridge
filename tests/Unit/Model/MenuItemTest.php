@@ -219,6 +219,39 @@ class MenuItemTest extends TestCase
      * @group TC-089
      */
     #[Group('TC-089')]
+    public function test_custom_link_url_wins_over_the_post_url_alias_in_to_array(): void
+    {
+        $instance = $this->find(107)->instance();
+        $this->assertInstanceOf(CustomLink::class, $instance);
+
+        $array = $instance->toArray();
+
+        $this->assertSame('https://example.com/shop', $array['url']);
+    }
+
+    /**
+     * @group TC-089
+     */
+    #[Group('TC-089')]
+    public function test_custom_link_query_reads_every_post_as_in_corcel(): void
+    {
+        Post::registerPostType('book', Book::class);
+
+        $rows = CustomLink::query()->orderBy('ID')->get();
+
+        // No post type constraint: every row of the posts table comes back.
+        $this->assertSame((int) $this->db()->table('posts')->count(), $rows->count());
+        $byId = $rows->keyBy('ID');
+        // A registered post type still loads as its own class.
+        $this->assertInstanceOf(Book::class, $byId[3]);
+        $this->assertSame('page', $byId[1]->post_type);
+        $this->assertSame('nav_menu_item', $byId[107]->post_type);
+    }
+
+    /**
+     * @group TC-089
+     */
+    #[Group('TC-089')]
     public function test_instance_of_an_unknown_type_is_null(): void
     {
         $this->assertNull($this->find(108)->instance());

@@ -143,7 +143,10 @@ class MenuTest extends IntegrationTestCase
                 $this->assertInstanceOf(Taxonomy::class, $instance);
                 $this->assertSame($row['object'], $instance->taxonomy);
                 $this->assertSame($row['object_id'], (int) $instance->term_id);
-                $this->assertSame($row['title'], $instance->name);
+                // The term name is the label only when the item has no title of its own.
+                if ($this->allItem($main, $row['id'])['title'] === '') {
+                    $this->assertSame($row['title'], $instance->name);
+                }
             } else {
                 $this->assertInstanceOf(Post::class, $instance);
                 $this->assertSame($row['object_id'], (int) $instance->getKey());
@@ -423,7 +426,8 @@ class MenuTest extends IntegrationTestCase
     /**
      * Nests rows by their parent. Siblings keep the rows' order: WordPress
      * renumbers order 1..n, so only the sequence counts. A row whose parent
-     * is not among the rows goes to the top level.
+     * is not among the rows goes to the top level after the real top-level
+     * rows, as tree() promotes orphans.
      *
      * @param  list<array{id: int, parent: int}>  $rows
      * @return array<int, mixed>
@@ -433,12 +437,15 @@ class MenuTest extends IntegrationTestCase
         $ids = array_map(static fn (array $row): int => $row['id'], $rows);
         $children = [];
         $top = [];
+        $orphans = [];
 
         foreach ($rows as $row) {
             if ($row['parent'] !== 0 && in_array($row['parent'], $ids, true)) {
                 $children[$row['parent']][] = $row['id'];
-            } else {
+            } elseif ($row['parent'] === 0) {
                 $top[] = $row['id'];
+            } else {
+                $orphans[] = $row['id'];
             }
         }
 
@@ -452,7 +459,7 @@ class MenuTest extends IntegrationTestCase
             return $shape;
         };
 
-        return $build($top);
+        return $build(array_merge($top, $orphans));
     }
 
     /**
