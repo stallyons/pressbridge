@@ -19,7 +19,11 @@
             "pb-classic": 41,
             "pb-cycle": 40,
             "pb-reusable": 37,
-            "pb-reusable-cycle": 39
+            "pb-reusable-cycle": 39,
+            "pb-reusable-draft": 42,
+            "pb-reusable-password": 45,
+            "pb-reusable-private": 43,
+            "pb-reusable-trash": 44
         },
         "reusable_block_id": 37
     },
@@ -50,7 +54,10 @@
                 "inherit": 3
             },
             "wp_block": {
-                "publish": 2
+                "draft": 1,
+                "private": 1,
+                "publish": 3,
+                "trash": 1
             }
         }
     },
@@ -374,6 +381,26 @@
         "pb-reusable-cycle": {
             "id": 39,
             "status": "publish",
+            "type": "wp_block"
+        },
+        "pb-reusable-draft": {
+            "id": 42,
+            "status": "draft",
+            "type": "wp_block"
+        },
+        "pb-reusable-password": {
+            "id": 45,
+            "status": "publish",
+            "type": "wp_block"
+        },
+        "pb-reusable-private": {
+            "id": 43,
+            "status": "private",
+            "type": "wp_block"
+        },
+        "pb-reusable-trash": {
+            "id": 44,
+            "status": "trash",
             "type": "wp_block"
         },
         "pb-trashed-post__trashed": {

@@ -189,6 +189,46 @@
             "output": "<div>\nText\n</div>\n"
         },
         {
+            "name": "cell-blank-line",
+            "input": "<table><tr><td>A\n\nB</td></tr></table>",
+            "output": "<table>\n<tr>\n<td>A</p>\n<p>B</td>\n</tr>\n</table>\n"
+        },
+        {
+            "name": "div-blank-line-inline-markup",
+            "input": "<div>A\n\nB <em>x</em></div>",
+            "output": "<div>A</p>\n<p>B <em>x</em></div>\n"
+        },
+        {
+            "name": "address-blank-line",
+            "input": "<address>A\n\nB</address>",
+            "output": "<address>A</p>\n<p>B</p></address>\n"
+        },
+        {
+            "name": "form-blank-line",
+            "input": "<form>A\n\nB</form>",
+            "output": "<form>A</p>\n<p>B</p></form>\n"
+        },
+        {
+            "name": "table-colgroup",
+            "input": "<table>\n<colgroup>\n<col span=\"2\">\n<col>\n</colgroup>\n<tr>\n<td>A</td>\n</tr>\n</table>",
+            "output": "<table>\n<colgroup>\n<col span=\"2\">\n<col>\n</colgroup>\n<tr>\n<td>A</td>\n</tr>\n</table>\n"
+        },
+        {
+            "name": "map-area",
+            "input": "<map name=\"m\">\n<area shape=\"rect\">\n</map>",
+            "output": "<map name=\"m\">\n<area shape=\"rect\">\n</map>\n"
+        },
+        {
+            "name": "prefix-tags-mid-line",
+            "input": "Lead <link rel=\"x\">\nTail one\nLead <param name=\"x\">\nTail two\nLead <menuitem>\nTail three",
+            "output": "<p>Lead <link rel=\"x\">\nTail one<br />\nLead <param name=\"x\">\nTail two<br />\nLead <menuitem>\nTail three</p>\n"
+        },
+        {
+            "name": "prefix-tags-line-start",
+            "input": "<link rel=\"x\">\nText one\n\n<param name=\"x\">\nText two\n\n<menuitem>\nText three\n\nLead\n<link rel=\"x\">\nLead\n<param name=\"x\">\nLead\n<menuitem>\nEnd",
+            "output": "<link rel=\"x\">\nText one</p>\n<param name=\"x\">\nText two</p>\n<menuitem>\nText three</p>\n<p>Lead\n<link rel=\"x\">\nLead\n<param name=\"x\">\nLead<br />\n<menuitem>\nEnd</p>\n"
+        },
+        {
             "name": "more-elements-on-one-line",
             "input": "Before\n<h1>Inside</h1>\nAfter\n\nBefore\n<h2>Inside</h2>\nAfter\n\nBefore\n<h3>Inside</h3>\nAfter\n\nBefore\n<h4>Inside</h4>\nAfter\n\nBefore\n<h5>Inside</h5>\nAfter\n\nBefore\n<h6>Inside</h6>\nAfter\n\nBefore\n<blockquote>Inside</blockquote>\nAfter\n\nBefore\n<colgroup>Inside</colgroup>\nAfter\n\nBefore\n<style>Inside</style>\nAfter\n\nBefore\n<script>Inside</script>\nAfter\n\nBefore\n<svg>Inside</svg>\nAfter\n\nBefore\n<math>Inside</math>\nAfter\n\nBefore\n<picture>Inside</picture>\nAfter\n\nBefore\n<progress>Inside</progress>\nAfter\n\nBefore\n<optgroup>Inside</optgroup>\nAfter\n\nBefore\n<option>Inside</option>\nAfter\n\nBefore\n<label>Inside</label>\nAfter\n\nBefore\n<button>Inside</button>\nAfter\n\nBefore\n<span>Inside</span>\nAfter\n\nBefore\n<strong>Inside</strong>\nAfter\n\nBefore\n<ins>Inside</ins>\nAfter\n\nBefore\n<del>Inside</del>\nAfter\n\nBefore\n<small>Inside</small>\nAfter\n\nBefore\n<dfn>Inside</dfn>\nAfter\n\nBefore\n<li>Inside</li>\nAfter\n\nBefore\n<tt>Inside</tt>\nAfter\n\nBefore\n<tbody>Inside</tbody>\nAfter",
             "output": "<p>Before</p>\n<h1>Inside</h1>\n<p>After</p>\n<p>Before</p>\n<h2>Inside</h2>\n<p>After</p>\n<p>Before</p>\n<h3>Inside</h3>\n<p>After</p>\n<p>Before</p>\n<h4>Inside</h4>\n<p>After</p>\n<p>Before</p>\n<h5>Inside</h5>\n<p>After</p>\n<p>Before</p>\n<h6>Inside</h6>\n<p>After</p>\n<p>Before</p>\n<blockquote><p>Inside</p></blockquote>\n<p>After</p>\n<p>Before</p>\n<colgroup>Inside</colgroup>\n<p>After</p>\n<p>Before</p>\n<style>Inside</style>\n<p>After</p>\n<p>Before<br />\n<script>Inside</script><br />\nAfter</p>\n<p>Before<br />\n<svg>Inside</svg><br />\nAfter</p>\n<p>Before<br />\n<math>Inside</math><br />\nAfter</p>\n<p>Before\n<picture>Inside</picture>\nAfter</p>\n<p>Before\n<progress>Inside</progress>\nAfter</p>\n<p>Before<br />\n<optgroup>Inside</optgroup><br />\nAfter</p>\n<p>Before<option>Inside</option>After</p>\n<p>Before<br />\n<label>Inside</label><br />\nAfter</p>\n<p>Before<br />\n<button>Inside</button><br />\nAfter</p>\n<p>Before<br />\n<span>Inside</span><br />\nAfter</p>\n<p>Before<br />\n<strong>Inside</strong><br />\nAfter</p>\n<p>Before<br />\n<ins>Inside</ins><br />\nAfter</p>\n<p>Before<br />\n<del>Inside</del><br />\nAfter</p>\n<p>Before<br />\n<small>Inside</small><br />\nAfter</p>\n<p>Before<br />\n<dfn>Inside</dfn><br />\nAfter</p>\n<p>Before</p>\n<li>Inside</li>\n<p>After</p>\n<p>Before<br />\n<tt>Inside</tt><br />\nAfter</p>\n<p>Before</p>\n<tbody>Inside</tbody>\n<p>After</p>\n"

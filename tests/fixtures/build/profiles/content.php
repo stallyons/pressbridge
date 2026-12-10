@@ -11,7 +11,9 @@
  *
  * seed: a reusable block (wp_block "pb-reusable"), a post using it
  * ("pb-blocks"), a reusable block that refers to itself ("pb-reusable-cycle")
- * with a post using it ("pb-cycle"), and a classic post ("pb-classic").
+ * with a post using it ("pb-cycle"), a classic post ("pb-classic"), and
+ * reusable blocks in the draft, private, trash and password-protected states
+ * ("pb-reusable-draft", "-private", "-trash", "-password").
  *
  * manifest: adds the "content" key (the reusable block's ID and the seeded
  * posts' IDs by slug) and runs WordPress over the inputs defined below,
@@ -28,7 +30,9 @@
  *                 an output differs from the blocks' saved HTML.
  *   content.json  the_content with only do_blocks (9) and wpautop (10); its
  *                 block samples use only the static blocks of render.json,
- *                 plus a core/block reference to the seeded pb-reusable
+ *                 plus a core/block reference to the seeded pb-reusable;
+ *                 also the pb-cycle post, a reference to each reusable
+ *                 block in another state, and a core/shortcode block
  *
  * Only public WordPress functions are called. Every input is neutral
  * placeholder text written for these fixtures. PHP 7.0 syntax.
@@ -54,14 +58,26 @@ $pb_slugs = [
     'pb-blocks' => 'post',
     'pb-cycle' => 'post',
     'pb-classic' => 'post',
+    'pb-reusable-draft' => 'wp_block',
+    'pb-reusable-private' => 'wp_block',
+    'pb-reusable-trash' => 'wp_block',
+    'pb-reusable-password' => 'wp_block',
+];
+// The reusable blocks seeded in a state other than published: slug => the
+// post fields that set the state.
+$pb_reusable_states = [
+    'pb-reusable-draft' => ['post_status' => 'draft'],
+    'pb-reusable-private' => ['post_status' => 'private'],
+    'pb-reusable-trash' => ['post_status' => 'trash'],
+    'pb-reusable-password' => ['post_password' => 'pb-placeholder'],
 ];
 
 if ($pb_mode === 'seed') {
     $pb_author = (int) get_user_by('login', 'admin')->ID;
 
     // Inserts a post and checks WordPress stored the content unchanged.
-    $pb_insert = function ($slug, $type, $title, $content) use ($pb_fail, $pb_author, $pb_date) {
-        $id = (int) $pb_fail($type.' '.$slug, wp_insert_post(wp_slash([
+    $pb_insert = function ($slug, $type, $title, $content, $fields = []) use ($pb_fail, $pb_author, $pb_date) {
+        $id = (int) $pb_fail($type.' '.$slug, wp_insert_post(wp_slash($fields + [
             'post_type' => $type,
             'post_status' => 'publish',
             'post_name' => $slug,
@@ -115,6 +131,19 @@ if ($pb_mode === 'seed') {
     $pb_classic = $pb_insert('pb-classic', 'post', 'PB Classic', $pb_classic_content);
     $pb_check($pb_classic, $pb_classic_content);
 
+    // Reusable blocks in each other state, inserted last so the IDs above
+    // stay as they were. Their slugs must be stored as written: the
+    // manifest finds them by slug.
+    foreach ($pb_reusable_states as $pb_slug => $pb_fields) {
+        $pb_state = substr($pb_slug, strlen('pb-reusable-'));
+        $pb_state_content = "<!-- wp:html -->\n<div class=\"pb-reused-{$pb_state}\">HTML from the {$pb_state} reusable block.</div>\n<!-- /wp:html -->";
+        $pb_state_id = $pb_insert($pb_slug, 'wp_block', 'PB Reusable '.ucfirst($pb_state), $pb_state_content, $pb_fields);
+        $pb_check($pb_state_id, $pb_state_content);
+        if (get_post_field('post_name', $pb_state_id, 'raw') !== $pb_slug) {
+            WP_CLI::error("The {$pb_state} reusable block was not stored with the slug {$pb_slug}.");
+        }
+    }
+
     WP_CLI::success("Seeded the content posts (reusable {$pb_reusable}, cycle {$pb_cycle_block}).");
 
     return;
@@ -138,11 +167,12 @@ if (! is_array($pb_manifest)) {
 // 1. The manifest key: seeded post IDs by slug.
 $pb_ids = [];
 foreach ($pb_slugs as $pb_slug => $pb_type) {
-    $pb_post = get_page_by_path($pb_slug, OBJECT, $pb_type);
-    if (! $pb_post) {
+    // Any status: some reusable blocks are drafts, private or trashed.
+    $pb_id = $wpdb->get_var($wpdb->prepare("SELECT ID FROM {$wpdb->posts} WHERE post_name = %s AND post_type = %s", $pb_slug, $pb_type));
+    if (! $pb_id) {
         WP_CLI::error("The seed has no {$pb_type} {$pb_slug}.");
     }
-    $pb_ids[$pb_slug] = (int) $pb_post->ID;
+    $pb_ids[$pb_slug] = (int) $pb_id;
 }
 ksort($pb_ids);
 
@@ -302,6 +332,8 @@ PB
 <p>Trailing text.</p>
 PB
     ,
+    'stray-closer-then-block' => '<!-- /wp:paragraph --><!-- wp:paragraph --><p>A</p><!-- /wp:paragraph -->',
+    'closer-with-attrs' => "<!-- wp:paragraph -->\n<p>Closed by a closer with attributes.</p>\n<!-- /wp:paragraph {\"a\":1} -->\n<p>After it.</p>",
     'mismatched-closer' => <<<'PB'
 <!-- wp:group -->
 <div class="wp-block-group"><!-- wp:paragraph -->
@@ -424,6 +456,14 @@ Next line.",
     'trailing-spaces-next-to-tags' => "<div>   
 Text   
 </div>",
+    'cell-blank-line' => "<table><tr><td>A\n\nB</td></tr></table>",
+    'div-blank-line-inline-markup' => "<div>A\n\nB <em>x</em></div>",
+    'address-blank-line' => "<address>A\n\nB</address>",
+    'form-blank-line' => "<form>A\n\nB</form>",
+    'table-colgroup' => "<table>\n<colgroup>\n<col span=\"2\">\n<col>\n</colgroup>\n<tr>\n<td>A</td>\n</tr>\n</table>",
+    'map-area' => "<map name=\"m\">\n<area shape=\"rect\">\n</map>",
+    'prefix-tags-mid-line' => "Lead <link rel=\"x\">\nTail one\nLead <param name=\"x\">\nTail two\nLead <menuitem>\nTail three",
+    'prefix-tags-line-start' => "<link rel=\"x\">\nText one\n\n<param name=\"x\">\nText two\n\n<menuitem>\nText three\n\nLead\n<link rel=\"x\">\nLead\n<param name=\"x\">\nLead\n<menuitem>\nEnd",
 ];
 $pb_autop_without_br = ['without-line-breaks', 'without-line-breaks-trailing-spaces'];
 
@@ -557,6 +597,9 @@ PB
     ,
     'classic-post' => "A classic post without blocks.\nThis line follows a single line break.\n\nA second paragraph after a blank line.",
     'classic-post-with-list' => "Intro paragraph.\n\n<ul>\n<li>First point</li>\n<li>Second point</li>\n</ul>\n\nClosing paragraph.",
+    // A shortcode block whose shortcode has no handler: does WordPress add
+    // paragraphs to its text?
+    'shortcode-block' => "<!-- wp:shortcode -->\n[pb_unknown]\nA second line.\n\nA third line after a blank line.\n<!-- /wp:shortcode -->",
 ];
 
 if (count($pb_autop_inputs) < 20) {
@@ -670,7 +713,17 @@ $pb_content_inputs['reusable-block-post'] = get_post_field('post_content', $pb_i
 if (strpos($pb_content_inputs['reusable-block-post'], '<!-- wp:block {"ref":'.$pb_ids['pb-reusable'].'} /-->') === false) {
     WP_CLI::error('pb-blocks does not refer to pb-reusable.');
 }
-foreach (['block-post-with-freeform', 'reusable-block-post'] as $pb_name) {
+// The cycle post, and a reference to each reusable block in another state
+// (the_content as an anonymous visitor sees it: WP-CLI runs without a user).
+$pb_content_inputs['cycle-post'] = get_post_field('post_content', $pb_ids['pb-cycle'], 'raw');
+$pb_state_samples = [];
+foreach (array_keys($pb_reusable_states) as $pb_slug) {
+    $pb_state = substr($pb_slug, strlen('pb-reusable-'));
+    $pb_name = 'reusable-'.$pb_state.'-post';
+    $pb_state_samples[] = $pb_name;
+    $pb_content_inputs[$pb_name] = "<!-- wp:html -->\n<div class=\"pb-before\">HTML before the {$pb_state} reusable block.</div>\n<!-- /wp:html -->\n\n<!-- wp:block {\"ref\":{$pb_ids[$pb_slug]}} /-->";
+}
+foreach (array_merge(['block-post-with-freeform', 'reusable-block-post', 'cycle-post'], $pb_state_samples) as $pb_name) {
     $pb_static_render("content.json sample {$pb_name}", $pb_content_inputs[$pb_name], true);
 }
 
@@ -691,8 +744,5 @@ foreach ($pb_content_inputs as $pb_name => $pb_input) {
     $pb_samples[$pb_name] = [$pb_input, $pb_the_content($pb_input)];
 }
 $pb_write('content.json', $pb_samples);
-
-// For the build log only: what WordPress shows for the cycle post.
-WP_CLI::log('the_content of pb-cycle: '.json_encode($pb_the_content(get_post_field('post_content', $pb_ids['pb-cycle'], 'raw')), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
 
 WP_CLI::success('Added the content manifest and wrote '.count($pb_blocks_inputs).' block, '.count($pb_autop_inputs).' autop, '.count($pb_render_inputs).' render and '.count($pb_content_inputs).' content samples.');

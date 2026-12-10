@@ -684,6 +684,45 @@
             ]
         },
         {
+            "name": "stray-closer-then-block",
+            "input": "<!-- /wp:paragraph --><!-- wp:paragraph --><p>A</p><!-- /wp:paragraph -->",
+            "output": [
+                {
+                    "blockName": null,
+                    "attrs": [],
+                    "innerBlocks": [],
+                    "innerHTML": "<!-- /wp:paragraph --><!-- wp:paragraph --><p>A</p><!-- /wp:paragraph -->",
+                    "innerContent": [
+                        "<!-- /wp:paragraph --><!-- wp:paragraph --><p>A</p><!-- /wp:paragraph -->"
+                    ]
+                }
+            ]
+        },
+        {
+            "name": "closer-with-attrs",
+            "input": "<!-- wp:paragraph -->\n<p>Closed by a closer with attributes.</p>\n<!-- /wp:paragraph {\"a\":1} -->\n<p>After it.</p>",
+            "output": [
+                {
+                    "blockName": "core/paragraph",
+                    "attrs": [],
+                    "innerBlocks": [],
+                    "innerHTML": "\n<p>Closed by a closer with attributes.</p>\n",
+                    "innerContent": [
+                        "\n<p>Closed by a closer with attributes.</p>\n"
+                    ]
+                },
+                {
+                    "blockName": null,
+                    "attrs": [],
+                    "innerBlocks": [],
+                    "innerHTML": "\n<p>After it.</p>",
+                    "innerContent": [
+                        "\n<p>After it.</p>"
+                    ]
+                }
+            ]
+        },
+        {
             "name": "mismatched-closer",
             "input": "<!-- wp:group -->\n<div class=\"wp-block-group\"><!-- wp:paragraph -->\n<p>Closed with the wrong name.</p>\n<!-- /wp:heading --></div>\n<!-- /wp:group -->",
             "output": [
