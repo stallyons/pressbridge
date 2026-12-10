@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Carbon;
 use InvalidArgumentException;
+use Stallyons\PressBridge\Model\Post;
 use Stallyons\PressBridge\Model\Taxonomy;
 
 /**
@@ -95,6 +96,184 @@ class PostBuilder extends Builder
     public function parent(int|string $id): static
     {
         return $this->where('post_parent', $id);
+    }
+
+    /** How many path segments findByPath() reads at most. */
+    private const MAX_PATH_SEGMENTS = 64;
+
+    /**
+     * The page at a URL path such as "about/team", or null. The rule follows
+     * the paths WordPress resolved on the content fixture
+     * (tests/fixtures/content/paths.json, sample names in brackets):
+     *
+     * - Leading and trailing slashes are ignored ("child-outer-slashes"), but
+     *   an empty segment inside the path finds nothing ("child-double-slash",
+     *   "child-extra-slashes"); an empty path finds nothing ("empty"). A path
+     *   of more than 64 segments finds nothing, without a query.
+     * - The walk starts at a top-level page (post_parent = 0) and each segment
+     *   must be a child of the page found for the one before it: a child's slug
+     *   on its own ("child-slug-alone", "grandchild-slug-alone") or under the
+     *   wrong parent ("wrong-parent", "missing-child") finds nothing, a deeper
+     *   path works ("grandchild"), and pages that share a slug are told apart
+     *   by their parents ("duplicate-top-level", "duplicate-under-about",
+     *   "duplicate-under-other").
+     * - A segment matches a post_name equal to the segment, to the segment
+     *   percent-decoded, or to the decoded segment percent-encoded with
+     *   lowercase hex, which is how WordPress stores non-Latin slugs: the raw
+     *   UTF-8, upper- and lowercase encoded forms all find the page
+     *   ("non-latin-slug", "non-latin-slug-encoded-upper",
+     *   "non-latin-slug-encoded-lower"). ASCII letters match in any case
+     *   ("mixed-case-child", "mixed-case-top-level"). Accents are not folded:
+     *   "café" is stored as "cafe" and only "cafe" finds it ("accented-slug",
+     *   "accented-slug-encoded", "accented-slug-stored"), whatever the
+     *   database collation. A slug stored with capitals (WordPress never
+     *   stores one) is found by other cases only where the collation ignores
+     *   case, as MySQL's and MariaDB's defaults do.
+     * - No status filter: drafts, private, trashed and auto-draft pages are found
+     *   ("draft-child", "private", "trashed", "auto-draft"). A page trashed
+     *   through WordPress has its slug renamed to "<slug>__trashed", so only that
+     *   slug finds it ("trashed-by-wordpress", "trashed-by-wordpress-stored").
+     * - The post type: $type when given (a string or a list), else the class's
+     *   own post type (Page: "page"), else "page" ("post-type" finds the post
+     *   "pb-about" with $type "post"). type() called earlier is not read. On a
+     *   class with a fixed post type, a $type naming any other type throws
+     *   InvalidArgumentException: Page::findByPath($path, 'post') could never
+     *   find anything; use Post::findByPath($path, 'post').
+     *
+     * The path is walked on a bare query: this builder's connection and
+     * table prefix (the query's own, so on() and a per-instance prefix are
+     * kept), the post type above, and nothing else: no global or local
+     * scopes, columns, limit, offset or order. The scopes and columns of this
+     * builder (global scopes included, minus any removed with
+     * withoutGlobalScope()) then apply to the posts the path leads to, by ID
+     * after any order of their own; its limit and offset are dropped there,
+     * as the posts are already known. So Page::published()->findByPath('a/b')
+     * finds a published "b" under a draft "a", and not a draft "b", and a
+     * global status scope behaves the same way. Both queries run on the same
+     * connection. Two queries in all. When the path leads
+     * to several posts (not possible through WordPress's own editor), the
+     * first by ID that passes the scopes wins.
+     *
+     * @param  string|array<int, string>|null  $type
+     * @return TModel|null
+     *
+     * @throws InvalidArgumentException when $type contradicts the class's post type
+     */
+    public function findByPath(string $path, string|array|null $type = null): ?Post
+    {
+        $model = $this->getModel();
+        $fixed = $model->fixedPostType();
+        $types = $type === null ? [$fixed ?? 'page'] : array_values(array_map('strval', (array) $type));
+
+        if ($fixed !== null && array_diff($types, [$fixed]) !== []) {
+            throw new InvalidArgumentException(sprintf(
+                '%s only reads "%s" posts; call findByPath() on Post (or a class of that type) to find another type.',
+                get_class($model),
+                $fixed
+            ));
+        }
+
+        $segments = self::pathSegments($path);
+        if ($segments === null) {
+            return null;
+        }
+
+        $names = array_map([self::class, 'slugForms'], $segments);
+        $queried = [];
+        foreach ($names as $forms) {
+            foreach ($forms as $form) {
+                $queried[$form] = true;
+                $queried[self::asciiLower($form)] = true;
+            }
+        }
+
+        $key = $model->getKeyName();
+        // A bare builder on this query's connection and grammar (so its table
+        // prefix): no global or local scopes, columns, limit, offset or order.
+        $candidates = $model->newEloquentBuilder($this->getQuery()->newQuery())
+            ->setModel($model)
+            ->whereIn($model->qualifyColumn('post_name'), array_keys($queried))
+            ->whereIn($model->qualifyColumn('post_type'), $types)
+            ->toBase()
+            ->get([$model->qualifyColumn($key), $model->qualifyColumn('post_parent'), $model->qualifyColumn('post_name')]);
+
+        $parents = [0];
+        foreach ($names as $forms) {
+            $lowered = array_map([self::class, 'asciiLower'], $forms);
+            $found = [];
+            foreach ($candidates as $candidate) {
+                $row = (array) $candidate;
+                if (in_array((int) $row['post_parent'], $parents, true)
+                    && in_array(self::asciiLower((string) $row['post_name']), $lowered, true)) {
+                    $found[] = (int) $row[$key];
+                }
+            }
+
+            if ($found === []) {
+                return null;
+            }
+
+            $parents = array_values(array_unique($found));
+        }
+
+        // The posts the path leads to are known, so a limit or offset chained
+        // before this call has nothing to page through.
+        $final = (clone $this)->whereKey($parents)->orderBy($model->qualifyColumn($key));
+        $final->getQuery()->limit = null;
+        $final->getQuery()->offset = null;
+
+        /** @var TModel|null $post */
+        $post = $final->first();
+
+        return $post;
+    }
+
+    /**
+     * The segments of a path, or null when it is empty, has an empty segment
+     * between two slashes, or has more than MAX_PATH_SEGMENTS segments.
+     *
+     * @return list<string>|null
+     */
+    private static function pathSegments(string $path): ?array
+    {
+        $path = trim($path, '/');
+        if ($path === '') {
+            return null;
+        }
+
+        $segments = explode('/', $path);
+        if (count($segments) > self::MAX_PATH_SEGMENTS || in_array('', $segments, true)) {
+            return null;
+        }
+
+        return $segments;
+    }
+
+    /**
+     * The post_name values a path segment matches: itself, decoded, and
+     * decoded then encoded with lowercase hex.
+     *
+     * @return list<string>
+     */
+    private static function slugForms(string $segment): array
+    {
+        $decoded = rawurldecode($segment);
+        $encoded = (string) preg_replace_callback(
+            '/%[0-9A-F]{2}/',
+            static fn (array $match): string => strtolower($match[0]),
+            rawurlencode($decoded)
+        );
+
+        return array_values(array_unique([$segment, $decoded, $encoded]));
+    }
+
+    /**
+     * Lowercases A-Z only, whatever the locale, so accents and other bytes
+     * stay as they are.
+     */
+    private static function asciiLower(string $value): string
+    {
+        return strtr($value, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz');
     }
 
     /**

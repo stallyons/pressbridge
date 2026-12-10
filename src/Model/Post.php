@@ -22,6 +22,7 @@ use Stallyons\PressBridge\Concerns\Aliases;
 use Stallyons\PressBridge\Concerns\MetaFields;
 use Stallyons\PressBridge\Concerns\OrderScopes;
 use Stallyons\PressBridge\Concerns\Shortcodes;
+use Stallyons\PressBridge\Content\Excerpt;
 use Stallyons\PressBridge\Content\Pipeline;
 use Stallyons\PressBridge\Exceptions\TermNotFound;
 use Stallyons\PressBridge\Model;
@@ -198,6 +199,17 @@ class Post extends Model
 
     /** @var array<string, class-string<Post>> */
     protected static array $postTypes = [];
+
+    /**
+     * The post type every instance of this class has, or null for a class
+     * that reads any type (Post itself).
+     *
+     * @internal
+     */
+    public function fixedPostType(): ?string
+    {
+        return $this->postType === null ? null : (string) $this->postType;
+    }
 
     /**
      * Off only while PostComposer saves an edit: it locks the linked terms
@@ -579,6 +591,105 @@ class Post extends Model
         $content = $this->getAttribute('post_content');
 
         return $content === null ? null : Pipeline::run((string) $content, $this);
+    }
+
+    /**
+     * The excerpt WordPress would show: '' for a password-protected post
+     * (see hasPassword(); WordPress shows a translated placeholder
+     * sentence), post_excerpt unchanged when it is set; otherwise the text
+     * of post_content (its first page only, before any <!--more--> tag)
+     * cut to $words words, with $more appended only when words were cut.
+     * Shortcodes with a handler, and WordPress's own (gallery, caption...),
+     * are removed with the text they enclose; other shortcodes stay. Only
+     * the blocks WordPress keeps in excerpts (paragraphs, headings, quotes,
+     * tables...) give text. Content that is not valid UTF-8 is scrubbed
+     * first. Runs no content pipeline step, shortcode handler or block
+     * renderer. The $post->excerpt property still reads post_excerpt.
+     *
+     * @throws InvalidArgumentException when $words is below 1
+     * @throws LogicException for a saved post loaded without post_password
+     */
+    public function excerpt(int $words = 55, string $more = ' [&hellip;]'): string
+    {
+        if ($words < 1) {
+            throw new InvalidArgumentException(sprintf('An excerpt needs at least one word; got %d.', $words));
+        }
+
+        // A protected post shows no text: '' where WordPress shows its
+        // translated placeholder sentence.
+        if ($this->hasPassword()) {
+            return '';
+        }
+
+        $manual = (string) $this->getAttribute('post_excerpt');
+
+        if ($manual !== '') {
+            return $manual;
+        }
+
+        $content = (string) $this->getAttribute('post_content');
+
+        // Bytes that are not valid UTF-8 would make the shortcode parser
+        // fail: they become mbstring's substitute character.
+        if (! mb_check_encoding($content, 'UTF-8')) {
+            $content = mb_scrub($content, 'UTF-8');
+        }
+
+        return Excerpt::make(
+            $content,
+            $words,
+            $more,
+            fn (string $content): string => $this->removeShortcodes($content, Excerpt::BUILT_IN_SHORTCODES)
+        );
+    }
+
+    /**
+     * Whether the post is password-protected, as WordPress decides it:
+     * post_password is a string other than "" and "0" (WordPress treats a
+     * stored "0" as no password).
+     *
+     * @throws LogicException for a saved post loaded without post_password
+     */
+    public function hasPassword(): bool
+    {
+        $stored = $this->storedPassword();
+
+        return is_string($stored) && $stored !== '' && $stored !== '0';
+    }
+
+    /**
+     * Whether $plain is the post's password, compared in constant time with
+     * the plain-text post_password column. Always false for a post without
+     * a password. The wp-postpass_ cookie is not read or written.
+     *
+     * @throws LogicException for a saved post loaded without post_password
+     */
+    public function checkPassword(#[\SensitiveParameter] string $plain): bool
+    {
+        if (! $this->hasPassword()) {
+            return false;
+        }
+
+        return hash_equals((string) $this->storedPassword(), $plain);
+    }
+
+    /**
+     * The post_password attribute. A saved post without it (loaded by a
+     * select() that left it out, or saved without setting it) throws instead
+     * of passing as unprotected.
+     *
+     * @throws LogicException
+     */
+    private function storedPassword(): mixed
+    {
+        if ($this->exists && ! array_key_exists('post_password', $this->getAttributes())) {
+            throw new LogicException(sprintf(
+                'Post %s has no post_password attribute (select it, or refresh the model).',
+                (string) $this->getKey()
+            ));
+        }
+
+        return $this->getAttribute('post_password');
     }
 
     /**

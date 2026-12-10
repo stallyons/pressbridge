@@ -8,19 +8,25 @@ use Illuminate\Console\Command;
 use Illuminate\Contracts\Config\Repository;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Contracts\Foundation\CachesConfiguration;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\ServiceProvider;
 use Stallyons\PressBridge\Compat\CorcelAliases;
+use Stallyons\PressBridge\Hashing\HashFormat;
+use Stallyons\PressBridge\Hashing\WordPressHasher;
 use Stallyons\PressBridge\Laravel\Auth\ApplicationPasswordGuard;
 use Stallyons\PressBridge\Laravel\Auth\AuthUserProvider;
 use Stallyons\PressBridge\Laravel\Console\DoctorCommand;
+use Stallyons\PressBridge\Model\User;
+use Throwable;
 
 /**
  * Wires PressBridge into Laravel; auto-discovered, so apps never list it.
  * It merges config/pressbridge.php over the package defaults (or reads
  * config/corcel.php when that is the only file), adds the "pressbridge" auth
- * provider driver and the "pressbridge-app-password" guard, registers the
- * Corcel aliases when compat.corcel_aliases is on, and, in the console, the
- * pressbridge:doctor command and the pressbridge-config publish tag.
+ * provider driver, the "pressbridge-app-password" guard and the "wordpress"
+ * hash driver, registers the Corcel aliases when compat.corcel_aliases is
+ * on, and, in the console, the pressbridge:doctor command and the
+ * pressbridge-config publish tag.
  */
 class PressBridgeServiceProvider extends ServiceProvider
 {
@@ -39,6 +45,7 @@ class PressBridgeServiceProvider extends ServiceProvider
         // Before the cached-config return: the aliases are needed either way.
         $this->registerCorcelAliases();
         $this->registerAuthDrivers();
+        $this->registerHashDriver();
 
         if ($this->app instanceof CachesConfiguration && $this->app->configurationIsCached()) {
             return;
@@ -133,6 +140,67 @@ class PressBridgeServiceProvider extends ServiceProvider
                 $auth->extend('pressbridge-app-password', static fn ($app, string $name, array $config): ApplicationPasswordGuard => ApplicationPasswordGuard::fromAuthManager($auth, $app, $config));
             }
         });
+    }
+
+    /**
+     * Adds the "wordpress" driver to the app's hash manager once it is
+     * resolved. The hash manager is never resolved or bound here, and the
+     * app's default driver is left as it is.
+     */
+    private function registerHashDriver(): void
+    {
+        $this->callAfterResolving('hash', static function ($hash): void {
+            if (! is_object($hash) || ! method_exists($hash, 'extend')) {
+                return;
+            }
+
+            $hash->extend('wordpress', static fn (): WordPressHasher => self::wordpressHasher());
+        });
+    }
+
+    /**
+     * A hasher writing the format the user provider writes (see HashFormat),
+     * chosen when the driver is first used. An invalid hash_format still
+     * throws; if the users table can't be read, it writes phpass, which
+     * every WordPress version reads, so check() never depends on the table.
+     */
+    private static function wordpressHasher(): WordPressHasher
+    {
+        $user = new User;
+        $format = HashFormat::known($user);
+
+        if ($format === null) {
+            try {
+                $format = HashFormat::for($user);
+            } catch (Throwable $e) {
+                $format = WordPressHasher::FORMAT_PHPASS;
+                self::warnPhpassFallback($e);
+            }
+        }
+
+        return new WordPressHasher($format);
+    }
+
+    /**
+     * Logs that the driver fell back to phpass. Only the exception class and
+     * code are written: a database error message can name the host, the user
+     * or the query.
+     */
+    private static function warnPhpassFallback(Throwable $e): void
+    {
+        try {
+            if (Log::getFacadeRoot() === null) {
+                return;
+            }
+
+            Log::warning(sprintf(
+                'PressBridge: the wordpress hash driver could not read the users table (%s, code %s), so it writes phpass hashes for the rest of this process.',
+                get_class($e),
+                (string) $e->getCode()
+            ));
+        } catch (Throwable $logFailure) {
+            // No usable logger: the driver works without the line.
+        }
     }
 
     private function configPath(): string

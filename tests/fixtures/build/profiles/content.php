@@ -13,13 +13,16 @@
  * ("pb-blocks"), a reusable block that refers to itself ("pb-reusable-cycle")
  * with a post using it ("pb-cycle"), a classic post ("pb-classic"), and
  * reusable blocks in the draft, private, trash and password-protected states
- * ("pb-reusable-draft", "-private", "-trash", "-password").
+ * ("pb-reusable-draft", "-private", "-trash", "-password"); then a page tree
+ * for the path lookup ($pb_path_items), one post per excerpt sample
+ * ("pb-excerpt-*") and the password posts ($pb_password_posts).
  *
- * manifest: adds the "content" key (the reusable block's ID and the seeded
- * posts' IDs by slug) and runs WordPress over the inputs defined below,
- * writing four files to /tmp/pb-export/content/ (build.php copies them to
- * tests/fixtures/content/). Each file is
- * {"wordpress": <version>, "samples": [{"name", "input", "output"}]}:
+ * manifest: adds the "content" key (the reusable block's ID, the seeded
+ * posts' IDs by slug, and "path_ids": the path items' IDs by label) and runs
+ * WordPress over the inputs defined below, writing seven files to
+ * /tmp/pb-export/content/ (build.php copies them to tests/fixtures/content/).
+ * Each file is {"wordpress": <version>, "samples": [...]}; the first four
+ * hold {"name", "input", "output"} samples:
  *
  *   blocks.json   parse_blocks($input)
  *   autop.json    wpautop($input), at least 20 samples; names listed in
@@ -33,6 +36,21 @@
  *                 plus a core/block reference to the seeded pb-reusable;
  *                 also the pb-cycle post, a reference to each reusable
  *                 block in another state, and a core/shortcode block
+ *   paths.json    {"name", "path", "type", "expected_id"}: the ID (one of
+ *                 path_ids) get_page_by_path($path, OBJECT, $type)
+ *                 returned, or null
+ *   excerpts.json {"name", "post_content", "post_excerpt", "length",
+ *                 "output", "post_password"?, "divergent"?}:
+ *                 get_the_excerpt() of an excerpt post with only
+ *                 wp_trim_excerpt hooked (no display filters) and no
+ *                 wp-postpass_ cookie; "length" is the word limit in force;
+ *                 "post_password" is set only for a protected post. Also
+ *                 "registered_shortcodes": every shortcode registered
+ *                 while recording
+ *   passwords.json {"name", "slug", "stored", "required"}: the stored
+ *                 post_password of a password post and what
+ *                 post_password_required() returns for it with no
+ *                 wp-postpass_ cookie
  *
  * Only public WordPress functions are called. Every input is neutral
  * placeholder text written for these fixtures. PHP 7.0 syntax.
@@ -71,6 +89,177 @@ $pb_reusable_states = [
     'pb-reusable-trash' => ['post_status' => 'trash'],
     'pb-reusable-password' => ['post_password' => 'pb-placeholder'],
 ];
+
+// The password posts: slug => post_password as written. "pb-classic"
+// (no password) is recorded with them in passwords.json.
+$pb_password_posts = [
+    'pb-password-zero' => '0',
+    'pb-password-abc' => 'abc',
+];
+foreach (array_keys($pb_password_posts) as $pb_slug) {
+    $pb_slugs[$pb_slug] = 'post';
+}
+
+// The path lookup tree, seeded in this order: label => [type, slug as
+// written, parent label or null, status ("trashed-by-wordpress": published,
+// then trashed with wp_trash_post)]. The label is the item's key in
+// the manifest's "path_ids". Duplicate slugs sit under different parents.
+$pb_path_items = [
+    'pb-about' => ['page', 'pb-about', null, 'publish'],
+    'pb-about/pb-team' => ['page', 'pb-team', 'pb-about', 'publish'],
+    'pb-about/pb-draft-child' => ['page', 'pb-draft-child', 'pb-about', 'draft'],
+    'pb-private' => ['page', 'pb-private', null, 'private'],
+    'pb-trashed' => ['page', 'pb-trashed', null, 'trash'],
+    'pb-auto-draft' => ['page', 'pb-auto-draft', null, 'auto-draft'],
+    'pb-other' => ['page', 'pb-other', null, 'publish'],
+    'pb-about/pb-dup' => ['page', 'pb-dup', 'pb-about', 'publish'],
+    'pb-other/pb-dup' => ['page', 'pb-dup', 'pb-other', 'publish'],
+    'pb-dup' => ['page', 'pb-dup', null, 'publish'],
+    'café' => ['page', 'café', null, 'publish'],
+    'صفحة' => ['page', 'صفحة', null, 'publish'],
+    'post:pb-about' => ['post', 'pb-about', null, 'publish'],
+    'pb-about/pb-team/pb-lead' => ['page', 'pb-lead', 'pb-about/pb-team', 'publish'],
+    // Published, then trashed through WordPress (wp_trash_post, as
+    // "wp post delete" without --force), which renames the slug.
+    'pb-trashed-wp' => ['page', 'pb-trashed-wp', null, 'trashed-by-wordpress'],
+];
+// The slug WordPress stores for a non-ASCII one: accents removed from Latin
+// letters, other letters lower-case percent-encoded (observed on 7.1).
+$pb_stored_slug = function ($slug) {
+    $stored = ['café' => 'cafe', 'صفحة' => '%d8%b5%d9%81%d8%ad%d8%a9', 'pb-trashed-wp' => 'pb-trashed-wp__trashed'];
+
+    return isset($stored[$slug]) ? $stored[$slug] : $slug;
+};
+
+// Posts for the excerpt samples: slug => [post_content, post_excerpt,
+// post_password (optional, default '')]. All published posts, inserted
+// after everything above.
+$pb_long_text = "<!-- wp:paragraph -->\n<p>This placeholder paragraph exists only to show how an excerpt is trimmed. It repeats plain words so that the count is easy to follow from the start.</p>\n<!-- /wp:paragraph -->\n\n"
+    ."<!-- wp:paragraph -->\n<p>A second paragraph block continues the text: one two three four five six seven eight nine ten, eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty, and a few more words to pass the default limit by a clear margin.</p>\n<!-- /wp:paragraph -->";
+$pb_multibyte_words = ['café', 'naïve', 'façade', 'déjà', 'élève', 'نص', 'تجريبي', 'قصير'];
+$pb_multibyte = [];
+for ($pb_i = 0; $pb_i < 64; $pb_i++) {
+    $pb_multibyte[] = $pb_multibyte_words[$pb_i % count($pb_multibyte_words)];
+}
+$pb_excerpt_posts = [
+    'pb-excerpt-long' => [$pb_long_text, ''],
+    'pb-excerpt-short' => ["<!-- wp:paragraph -->\n<p>A short placeholder post with only a few words.</p>\n<!-- /wp:paragraph -->", ''],
+    'pb-excerpt-shortcodes' => [
+        "<!-- wp:heading -->\n<h2 class=\"wp-block-heading\">Heading with shortcodes below</h2>\n<!-- /wp:heading -->\n\n"
+        ."<!-- wp:paragraph -->\n<p>Text before [pb_excerpt_box]words inside the registered shortcode[/pb_excerpt_box] and after it.</p>\n<!-- /wp:paragraph -->\n\n"
+        ."<!-- wp:paragraph -->\n<p>A self-closing [pb_excerpt_box id=\"3\"/] registered shortcode and an [pb_unregistered id=\"4\"] one.</p>\n<!-- /wp:paragraph -->\n\n"
+        ."<!-- wp:shortcode -->\n[pb_excerpt_box]Inside a shortcode block[/pb_excerpt_box]\n<!-- /wp:shortcode -->",
+        '',
+    ],
+    'pb-excerpt-html' => [
+        "Bread &amp; butter&nbsp;with <strong>bold</strong>, <em>italic</em> and <a href=\"https://example.com/\">a link</a>.\n\n"
+        ."<p>A second paragraph with &lt;escaped&gt; tags, &quot;quoted&quot; words, a dash &#8211; here and caf&eacute;.</p>\n"
+        ."<ul>\n<li>List item one</li>\n<li>List item two</li>\n</ul>",
+        '',
+    ],
+    'pb-excerpt-manual' => [$pb_long_text, '<em>Manual</em> excerpt &amp; kept as written: '.implode(' ', array_fill(0, 60, 'word'))],
+    'pb-excerpt-nested' => [
+        "<!-- wp:group {\"layout\":{\"type\":\"constrained\"}} -->\n<div class=\"wp-block-group\"><!-- wp:columns -->\n<div class=\"wp-block-columns\"><!-- wp:column -->\n"
+        ."<div class=\"wp-block-column\"><!-- wp:paragraph -->\n<p>Left column text.</p>\n<!-- /wp:paragraph --></div>\n<!-- /wp:column -->\n\n"
+        ."<!-- wp:column -->\n<div class=\"wp-block-column\"><!-- wp:heading {\"level\":3} -->\n<h3 class=\"wp-block-heading\">Right column</h3>\n<!-- /wp:heading -->\n\n"
+        ."<!-- wp:paragraph -->\n<p>Right column text.</p>\n<!-- /wp:paragraph --></div>\n<!-- /wp:column --></div>\n<!-- /wp:columns -->\n\n"
+        ."<!-- wp:paragraph -->\n<p>Paragraph inside the group, after the columns.</p>\n<!-- /wp:paragraph --></div>\n<!-- /wp:group -->\n\n"
+        ."<!-- wp:paragraph -->\n<p>Top-level paragraph after the group.</p>\n<!-- /wp:paragraph -->",
+        '',
+    ],
+    'pb-excerpt-image' => ["<!-- wp:image -->\n<figure class=\"wp-block-image\"><img src=\"https://example.com/pb.png\" alt=\"Placeholder image\"/><figcaption class=\"wp-element-caption\">An image caption</figcaption></figure>\n<!-- /wp:image -->", ''],
+    'pb-excerpt-shortcode-block' => [
+        "<!-- wp:paragraph -->
+<p>A paragraph before the shortcode block.</p>
+<!-- /wp:paragraph -->
+
+"
+        ."<!-- wp:shortcode -->
+[pb_unregistered id=\"5\"]Text inside an unregistered shortcode[/pb_unregistered]
+<!-- /wp:shortcode -->
+
+"
+        ."<!-- wp:paragraph -->
+<p>A paragraph after it.</p>
+<!-- /wp:paragraph -->",
+        '',
+    ],
+    'pb-excerpt-dynamic' => ['<!-- wp:latest-posts {"postsToShow":3} /-->', ''],
+    'pb-excerpt-multibyte' => ["<!-- wp:paragraph -->\n<p>".implode(' ', $pb_multibyte)."</p>\n<!-- /wp:paragraph -->", ''],
+    'pb-excerpt-more' => ["Text before the more tag in a classic post.\n\n<!--more-->\n\nText after the more tag, which a reader sees on the full post only.", ''],
+];
+// One post per block type: the block between two paragraphs, so the
+// recording shows whether that block's text reaches the excerpt.
+$pb_excerpt_blocks = [
+    'list' => "<!-- wp:list -->\n<ul class=\"wp-block-list\"><!-- wp:list-item -->\n<li>First list item<!-- wp:list -->\n<ul class=\"wp-block-list\"><!-- wp:list-item -->\n<li>Nested list item</li>\n<!-- /wp:list-item --></ul>\n<!-- /wp:list --></li>\n<!-- /wp:list-item -->\n\n<!-- wp:list-item -->\n<li>Second list item</li>\n<!-- /wp:list-item --></ul>\n<!-- /wp:list -->",
+    'quote' => "<!-- wp:quote -->\n<blockquote class=\"wp-block-quote\"><!-- wp:paragraph -->\n<p>Quoted placeholder text.</p>\n<!-- /wp:paragraph --><cite>Quote citation</cite></blockquote>\n<!-- /wp:quote -->",
+    'pullquote' => "<!-- wp:pullquote -->\n<figure class=\"wp-block-pullquote\"><blockquote><p>Pullquote placeholder text.</p><cite>Pullquote citation</cite></blockquote></figure>\n<!-- /wp:pullquote -->",
+    'table' => "<!-- wp:table -->\n<figure class=\"wp-block-table\"><table><tbody><tr><td>Cell one</td><td>Cell two</td></tr></tbody></table><figcaption class=\"wp-element-caption\">Table caption</figcaption></figure>\n<!-- /wp:table -->",
+    'preformatted' => "<!-- wp:preformatted -->\n<pre class=\"wp-block-preformatted\">Preformatted placeholder text</pre>\n<!-- /wp:preformatted -->",
+    'code' => "<!-- wp:code -->\n<pre class=\"wp-block-code\"><code>code placeholder text</code></pre>\n<!-- /wp:code -->",
+    'verse' => "<!-- wp:verse -->\n<pre class=\"wp-block-verse\">Verse line one\nVerse line two</pre>\n<!-- /wp:verse -->",
+    'buttons' => "<!-- wp:buttons -->\n<div class=\"wp-block-buttons\"><!-- wp:button -->\n<div class=\"wp-block-button\"><a class=\"wp-block-button__link wp-element-button\" href=\"https://example.com/\">Button label</a></div>\n<!-- /wp:button --></div>\n<!-- /wp:buttons -->",
+    'image-caption' => "<!-- wp:image -->\n<figure class=\"wp-block-image\"><img src=\"https://example.com/pb.png\" alt=\"Placeholder image\"/><figcaption class=\"wp-element-caption\">Image caption text</figcaption></figure>\n<!-- /wp:image -->",
+    'details' => "<!-- wp:details -->\n<details class=\"wp-block-details\"><summary>Details summary</summary><!-- wp:paragraph -->\n<p>Details hidden text.</p>\n<!-- /wp:paragraph --></details>\n<!-- /wp:details -->",
+    'media-text' => "<!-- wp:media-text -->\n<div class=\"wp-block-media-text is-stacked-on-mobile\"><figure class=\"wp-block-media-text__media\"></figure><div class=\"wp-block-media-text__content\"><!-- wp:paragraph -->\n<p>Media text placeholder.</p>\n<!-- /wp:paragraph --></div></div>\n<!-- /wp:media-text -->",
+    'cover' => "<!-- wp:cover {\"dimRatio\":50} -->\n<div class=\"wp-block-cover\"><span aria-hidden=\"true\" class=\"wp-block-cover__background has-background-dim\"></span><div class=\"wp-block-cover__inner-container\"><!-- wp:paragraph -->\n<p>Cover inner text.</p>\n<!-- /wp:paragraph --></div></div>\n<!-- /wp:cover -->",
+    'html' => "<!-- wp:html -->\n<div>Custom HTML block text</div>\n<!-- /wp:html -->",
+    'separator' => "<!-- wp:separator -->\n<hr class=\"wp-block-separator has-alpha-channel-opacity\"/>\n<!-- /wp:separator -->",
+    'spacer' => "<!-- wp:spacer -->\n<div style=\"height:100px\" aria-hidden=\"true\" class=\"wp-block-spacer\"></div>\n<!-- /wp:spacer -->",
+    'custom' => "<!-- wp:pb/custom -->\n<div class=\"wp-block-pb-custom\">Custom static block text</div>\n<!-- /wp:pb/custom -->",
+];
+foreach ($pb_excerpt_blocks as $pb_block_name => $pb_block_markup) {
+    $pb_excerpt_posts['pb-excerpt-block-'.$pb_block_name] = [
+        "<!-- wp:paragraph -->\n<p>Paragraph before the block.</p>\n<!-- /wp:paragraph -->\n\n"
+        .$pb_block_markup."\n\n"
+        ."<!-- wp:paragraph -->\n<p>Paragraph after the block.</p>\n<!-- /wp:paragraph -->",
+        '',
+    ];
+}
+$pb_excerpt_posts['pb-excerpt-script-style'] = [
+    "<p>Text before the script.</p>\n<script>var pbHidden = 'script text';</script>\n<style>.pb-hidden { color: red; }</style>\n<p>Text after the style.</p>",
+    '',
+];
+// Password-protected posts, without and with a manual excerpt.
+$pb_excerpt_posts['pb-excerpt-protected'] = [$pb_long_text, '', 'abc'];
+$pb_excerpt_posts['pb-excerpt-protected-manual'] = [$pb_long_text, 'Manual excerpt of a password-protected post.', 'abc'];
+// Multi-page posts: a short first page (under 55 words), then a long second
+// page, split by a classic <!--nextpage--> and by a page-break block.
+$pb_long_page = 'The second page is long: '.implode(' ', array_fill(0, 70, 'page'));
+$pb_excerpt_posts['pb-excerpt-multipage'] = ["A short first page of a classic multi-page post.\n\n<!--nextpage-->\n\n".$pb_long_page, ''];
+$pb_excerpt_posts['pb-excerpt-multipage-blocks'] = [
+    "<!-- wp:paragraph -->\n<p>A short first page of a block multi-page post.</p>\n<!-- /wp:paragraph -->\n\n"
+    ."<!-- wp:nextpage -->\n<!--nextpage-->\n<!-- /wp:nextpage -->\n\n"
+    ."<!-- wp:paragraph -->\n<p>".$pb_long_page."</p>\n<!-- /wp:paragraph -->",
+    '',
+];
+foreach (array_keys($pb_excerpt_posts) as $pb_slug) {
+    $pb_slugs[$pb_slug] = 'post';
+}
+// excerpts.json: sample name => [post slug, word limit set through the
+// excerpt_length filter, or null for WordPress's default].
+$pb_excerpt_samples = [
+    'long' => ['pb-excerpt-long', null],
+    'short' => ['pb-excerpt-short', null],
+    'blocks-and-shortcodes' => ['pb-excerpt-shortcodes', null],
+    'html-and-entities' => ['pb-excerpt-html', null],
+    'manual-excerpt' => ['pb-excerpt-manual', null],
+    'nested-blocks' => ['pb-excerpt-nested', null],
+    'image-only' => ['pb-excerpt-image', null],
+    'unregistered-shortcode-block' => ['pb-excerpt-shortcode-block', null],
+    'dynamic-block-only' => ['pb-excerpt-dynamic', null],
+    'multibyte' => ['pb-excerpt-multibyte', null],
+    'more-tag' => ['pb-excerpt-more', null],
+    'long-length-20' => ['pb-excerpt-long', 20],
+];
+foreach (array_keys($pb_excerpt_blocks) as $pb_block_name) {
+    $pb_excerpt_samples['block-'.$pb_block_name] = ['pb-excerpt-block-'.$pb_block_name, null];
+}
+$pb_excerpt_samples['script-and-style'] = ['pb-excerpt-script-style', null];
+$pb_excerpt_samples['protected'] = ['pb-excerpt-protected', null];
+$pb_excerpt_samples['protected-manual-excerpt'] = ['pb-excerpt-protected-manual', null];
+$pb_excerpt_samples['multi-page'] = ['pb-excerpt-multipage', null];
+$pb_excerpt_samples['multi-page-blocks'] = ['pb-excerpt-multipage-blocks', null];
 
 if ($pb_mode === 'seed') {
     $pb_author = (int) get_user_by('login', 'admin')->ID;
@@ -144,6 +333,49 @@ if ($pb_mode === 'seed') {
         }
     }
 
+    // The path lookup tree, after everything above so its IDs stay. Each
+    // slug must be stored as $pb_stored_slug says: duplicates under
+    // different parents keep their slug.
+    $pb_path_ids = [];
+    foreach ($pb_path_items as $pb_label => $pb_item) {
+        list($pb_type, $pb_slug, $pb_parent, $pb_status) = $pb_item;
+        $pb_id = $pb_insert($pb_slug, $pb_type, 'PB Path '.$pb_label, 'Placeholder text of a page found by its path.', [
+            'post_status' => $pb_status === 'trashed-by-wordpress' ? 'publish' : $pb_status,
+            'post_parent' => $pb_parent === null ? 0 : $pb_path_ids[$pb_parent],
+        ]);
+        if ($pb_status === 'trashed-by-wordpress') {
+            $pb_fail('trash '.$pb_label, wp_trash_post($pb_id));
+            clean_post_cache($pb_id);
+        }
+        $pb_stored = get_post_field('post_name', $pb_id, 'raw');
+        if ($pb_stored !== $pb_stored_slug($pb_slug)) {
+            WP_CLI::error("The {$pb_type} {$pb_label} was stored with the slug {$pb_stored}, not ".$pb_stored_slug($pb_slug).'.');
+        }
+        $pb_path_ids[$pb_label] = $pb_id;
+    }
+
+    // The excerpt posts, last.
+    foreach ($pb_excerpt_posts as $pb_slug => $pb_post) {
+        $pb_password = isset($pb_post[2]) ? $pb_post[2] : '';
+        $pb_id = $pb_insert($pb_slug, 'post', 'PB Excerpt '.substr($pb_slug, strlen('pb-excerpt-')), $pb_post[0], ['post_excerpt' => $pb_post[1], 'post_password' => $pb_password]);
+        $pb_check($pb_id, $pb_post[0]);
+        if (get_post_field('post_excerpt', $pb_id, 'raw') !== $pb_post[1]) {
+            WP_CLI::error("The excerpt of {$pb_slug} was not stored as written.");
+        }
+        if (get_post_field('post_password', $pb_id, 'raw') !== $pb_password) {
+            WP_CLI::error("The password of {$pb_slug} was not stored as written.");
+        }
+    }
+
+    // The password posts, last.
+    foreach ($pb_password_posts as $pb_slug => $pb_password) {
+        $pb_id = $pb_insert($pb_slug, 'post', 'PB Password '.substr($pb_slug, strlen('pb-password-')), 'Placeholder text of a password-protected post.', ['post_password' => $pb_password]);
+        clean_post_cache($pb_id);
+        if (get_post_field('post_password', $pb_id, 'raw') !== $pb_password) {
+            WP_CLI::error("The password of {$pb_slug} was not stored as written.");
+        }
+    }
+
     WP_CLI::success("Seeded the content posts (reusable {$pb_reusable}, cycle {$pb_cycle_block}).");
 
     return;
@@ -176,9 +408,24 @@ foreach ($pb_slugs as $pb_slug => $pb_type) {
 }
 ksort($pb_ids);
 
+// The path lookup items by label, found through their stored slug, type
+// and parent.
+$pb_path_ids = [];
+foreach ($pb_path_items as $pb_label => $pb_item) {
+    list($pb_type, $pb_slug, $pb_parent) = $pb_item;
+    $pb_parent_id = $pb_parent === null ? 0 : $pb_path_ids[$pb_parent];
+    $pb_found = $wpdb->get_col($wpdb->prepare("SELECT ID FROM {$wpdb->posts} WHERE post_name = %s AND post_type = %s AND post_parent = %d", $pb_stored_slug($pb_slug), $pb_type, $pb_parent_id));
+    if (count($pb_found) !== 1) {
+        WP_CLI::error("The seed has ".count($pb_found)." {$pb_type} items for {$pb_label}, not one.");
+    }
+    $pb_path_ids[$pb_label] = (int) $pb_found[0];
+}
+ksort($pb_path_ids);
+
 $pb_manifest['content'] = [
     'reusable_block_id' => $pb_ids['pb-reusable'],
     'post_ids' => $pb_ids,
+    'path_ids' => $pb_path_ids,
 ];
 
 if (file_put_contents($args[1], json_encode($pb_manifest)) === false) {
@@ -698,9 +945,10 @@ foreach ($pb_render_inputs as $pb_name => $pb_input) {
     $pb_samples[$pb_name] = [$pb_input, $pb_static_render("render.json sample {$pb_name}", $pb_input)];
 }
 
-// The seeded reusable blocks and the posts referring to them are static too.
+// The seeded reusable blocks and the posts referring to them are static too
+// (the excerpt posts are not rendered, only trimmed).
 foreach ($pb_ids as $pb_slug => $pb_id) {
-    if ($pb_slug !== 'pb-classic') {
+    if ($pb_slug !== 'pb-classic' && ! isset($pb_excerpt_posts[$pb_slug])) {
         $pb_static_render("seeded post {$pb_slug}", get_post_field('post_content', $pb_id, 'raw'), true);
     }
 }
@@ -745,4 +993,145 @@ foreach ($pb_content_inputs as $pb_name => $pb_input) {
 }
 $pb_write('content.json', $pb_samples);
 
-WP_CLI::success('Added the content manifest and wrote '.count($pb_blocks_inputs).' block, '.count($pb_autop_inputs).' autop, '.count($pb_render_inputs).' render and '.count($pb_content_inputs).' content samples.');
+$pb_write_list = function ($file, $samples, $extra = []) use ($pb_version, $pb_dir) {
+    $json = json_encode(
+        ['wordpress' => $pb_version] + $extra + ['samples' => $samples],
+        JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRESERVE_ZERO_FRACTION
+    );
+    if ($json === false || file_put_contents($pb_dir.'/'.$file, $json."\n") === false) {
+        WP_CLI::error("Could not write {$file}: ".json_last_error_msg());
+    }
+};
+
+// paths.json: get_page_by_path($path, OBJECT, $type). expected_id is the
+// ID of the path item (manifest content.path_ids) WordPress returned, or
+// null. The build fails if WordPress returns a post outside the seeded
+// path items.
+$pb_path_cases = [
+    'top-level' => ['pb-about', 'page'],
+    'child' => ['pb-about/pb-team', 'page'],
+    'child-extra-slashes' => ['/pb-about//pb-team/', 'page'],
+    'child-outer-slashes' => ['/pb-about/pb-team/', 'page'],
+    'child-double-slash' => ['pb-about//pb-team', 'page'],
+    'draft-child' => ['pb-about/pb-draft-child', 'page'],
+    'private' => ['pb-private', 'page'],
+    'trashed' => ['pb-trashed', 'page'],
+    'auto-draft' => ['pb-auto-draft', 'page'],
+    'trashed-by-wordpress' => ['pb-trashed-wp', 'page'],
+    'trashed-by-wordpress-stored' => ['pb-trashed-wp__trashed', 'page'],
+    'child-slug-alone' => ['pb-team', 'page'],
+    'wrong-parent' => ['pb-other/pb-team', 'page'],
+    'grandchild' => ['pb-about/pb-team/pb-lead', 'page'],
+    'grandchild-slug-alone' => ['pb-lead', 'page'],
+    'duplicate-top-level' => ['pb-dup', 'page'],
+    'duplicate-under-about' => ['pb-about/pb-dup', 'page'],
+    'duplicate-under-other' => ['pb-other/pb-dup', 'page'],
+    'accented-slug' => ['café', 'page'],
+    'accented-slug-stored' => ['cafe', 'page'],
+    'accented-slug-encoded' => ['caf%C3%A9', 'page'],
+    'non-latin-slug' => ['صفحة', 'page'],
+    'non-latin-slug-encoded-upper' => ['%D8%B5%D9%81%D8%AD%D8%A9', 'page'],
+    'non-latin-slug-encoded-lower' => ['%d8%b5%d9%81%d8%ad%d8%a9', 'page'],
+    'missing-child' => ['pb-about/missing', 'page'],
+    'empty' => ['', 'page'],
+    'post-type' => ['pb-about', 'post'],
+    'mixed-case-child' => ['PB-ABOUT/PB-TEAM', 'page'],
+    'mixed-case-top-level' => ['Pb-About', 'page'],
+];
+$pb_path_labels = array_flip($pb_path_ids);
+$pb_samples = [];
+foreach ($pb_path_cases as $pb_name => $pb_case) {
+    $pb_found = get_page_by_path($pb_case[0], OBJECT, $pb_case[1]);
+    $pb_found_id = $pb_found ? (int) $pb_found->ID : null;
+    if ($pb_found_id !== null && ! isset($pb_path_labels[$pb_found_id])) {
+        WP_CLI::error("paths.json sample {$pb_name} found post {$pb_found_id}, which is not a seeded path item.");
+    }
+    $pb_samples[] = ['name' => $pb_name, 'path' => $pb_case[0], 'type' => $pb_case[1], 'expected_id' => $pb_found_id];
+}
+if (count($pb_samples) < 14) {
+    WP_CLI::error('paths.json must have at least 14 samples, not '.count($pb_samples).'.');
+}
+$pb_write_list('paths.json', $pb_samples);
+$pb_path_count = count($pb_samples);
+
+// excerpts.json: get_the_excerpt() of each excerpt post with only
+// wp_trim_excerpt hooked on get_the_excerpt, and no filter on the_content
+// (which the trimming runs), excerpt_length (except the samples that set
+// one), excerpt_more or wp_trim_words: the samples isolate trimming from
+// display filters. pb_excerpt_box is a registered shortcode; pb_unregistered
+// is not. "length" is the word limit in force. No wp-postpass_ cookie is
+// set and nothing is hooked on post_password_required, so a protected post
+// is recorded as a visitor without its password sees it.
+unset($_COOKIE['wp-postpass_'.COOKIEHASH]);
+remove_all_filters('post_password_required');
+add_shortcode('pb_excerpt_box', function ($atts, $content = '') {
+    return '<span class="pb-excerpt-box">'.$content.'</span>';
+});
+// Samples PressBridge cannot reproduce without WordPress running: name =>
+// reason, set only when the recorded output depends on that.
+$pb_excerpt_divergent = [
+    'protected' => "PressBridge returns '' instead of WordPress's translated placeholder",
+    'protected-manual-excerpt' => "PressBridge returns '' instead of WordPress's translated placeholder",
+];
+$pb_samples = [];
+foreach ($pb_excerpt_samples as $pb_name => $pb_sample) {
+    list($pb_slug, $pb_length) = $pb_sample;
+    remove_all_filters('get_the_excerpt');
+    add_filter('get_the_excerpt', 'wp_trim_excerpt', 10, 2);
+    foreach (['the_content', 'excerpt_length', 'excerpt_more', 'wp_trim_words'] as $pb_hook) {
+        remove_all_filters($pb_hook);
+    }
+    if ($pb_length !== null) {
+        add_filter('excerpt_length', function () use ($pb_length) {
+            return $pb_length;
+        });
+    }
+    $pb_id = $pb_ids[$pb_slug];
+    clean_post_cache($pb_id);
+    $pb_post = get_post($pb_id);
+    $pb_entry = [
+        'name' => $pb_name,
+        'post_content' => $pb_post->post_content,
+        'post_excerpt' => $pb_post->post_excerpt,
+        'length' => (int) apply_filters('excerpt_length', 55),
+        'output' => get_the_excerpt($pb_post),
+    ];
+    if ($pb_post->post_password !== '') {
+        $pb_entry['post_password'] = $pb_post->post_password;
+    }
+    if (isset($pb_excerpt_divergent[$pb_name])) {
+        $pb_entry['divergent'] = $pb_excerpt_divergent[$pb_name];
+    }
+    $pb_samples[] = $pb_entry;
+}
+if (count($pb_samples) < 11) {
+    WP_CLI::error('excerpts.json must have at least 11 samples, not '.count($pb_samples).'.');
+}
+// Every shortcode registered while recording, WordPress's own included
+// (WordPress strips only registered ones), sorted.
+$pb_registered = array_keys($GLOBALS['shortcode_tags']);
+sort($pb_registered);
+if (! in_array('pb_excerpt_box', $pb_registered, true) || in_array('pb_unregistered', $pb_registered, true)) {
+    WP_CLI::error('Unexpected registered shortcodes: '.implode(', ', $pb_registered));
+}
+$pb_write_list('excerpts.json', $pb_samples, ['registered_shortcodes' => $pb_registered]);
+
+// passwords.json: post_password_required() of each password post and of
+// pb-classic (no password), with no wp-postpass_ cookie and nothing hooked
+// on post_password_required.
+unset($_COOKIE['wp-postpass_'.COOKIEHASH]);
+remove_all_filters('post_password_required');
+$pb_password_samples = [];
+foreach (['none' => 'pb-classic', 'zero' => 'pb-password-zero', 'abc' => 'pb-password-abc'] as $pb_name => $pb_slug) {
+    $pb_id = $pb_ids[$pb_slug];
+    clean_post_cache($pb_id);
+    $pb_password_samples[] = [
+        'name' => $pb_name,
+        'slug' => $pb_slug,
+        'stored' => get_post_field('post_password', $pb_id, 'raw'),
+        'required' => post_password_required($pb_id),
+    ];
+}
+$pb_write_list('passwords.json', $pb_password_samples);
+
+WP_CLI::success('Added the content manifest and wrote '.count($pb_blocks_inputs).' block, '.count($pb_autop_inputs).' autop, '.count($pb_render_inputs).' render, '.count($pb_content_inputs).' content, '.$pb_path_count.' path, '.count($pb_samples).' excerpt and '.count($pb_password_samples).' password samples.');

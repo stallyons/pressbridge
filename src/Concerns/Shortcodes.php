@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Stallyons\PressBridge\Concerns;
 
 use Closure;
+use Exception;
 use Illuminate\Container\Container;
 use InvalidArgumentException;
 use Stallyons\PressBridge\Shortcode;
@@ -98,7 +99,8 @@ trait Shortcodes
     /**
      * Replaces every shortcode that has a handler with the handler's output.
      * Despite the name (kept from Corcel), it processes shortcodes rather
-     * than removing them.
+     * than removing them. Content that is not valid UTF-8 and that the
+     * parser rejects is returned unprocessed.
      */
     public function stripShortcodes(string $content): string
     {
@@ -109,12 +111,25 @@ trait Shortcodes
 
         $handlers = array_merge(self::configShortcodes(), self::$shortcodes);
 
-        if ($handlers === []) {
+        if ($handlers === [] || ! self::mentionsShortcode($content, array_map('strval', array_keys($handlers)))) {
             return $content;
         }
 
+        $parser = $this->shortcodeParser ?? self::configShortcodeParser();
+
+        // Content that is not valid UTF-8 may make the parser fail: it is
+        // then returned unprocessed. Only the parser runs in this check, so
+        // a handler's exception is never swallowed.
+        if (! mb_check_encoding($content, 'UTF-8')) {
+            try {
+                $parser->parse($content);
+            } catch (Exception $e) {
+                return $content;
+            }
+        }
+
         $facade = new ShortcodeFacade;
-        $facade->setParser($this->shortcodeParser ?? self::configShortcodeParser());
+        $facade->setParser($parser);
 
         $filter = $this->shortcodeOutputFilter;
 
@@ -131,6 +146,77 @@ trait Shortcodes
         }
 
         return (string) $facade->process($content);
+    }
+
+    /**
+     * Removes, without running anything, every shortcode that has a handler
+     * or is named in $tags, together with the text it encloses. Other
+     * shortcodes stay as written.
+     *
+     * @internal used by excerpt()
+     *
+     * @param  list<string>  $tags
+     */
+    public function removeShortcodes(string $content, array $tags = []): string
+    {
+        if (! str_contains($content, '[')) {
+            return $content;
+        }
+
+        $configured = ContainerConfig::repository()?->get('pressbridge.shortcodes');
+        $names = array_merge(
+            $tags,
+            is_array($configured) ? array_map('strval', array_keys($configured)) : [],
+            array_map('strval', array_keys(self::$shortcodes))
+        );
+
+        if (! self::mentionsShortcode($content, $names)) {
+            return $content;
+        }
+
+        $facade = new ShortcodeFacade;
+        $facade->setParser($this->shortcodeParser ?? self::configShortcodeParser());
+
+        foreach (array_unique($names) as $name) {
+            $facade->addHandler($name, static fn (): string => '');
+        }
+
+        return (string) $facade->process($content);
+    }
+
+    /**
+     * Whether $content may hold one of the named shortcodes: an opening or
+     * closing bracket followed by one of the names, allowing any whitespace
+     * the parser allows (Unicode spaces such as the no-break space included)
+     * and any case. A cheap check that never misses one the parser would
+     * find; when it fails the parser, whose time grows fast with the number
+     * of brackets, is skipped. Names that are not valid UTF-8 are always
+     * left to the parser.
+     *
+     * @param  list<string>  $names
+     */
+    private static function mentionsShortcode(string $content, array $names): bool
+    {
+        $names = array_values(array_filter(array_unique($names), static fn (string $name): bool => $name !== ''));
+
+        if ($names === []) {
+            return false;
+        }
+
+        foreach ($names as $name) {
+            if (! mb_check_encoding($name, 'UTF-8')) {
+                return true;
+            }
+        }
+
+        $alternatives = implode('|', array_map(static fn (string $name): string => preg_quote($name, '/'), $names));
+
+        $pattern = '/\[\s*\/?\s*(?:'.$alternatives.')/i';
+        $found = preg_match($pattern.'u', $content);
+
+        // Content that is not valid UTF-8 (the parser rejects it): checked
+        // byte by byte, so content without a name is returned as written.
+        return ($found === false ? preg_match($pattern, $content) : $found) === 1;
     }
 
     /**

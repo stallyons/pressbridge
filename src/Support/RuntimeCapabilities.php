@@ -90,9 +90,10 @@ final class RuntimeCapabilities
     /**
      * Asks the schema builder. It adds the connection's prefix to a table
      * name, so a table outside that prefix is looked up through a copy of
-     * the connection that has no prefix and runs on the same PDO.
+     * the connection that has no prefix and runs on the same PDO. Not
+     * cached: callers keep their own answers.
      */
-    private static function tableExists(Connection $connection, string $table): bool
+    public static function tableExists(Connection $connection, string $table): bool
     {
         $prefix = $connection->getTablePrefix();
 

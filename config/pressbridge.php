@@ -93,6 +93,13 @@ return [
         // (option woocommerce_custom_orders_table_enabled) and notices a
         // change within five minutes.
         'order_storage' => 'auto',
+
+        // Product filters (priceBetween, inStock, stockStatus, onSale) read
+        // WooCommerce's product lookup table when the site has it
+        // (WooCommerce 3.6+). It holds what WooCommerce saved with each
+        // product, so a scheduled sale shows as it was at that save. false
+        // reads the product meta, which applies sale dates at query time.
+        'lookup_table' => true,
     ],
 
     'blocks' => [

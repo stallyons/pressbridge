@@ -279,6 +279,28 @@ class BlocksTest extends TestCase
     }
 
     /**
+     * A stored post_password of "0" is no password, as WordPress records it
+     * (passwords.json "zero"): the reusable block renders.
+     *
+     * @group TC-083
+     */
+    #[Group('TC-083')]
+    public function test_reusable_block_with_password_zero_renders(): void
+    {
+        $capsule = Database::connect(['driver' => 'sqlite', 'database' => ':memory:']);
+        WordPressSchema::create($capsule->getConnection('wordpress')->getPdo());
+        $capsule->getConnection('wordpress')->table('posts')->insert([
+            'ID' => 7,
+            'post_type' => 'wp_block',
+            'post_status' => 'publish',
+            'post_password' => '0',
+            'post_content' => "<!-- wp:html -->\n<p>Block 7</p>\n<!-- /wp:html -->",
+        ]);
+
+        $this->assertSame("\n<p>Block 7</p>\n", Blocks::render('<!-- wp:block {"ref":7} /-->'));
+    }
+
+    /**
      * @return array<string, array{string, string}>
      */
     public static function renderSamples(): array

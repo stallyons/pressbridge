@@ -263,7 +263,8 @@ final class RenderContext
     /**
      * The wp_block post, read on the rendered post's connection and table
      * prefix (the default connection without a post). Only a published
-     * block without a password counts: WordPress shows a visitor nothing
+     * block without a password (post_password "" or "0", which WordPress
+     * treats as none) counts: WordPress shows a visitor nothing
      * for a draft, private, trashed or password-protected one (samples
      * "reusable-draft-post", "reusable-private-post", "reusable-trash-post",
      * "reusable-password-post"). Each reference is read once per render
@@ -289,7 +290,8 @@ final class RenderContext
             ->where('ID', $ref)
             ->where('post_type', 'wp_block')
             ->where('post_status', 'publish')
-            ->where('post_password', '')
+            // WordPress treats a stored "0" as no password.
+            ->whereIn('post_password', ['', '0'])
             ->first();
 
         return $this->loaded[$ref] = $found instanceof Post ? $found : null;

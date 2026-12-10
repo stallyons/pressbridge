@@ -14,10 +14,61 @@
         "pb-pixel": 5
     },
     "content": {
+        "path_ids": {
+            "café": 56,
+            "pb-about": 46,
+            "pb-about/pb-draft-child": 48,
+            "pb-about/pb-dup": 53,
+            "pb-about/pb-team": 47,
+            "pb-about/pb-team/pb-lead": 59,
+            "pb-auto-draft": 51,
+            "pb-dup": 55,
+            "pb-other": 52,
+            "pb-other/pb-dup": 54,
+            "pb-private": 49,
+            "pb-trashed": 50,
+            "pb-trashed-wp": 60,
+            "post:pb-about": 58,
+            "صفحة": 57
+        },
         "post_ids": {
             "pb-blocks": 38,
             "pb-classic": 41,
             "pb-cycle": 40,
+            "pb-excerpt-block-buttons": 80,
+            "pb-excerpt-block-code": 78,
+            "pb-excerpt-block-cover": 84,
+            "pb-excerpt-block-custom": 88,
+            "pb-excerpt-block-details": 82,
+            "pb-excerpt-block-html": 85,
+            "pb-excerpt-block-image-caption": 81,
+            "pb-excerpt-block-list": 73,
+            "pb-excerpt-block-media-text": 83,
+            "pb-excerpt-block-preformatted": 77,
+            "pb-excerpt-block-pullquote": 75,
+            "pb-excerpt-block-quote": 74,
+            "pb-excerpt-block-separator": 86,
+            "pb-excerpt-block-spacer": 87,
+            "pb-excerpt-block-table": 76,
+            "pb-excerpt-block-verse": 79,
+            "pb-excerpt-dynamic": 70,
+            "pb-excerpt-html": 65,
+            "pb-excerpt-image": 68,
+            "pb-excerpt-long": 62,
+            "pb-excerpt-manual": 66,
+            "pb-excerpt-more": 72,
+            "pb-excerpt-multibyte": 71,
+            "pb-excerpt-multipage": 92,
+            "pb-excerpt-multipage-blocks": 93,
+            "pb-excerpt-nested": 67,
+            "pb-excerpt-protected": 90,
+            "pb-excerpt-protected-manual": 91,
+            "pb-excerpt-script-style": 89,
+            "pb-excerpt-short": 63,
+            "pb-excerpt-shortcode-block": 69,
+            "pb-excerpt-shortcodes": 64,
+            "pb-password-abc": 95,
+            "pb-password-zero": 94,
             "pb-reusable": 37,
             "pb-reusable-cycle": 39,
             "pb-reusable-draft": 42,
@@ -40,18 +91,21 @@
                 "publish": 9
             },
             "page": {
-                "publish": 2,
-                "trash": 1
+                "auto-draft": 1,
+                "draft": 1,
+                "private": 1,
+                "publish": 11,
+                "trash": 3
             },
             "post": {
                 "draft": 1,
                 "future": 1,
                 "private": 1,
-                "publish": 10,
+                "publish": 45,
                 "trash": 1
             },
             "revision": {
-                "inherit": 3
+                "inherit": 4
             },
             "wp_block": {
                 "draft": 1,
@@ -278,6 +332,26 @@
     },
     "php": "8.4.28",
     "posts": {
+        "%d8%b5%d9%81%d8%ad%d8%a9": {
+            "id": 57,
+            "status": "publish",
+            "type": "page"
+        },
+        "cafe": {
+            "id": 56,
+            "status": "publish",
+            "type": "page"
+        },
+        "pb-about": {
+            "id": 58,
+            "status": "publish",
+            "type": "post"
+        },
+        "pb-auto-draft": {
+            "id": 51,
+            "status": "auto-draft",
+            "type": "page"
+        },
         "pb-blocks": {
             "id": 38,
             "status": "publish",
@@ -323,9 +397,179 @@
             "status": "publish",
             "type": "post"
         },
+        "pb-draft-child": {
+            "id": 48,
+            "status": "draft",
+            "type": "page"
+        },
         "pb-draft-post": {
             "id": 11,
             "status": "draft",
+            "type": "post"
+        },
+        "pb-dup": {
+            "id": 55,
+            "status": "publish",
+            "type": "page"
+        },
+        "pb-excerpt-block-buttons": {
+            "id": 80,
+            "status": "publish",
+            "type": "post"
+        },
+        "pb-excerpt-block-code": {
+            "id": 78,
+            "status": "publish",
+            "type": "post"
+        },
+        "pb-excerpt-block-cover": {
+            "id": 84,
+            "status": "publish",
+            "type": "post"
+        },
+        "pb-excerpt-block-custom": {
+            "id": 88,
+            "status": "publish",
+            "type": "post"
+        },
+        "pb-excerpt-block-details": {
+            "id": 82,
+            "status": "publish",
+            "type": "post"
+        },
+        "pb-excerpt-block-html": {
+            "id": 85,
+            "status": "publish",
+            "type": "post"
+        },
+        "pb-excerpt-block-image-caption": {
+            "id": 81,
+            "status": "publish",
+            "type": "post"
+        },
+        "pb-excerpt-block-list": {
+            "id": 73,
+            "status": "publish",
+            "type": "post"
+        },
+        "pb-excerpt-block-media-text": {
+            "id": 83,
+            "status": "publish",
+            "type": "post"
+        },
+        "pb-excerpt-block-preformatted": {
+            "id": 77,
+            "status": "publish",
+            "type": "post"
+        },
+        "pb-excerpt-block-pullquote": {
+            "id": 75,
+            "status": "publish",
+            "type": "post"
+        },
+        "pb-excerpt-block-quote": {
+            "id": 74,
+            "status": "publish",
+            "type": "post"
+        },
+        "pb-excerpt-block-separator": {
+            "id": 86,
+            "status": "publish",
+            "type": "post"
+        },
+        "pb-excerpt-block-spacer": {
+            "id": 87,
+            "status": "publish",
+            "type": "post"
+        },
+        "pb-excerpt-block-table": {
+            "id": 76,
+            "status": "publish",
+            "type": "post"
+        },
+        "pb-excerpt-block-verse": {
+            "id": 79,
+            "status": "publish",
+            "type": "post"
+        },
+        "pb-excerpt-dynamic": {
+            "id": 70,
+            "status": "publish",
+            "type": "post"
+        },
+        "pb-excerpt-html": {
+            "id": 65,
+            "status": "publish",
+            "type": "post"
+        },
+        "pb-excerpt-image": {
+            "id": 68,
+            "status": "publish",
+            "type": "post"
+        },
+        "pb-excerpt-long": {
+            "id": 62,
+            "status": "publish",
+            "type": "post"
+        },
+        "pb-excerpt-manual": {
+            "id": 66,
+            "status": "publish",
+            "type": "post"
+        },
+        "pb-excerpt-more": {
+            "id": 72,
+            "status": "publish",
+            "type": "post"
+        },
+        "pb-excerpt-multibyte": {
+            "id": 71,
+            "status": "publish",
+            "type": "post"
+        },
+        "pb-excerpt-multipage": {
+            "id": 92,
+            "status": "publish",
+            "type": "post"
+        },
+        "pb-excerpt-multipage-blocks": {
+            "id": 93,
+            "status": "publish",
+            "type": "post"
+        },
+        "pb-excerpt-nested": {
+            "id": 67,
+            "status": "publish",
+            "type": "post"
+        },
+        "pb-excerpt-protected": {
+            "id": 90,
+            "status": "publish",
+            "type": "post"
+        },
+        "pb-excerpt-protected-manual": {
+            "id": 91,
+            "status": "publish",
+            "type": "post"
+        },
+        "pb-excerpt-script-style": {
+            "id": 89,
+            "status": "publish",
+            "type": "post"
+        },
+        "pb-excerpt-short": {
+            "id": 63,
+            "status": "publish",
+            "type": "post"
+        },
+        "pb-excerpt-shortcode-block": {
+            "id": 69,
+            "status": "publish",
+            "type": "post"
+        },
+        "pb-excerpt-shortcodes": {
+            "id": 64,
+            "status": "publish",
             "type": "post"
         },
         "pb-future-post": {
@@ -333,15 +577,35 @@
             "status": "future",
             "type": "post"
         },
+        "pb-lead": {
+            "id": 59,
+            "status": "publish",
+            "type": "page"
+        },
         "pb-menu-trashed-target__trashed": {
             "id": 34,
             "status": "trash",
+            "type": "page"
+        },
+        "pb-other": {
+            "id": 52,
+            "status": "publish",
             "type": "page"
         },
         "pb-parent-page": {
             "id": 16,
             "status": "publish",
             "type": "page"
+        },
+        "pb-password-abc": {
+            "id": 95,
+            "status": "publish",
+            "type": "post"
+        },
+        "pb-password-zero": {
+            "id": 94,
+            "status": "publish",
+            "type": "post"
         },
         "pb-post-blocks": {
             "id": 10,
@@ -367,6 +631,11 @@
             "id": 6,
             "status": "publish",
             "type": "post"
+        },
+        "pb-private": {
+            "id": 49,
+            "status": "private",
+            "type": "page"
         },
         "pb-private-post": {
             "id": 13,
@@ -403,10 +672,25 @@
             "status": "trash",
             "type": "wp_block"
         },
+        "pb-team": {
+            "id": 47,
+            "status": "publish",
+            "type": "page"
+        },
+        "pb-trashed": {
+            "id": 50,
+            "status": "trash",
+            "type": "page"
+        },
         "pb-trashed-post__trashed": {
             "id": 14,
             "status": "trash",
             "type": "post"
+        },
+        "pb-trashed-wp__trashed": {
+            "id": 60,
+            "status": "trash",
+            "type": "page"
         }
     },
     "prefix": "wp_",

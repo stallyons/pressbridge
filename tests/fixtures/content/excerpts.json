@@ -1,0 +1,250 @@
+{
+    "wordpress": "7.1.5",
+    "registered_shortcodes": [
+        "audio",
+        "caption",
+        "embed",
+        "gallery",
+        "pb_excerpt_box",
+        "playlist",
+        "video",
+        "wp_caption"
+    ],
+    "samples": [
+        {
+            "name": "long",
+            "post_content": "<!-- wp:paragraph -->\n<p>This placeholder paragraph exists only to show how an excerpt is trimmed. It repeats plain words so that the count is easy to follow from the start.</p>\n<!-- /wp:paragraph -->\n\n<!-- wp:paragraph -->\n<p>A second paragraph block continues the text: one two three four five six seven eight nine ten, eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty, and a few more words to pass the default limit by a clear margin.</p>\n<!-- /wp:paragraph -->",
+            "post_excerpt": "",
+            "length": 55,
+            "output": "This placeholder paragraph exists only to show how an excerpt is trimmed. It repeats plain words so that the count is easy to follow from the start. A second paragraph block continues the text: one two three four five six seven eight nine ten, eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty, and [&hellip;]"
+        },
+        {
+            "name": "short",
+            "post_content": "<!-- wp:paragraph -->\n<p>A short placeholder post with only a few words.</p>\n<!-- /wp:paragraph -->",
+            "post_excerpt": "",
+            "length": 55,
+            "output": "A short placeholder post with only a few words."
+        },
+        {
+            "name": "blocks-and-shortcodes",
+            "post_content": "<!-- wp:heading -->\n<h2 class=\"wp-block-heading\">Heading with shortcodes below</h2>\n<!-- /wp:heading -->\n\n<!-- wp:paragraph -->\n<p>Text before [pb_excerpt_box]words inside the registered shortcode[/pb_excerpt_box] and after it.</p>\n<!-- /wp:paragraph -->\n\n<!-- wp:paragraph -->\n<p>A self-closing [pb_excerpt_box id=\"3\"/] registered shortcode and an [pb_unregistered id=\"4\"] one.</p>\n<!-- /wp:paragraph -->\n\n<!-- wp:shortcode -->\n[pb_excerpt_box]Inside a shortcode block[/pb_excerpt_box]\n<!-- /wp:shortcode -->",
+            "post_excerpt": "",
+            "length": 55,
+            "output": "Heading with shortcodes below Text before and after it. A self-closing registered shortcode and an [pb_unregistered id=\"4\"] one."
+        },
+        {
+            "name": "html-and-entities",
+            "post_content": "Bread &amp; butter&nbsp;with <strong>bold</strong>, <em>italic</em> and <a href=\"https://example.com/\">a link</a>.\n\n<p>A second paragraph with &lt;escaped&gt; tags, &quot;quoted&quot; words, a dash &#8211; here and caf&eacute;.</p>\n<ul>\n<li>List item one</li>\n<li>List item two</li>\n</ul>",
+            "post_excerpt": "",
+            "length": 55,
+            "output": "Bread &amp; butter&nbsp;with bold, italic and a link. A second paragraph with &lt;escaped&gt; tags, &quot;quoted&quot; words, a dash &#8211; here and caf&eacute;. List item one List item two"
+        },
+        {
+            "name": "manual-excerpt",
+            "post_content": "<!-- wp:paragraph -->\n<p>This placeholder paragraph exists only to show how an excerpt is trimmed. It repeats plain words so that the count is easy to follow from the start.</p>\n<!-- /wp:paragraph -->\n\n<!-- wp:paragraph -->\n<p>A second paragraph block continues the text: one two three four five six seven eight nine ten, eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty, and a few more words to pass the default limit by a clear margin.</p>\n<!-- /wp:paragraph -->",
+            "post_excerpt": "<em>Manual</em> excerpt &amp; kept as written: word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word",
+            "length": 55,
+            "output": "<em>Manual</em> excerpt &amp; kept as written: word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word"
+        },
+        {
+            "name": "nested-blocks",
+            "post_content": "<!-- wp:group {\"layout\":{\"type\":\"constrained\"}} -->\n<div class=\"wp-block-group\"><!-- wp:columns -->\n<div class=\"wp-block-columns\"><!-- wp:column -->\n<div class=\"wp-block-column\"><!-- wp:paragraph -->\n<p>Left column text.</p>\n<!-- /wp:paragraph --></div>\n<!-- /wp:column -->\n\n<!-- wp:column -->\n<div class=\"wp-block-column\"><!-- wp:heading {\"level\":3} -->\n<h3 class=\"wp-block-heading\">Right column</h3>\n<!-- /wp:heading -->\n\n<!-- wp:paragraph -->\n<p>Right column text.</p>\n<!-- /wp:paragraph --></div>\n<!-- /wp:column --></div>\n<!-- /wp:columns -->\n\n<!-- wp:paragraph -->\n<p>Paragraph inside the group, after the columns.</p>\n<!-- /wp:paragraph --></div>\n<!-- /wp:group -->\n\n<!-- wp:paragraph -->\n<p>Top-level paragraph after the group.</p>\n<!-- /wp:paragraph -->",
+            "post_excerpt": "",
+            "length": 55,
+            "output": "Left column text. Right column Right column text. Paragraph inside the group, after the columns. Top-level paragraph after the group."
+        },
+        {
+            "name": "image-only",
+            "post_content": "<!-- wp:image -->\n<figure class=\"wp-block-image\"><img src=\"https://example.com/pb.png\" alt=\"Placeholder image\"/><figcaption class=\"wp-element-caption\">An image caption</figcaption></figure>\n<!-- /wp:image -->",
+            "post_excerpt": "",
+            "length": 55,
+            "output": ""
+        },
+        {
+            "name": "unregistered-shortcode-block",
+            "post_content": "<!-- wp:paragraph -->\n<p>A paragraph before the shortcode block.</p>\n<!-- /wp:paragraph -->\n\n<!-- wp:shortcode -->\n[pb_unregistered id=\"5\"]Text inside an unregistered shortcode[/pb_unregistered]\n<!-- /wp:shortcode -->\n\n<!-- wp:paragraph -->\n<p>A paragraph after it.</p>\n<!-- /wp:paragraph -->",
+            "post_excerpt": "",
+            "length": 55,
+            "output": "A paragraph before the shortcode block. A paragraph after it."
+        },
+        {
+            "name": "dynamic-block-only",
+            "post_content": "<!-- wp:latest-posts {\"postsToShow\":3} /-->",
+            "post_excerpt": "",
+            "length": 55,
+            "output": ""
+        },
+        {
+            "name": "multibyte",
+            "post_content": "<!-- wp:paragraph -->\n<p>café naïve façade déjà élève نص تجريبي قصير café naïve façade déjà élève نص تجريبي قصير café naïve façade déjà élève نص تجريبي قصير café naïve façade déjà élève نص تجريبي قصير café naïve façade déjà élève نص تجريبي قصير café naïve façade déjà élève نص تجريبي قصير café naïve façade déjà élève نص تجريبي قصير café naïve façade déjà élève نص تجريبي قصير</p>\n<!-- /wp:paragraph -->",
+            "post_excerpt": "",
+            "length": 55,
+            "output": "café naïve façade déjà élève نص تجريبي قصير café naïve façade déjà élève نص تجريبي قصير café naïve façade déjà élève نص تجريبي قصير café naïve façade déjà élève نص تجريبي قصير café naïve façade déjà élève نص تجريبي قصير café naïve façade déjà élève نص تجريبي قصير café naïve façade déjà élève نص تجريبي [&hellip;]"
+        },
+        {
+            "name": "more-tag",
+            "post_content": "Text before the more tag in a classic post.\n\n<!--more-->\n\nText after the more tag, which a reader sees on the full post only.",
+            "post_excerpt": "",
+            "length": 55,
+            "output": "Text before the more tag in a classic post."
+        },
+        {
+            "name": "long-length-20",
+            "post_content": "<!-- wp:paragraph -->\n<p>This placeholder paragraph exists only to show how an excerpt is trimmed. It repeats plain words so that the count is easy to follow from the start.</p>\n<!-- /wp:paragraph -->\n\n<!-- wp:paragraph -->\n<p>A second paragraph block continues the text: one two three four five six seven eight nine ten, eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty, and a few more words to pass the default limit by a clear margin.</p>\n<!-- /wp:paragraph -->",
+            "post_excerpt": "",
+            "length": 20,
+            "output": "This placeholder paragraph exists only to show how an excerpt is trimmed. It repeats plain words so that the count [&hellip;]"
+        },
+        {
+            "name": "block-list",
+            "post_content": "<!-- wp:paragraph -->\n<p>Paragraph before the block.</p>\n<!-- /wp:paragraph -->\n\n<!-- wp:list -->\n<ul class=\"wp-block-list\"><!-- wp:list-item -->\n<li>First list item<!-- wp:list -->\n<ul class=\"wp-block-list\"><!-- wp:list-item -->\n<li>Nested list item</li>\n<!-- /wp:list-item --></ul>\n<!-- /wp:list --></li>\n<!-- /wp:list-item -->\n\n<!-- wp:list-item -->\n<li>Second list item</li>\n<!-- /wp:list-item --></ul>\n<!-- /wp:list -->\n\n<!-- wp:paragraph -->\n<p>Paragraph after the block.</p>\n<!-- /wp:paragraph -->",
+            "post_excerpt": "",
+            "length": 55,
+            "output": "Paragraph before the block. Paragraph after the block."
+        },
+        {
+            "name": "block-quote",
+            "post_content": "<!-- wp:paragraph -->\n<p>Paragraph before the block.</p>\n<!-- /wp:paragraph -->\n\n<!-- wp:quote -->\n<blockquote class=\"wp-block-quote\"><!-- wp:paragraph -->\n<p>Quoted placeholder text.</p>\n<!-- /wp:paragraph --><cite>Quote citation</cite></blockquote>\n<!-- /wp:quote -->\n\n<!-- wp:paragraph -->\n<p>Paragraph after the block.</p>\n<!-- /wp:paragraph -->",
+            "post_excerpt": "",
+            "length": 55,
+            "output": "Paragraph before the block. Quoted placeholder text. Quote citation Paragraph after the block."
+        },
+        {
+            "name": "block-pullquote",
+            "post_content": "<!-- wp:paragraph -->\n<p>Paragraph before the block.</p>\n<!-- /wp:paragraph -->\n\n<!-- wp:pullquote -->\n<figure class=\"wp-block-pullquote\"><blockquote><p>Pullquote placeholder text.</p><cite>Pullquote citation</cite></blockquote></figure>\n<!-- /wp:pullquote -->\n\n<!-- wp:paragraph -->\n<p>Paragraph after the block.</p>\n<!-- /wp:paragraph -->",
+            "post_excerpt": "",
+            "length": 55,
+            "output": "Paragraph before the block. Pullquote placeholder text.Pullquote citation Paragraph after the block."
+        },
+        {
+            "name": "block-table",
+            "post_content": "<!-- wp:paragraph -->\n<p>Paragraph before the block.</p>\n<!-- /wp:paragraph -->\n\n<!-- wp:table -->\n<figure class=\"wp-block-table\"><table><tbody><tr><td>Cell one</td><td>Cell two</td></tr></tbody></table><figcaption class=\"wp-element-caption\">Table caption</figcaption></figure>\n<!-- /wp:table -->\n\n<!-- wp:paragraph -->\n<p>Paragraph after the block.</p>\n<!-- /wp:paragraph -->",
+            "post_excerpt": "",
+            "length": 55,
+            "output": "Paragraph before the block. Cell oneCell twoTable caption Paragraph after the block."
+        },
+        {
+            "name": "block-preformatted",
+            "post_content": "<!-- wp:paragraph -->\n<p>Paragraph before the block.</p>\n<!-- /wp:paragraph -->\n\n<!-- wp:preformatted -->\n<pre class=\"wp-block-preformatted\">Preformatted placeholder text</pre>\n<!-- /wp:preformatted -->\n\n<!-- wp:paragraph -->\n<p>Paragraph after the block.</p>\n<!-- /wp:paragraph -->",
+            "post_excerpt": "",
+            "length": 55,
+            "output": "Paragraph before the block. Preformatted placeholder text Paragraph after the block."
+        },
+        {
+            "name": "block-code",
+            "post_content": "<!-- wp:paragraph -->\n<p>Paragraph before the block.</p>\n<!-- /wp:paragraph -->\n\n<!-- wp:code -->\n<pre class=\"wp-block-code\"><code>code placeholder text</code></pre>\n<!-- /wp:code -->\n\n<!-- wp:paragraph -->\n<p>Paragraph after the block.</p>\n<!-- /wp:paragraph -->",
+            "post_excerpt": "",
+            "length": 55,
+            "output": "Paragraph before the block. Paragraph after the block."
+        },
+        {
+            "name": "block-verse",
+            "post_content": "<!-- wp:paragraph -->\n<p>Paragraph before the block.</p>\n<!-- /wp:paragraph -->\n\n<!-- wp:verse -->\n<pre class=\"wp-block-verse\">Verse line one\nVerse line two</pre>\n<!-- /wp:verse -->\n\n<!-- wp:paragraph -->\n<p>Paragraph after the block.</p>\n<!-- /wp:paragraph -->",
+            "post_excerpt": "",
+            "length": 55,
+            "output": "Paragraph before the block. Verse line one Verse line two Paragraph after the block."
+        },
+        {
+            "name": "block-buttons",
+            "post_content": "<!-- wp:paragraph -->\n<p>Paragraph before the block.</p>\n<!-- /wp:paragraph -->\n\n<!-- wp:buttons -->\n<div class=\"wp-block-buttons\"><!-- wp:button -->\n<div class=\"wp-block-button\"><a class=\"wp-block-button__link wp-element-button\" href=\"https://example.com/\">Button label</a></div>\n<!-- /wp:button --></div>\n<!-- /wp:buttons -->\n\n<!-- wp:paragraph -->\n<p>Paragraph after the block.</p>\n<!-- /wp:paragraph -->",
+            "post_excerpt": "",
+            "length": 55,
+            "output": "Paragraph before the block. Paragraph after the block."
+        },
+        {
+            "name": "block-image-caption",
+            "post_content": "<!-- wp:paragraph -->\n<p>Paragraph before the block.</p>\n<!-- /wp:paragraph -->\n\n<!-- wp:image -->\n<figure class=\"wp-block-image\"><img src=\"https://example.com/pb.png\" alt=\"Placeholder image\"/><figcaption class=\"wp-element-caption\">Image caption text</figcaption></figure>\n<!-- /wp:image -->\n\n<!-- wp:paragraph -->\n<p>Paragraph after the block.</p>\n<!-- /wp:paragraph -->",
+            "post_excerpt": "",
+            "length": 55,
+            "output": "Paragraph before the block. Paragraph after the block."
+        },
+        {
+            "name": "block-details",
+            "post_content": "<!-- wp:paragraph -->\n<p>Paragraph before the block.</p>\n<!-- /wp:paragraph -->\n\n<!-- wp:details -->\n<details class=\"wp-block-details\"><summary>Details summary</summary><!-- wp:paragraph -->\n<p>Details hidden text.</p>\n<!-- /wp:paragraph --></details>\n<!-- /wp:details -->\n\n<!-- wp:paragraph -->\n<p>Paragraph after the block.</p>\n<!-- /wp:paragraph -->",
+            "post_excerpt": "",
+            "length": 55,
+            "output": "Paragraph before the block. Paragraph after the block."
+        },
+        {
+            "name": "block-media-text",
+            "post_content": "<!-- wp:paragraph -->\n<p>Paragraph before the block.</p>\n<!-- /wp:paragraph -->\n\n<!-- wp:media-text -->\n<div class=\"wp-block-media-text is-stacked-on-mobile\"><figure class=\"wp-block-media-text__media\"></figure><div class=\"wp-block-media-text__content\"><!-- wp:paragraph -->\n<p>Media text placeholder.</p>\n<!-- /wp:paragraph --></div></div>\n<!-- /wp:media-text -->\n\n<!-- wp:paragraph -->\n<p>Paragraph after the block.</p>\n<!-- /wp:paragraph -->",
+            "post_excerpt": "",
+            "length": 55,
+            "output": "Paragraph before the block. Media text placeholder. Paragraph after the block."
+        },
+        {
+            "name": "block-cover",
+            "post_content": "<!-- wp:paragraph -->\n<p>Paragraph before the block.</p>\n<!-- /wp:paragraph -->\n\n<!-- wp:cover {\"dimRatio\":50} -->\n<div class=\"wp-block-cover\"><span aria-hidden=\"true\" class=\"wp-block-cover__background has-background-dim\"></span><div class=\"wp-block-cover__inner-container\"><!-- wp:paragraph -->\n<p>Cover inner text.</p>\n<!-- /wp:paragraph --></div></div>\n<!-- /wp:cover -->\n\n<!-- wp:paragraph -->\n<p>Paragraph after the block.</p>\n<!-- /wp:paragraph -->",
+            "post_excerpt": "",
+            "length": 55,
+            "output": "Paragraph before the block. Paragraph after the block."
+        },
+        {
+            "name": "block-html",
+            "post_content": "<!-- wp:paragraph -->\n<p>Paragraph before the block.</p>\n<!-- /wp:paragraph -->\n\n<!-- wp:html -->\n<div>Custom HTML block text</div>\n<!-- /wp:html -->\n\n<!-- wp:paragraph -->\n<p>Paragraph after the block.</p>\n<!-- /wp:paragraph -->",
+            "post_excerpt": "",
+            "length": 55,
+            "output": "Paragraph before the block. Custom HTML block text Paragraph after the block."
+        },
+        {
+            "name": "block-separator",
+            "post_content": "<!-- wp:paragraph -->\n<p>Paragraph before the block.</p>\n<!-- /wp:paragraph -->\n\n<!-- wp:separator -->\n<hr class=\"wp-block-separator has-alpha-channel-opacity\"/>\n<!-- /wp:separator -->\n\n<!-- wp:paragraph -->\n<p>Paragraph after the block.</p>\n<!-- /wp:paragraph -->",
+            "post_excerpt": "",
+            "length": 55,
+            "output": "Paragraph before the block. Paragraph after the block."
+        },
+        {
+            "name": "block-spacer",
+            "post_content": "<!-- wp:paragraph -->\n<p>Paragraph before the block.</p>\n<!-- /wp:paragraph -->\n\n<!-- wp:spacer -->\n<div style=\"height:100px\" aria-hidden=\"true\" class=\"wp-block-spacer\"></div>\n<!-- /wp:spacer -->\n\n<!-- wp:paragraph -->\n<p>Paragraph after the block.</p>\n<!-- /wp:paragraph -->",
+            "post_excerpt": "",
+            "length": 55,
+            "output": "Paragraph before the block. Paragraph after the block."
+        },
+        {
+            "name": "block-custom",
+            "post_content": "<!-- wp:paragraph -->\n<p>Paragraph before the block.</p>\n<!-- /wp:paragraph -->\n\n<!-- wp:pb/custom -->\n<div class=\"wp-block-pb-custom\">Custom static block text</div>\n<!-- /wp:pb/custom -->\n\n<!-- wp:paragraph -->\n<p>Paragraph after the block.</p>\n<!-- /wp:paragraph -->",
+            "post_excerpt": "",
+            "length": 55,
+            "output": "Paragraph before the block. Paragraph after the block."
+        },
+        {
+            "name": "script-and-style",
+            "post_content": "<p>Text before the script.</p>\n<script>var pbHidden = 'script text';</script>\n<style>.pb-hidden { color: red; }</style>\n<p>Text after the style.</p>",
+            "post_excerpt": "",
+            "length": 55,
+            "output": "Text before the script. Text after the style."
+        },
+        {
+            "name": "protected",
+            "post_content": "<!-- wp:paragraph -->\n<p>This placeholder paragraph exists only to show how an excerpt is trimmed. It repeats plain words so that the count is easy to follow from the start.</p>\n<!-- /wp:paragraph -->\n\n<!-- wp:paragraph -->\n<p>A second paragraph block continues the text: one two three four five six seven eight nine ten, eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty, and a few more words to pass the default limit by a clear margin.</p>\n<!-- /wp:paragraph -->",
+            "post_excerpt": "",
+            "length": 55,
+            "output": "There is no excerpt because this is a protected post.",
+            "post_password": "abc",
+            "divergent": "PressBridge returns '' instead of WordPress's translated placeholder"
+        },
+        {
+            "name": "protected-manual-excerpt",
+            "post_content": "<!-- wp:paragraph -->\n<p>This placeholder paragraph exists only to show how an excerpt is trimmed. It repeats plain words so that the count is easy to follow from the start.</p>\n<!-- /wp:paragraph -->\n\n<!-- wp:paragraph -->\n<p>A second paragraph block continues the text: one two three four five six seven eight nine ten, eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty, and a few more words to pass the default limit by a clear margin.</p>\n<!-- /wp:paragraph -->",
+            "post_excerpt": "Manual excerpt of a password-protected post.",
+            "length": 55,
+            "output": "There is no excerpt because this is a protected post.",
+            "post_password": "abc",
+            "divergent": "PressBridge returns '' instead of WordPress's translated placeholder"
+        },
+        {
+            "name": "multi-page",
+            "post_content": "A short first page of a classic multi-page post.\n\n<!--nextpage-->\n\nThe second page is long: page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page",
+            "post_excerpt": "",
+            "length": 55,
+            "output": "A short first page of a classic multi-page post."
+        },
+        {
+            "name": "multi-page-blocks",
+            "post_content": "<!-- wp:paragraph -->\n<p>A short first page of a block multi-page post.</p>\n<!-- /wp:paragraph -->\n\n<!-- wp:nextpage -->\n<!--nextpage-->\n<!-- /wp:nextpage -->\n\n<!-- wp:paragraph -->\n<p>The second page is long: page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page</p>\n<!-- /wp:paragraph -->",
+            "post_excerpt": "",
+            "length": 55,
+            "output": "A short first page of a block multi-page post."
+        }
+    ]
+}

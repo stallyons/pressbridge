@@ -117,6 +117,24 @@ WordPress 6.8 and later upgrade phpass hashes to `$wp$2y$` at the user's next lo
 - The `$options` argument of `make()` is ignored. The bcrypt cost is PHP's default, as in WordPress.
 - Two formats are also available on their own, in `Stallyons\PressBridge\Hashing`, each with static `hash()` and `check()` methods: `Phpass` for portable phpass (`$P$`, `$H$`), and `FastHash` for the `$generic$` hash WordPress 6.8+ uses for application passwords (meant for long random secrets, never for passwords people choose; it needs sodium, see below).
 
+## Laravel Hash driver
+
+In Laravel, the service provider adds a `wordpress` driver to the `Hash` facade. It is a `WordPressHasher`: it checks every WordPress format, and `make()` writes the format a `User` writes, chosen by `pressbridge.auth.hash_format` as described in [Passwords](#passwords):
+
+```php
+use Illuminate\Support\Facades\Hash;
+
+$hash = Hash::driver('wordpress')->make('secret');      // $wp$2y$ or phpass, as for a User
+Hash::driver('wordpress')->check('secret', $wpHash);    // any WordPress format
+Hash::driver('wordpress')->needsRehash($wpHash);        // see below
+Hash::driver('wordpress')->info($wpHash);               // ['algo' => 'wp-bcrypt', ...]
+```
+
+- `needsRehash()` depends on the format the driver writes. Writing `$wp$2y$`, it is true for any hash that is not `$wp$2y$` at the current bcrypt cost. Writing phpass, it is false for every format WordPress 6.8 reads (phpass, `$wp$2y$`, bcrypt, Argon2) and true only for MD5 and unrecognised values, so it never downgrades a stronger hash.
+- With `auto`, the format is chosen the first time the driver is used in a PHP process and kept for the rest of it, as Laravel keeps each driver. If the users table can't be read at that moment, the driver writes phpass, which every WordPress version reads, and logs a warning naming the exception class and code (not its message); `check()` never needs the table. An invalid `hash_format` throws an `InvalidArgumentException`.
+- Your app's default driver (`hashing.driver`) is not changed, so `Hash::make()` keeps hashing your Laravel users with bcrypt or Argon2. Outside Laravel, use `WordPressHasher` directly as shown above.
+- Don't make `wordpress` your app's default driver if your models use the `hashed` cast. That cast asks the default driver whether a value is already a hash (`Hash::isHashed()`, which reads `info()`), and `wordpress` reads any 32-character hexadecimal string as an MD5 hash, so such a plaintext password would be stored unhashed. Call `Hash::driver('wordpress')` where you need it instead.
+
 ## Logging in Laravel users
 
 Point an auth provider at the PressBridge driver (`corcel` is accepted too when `pressbridge.compat.corcel_aliases` is on):
