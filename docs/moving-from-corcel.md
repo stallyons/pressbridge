@@ -1,31 +1,51 @@
 # Moving from Corcel to PressBridge
 
-PressBridge keeps Corcel's class names, method names, scopes and config keys. For most apps, switching is one Composer command and a find-and-replace.
+PressBridge keeps Corcel's class names, method names, scopes and config keys. For most apps, switching is two Composer commands and one Artisan command that rewrites the `Corcel\` references for you.
 
 > Corcel is MIT-licensed and was created by Junior Grossi and contributors. PressBridge builds on the ideas and API Corcel established. Thank you.
 
-## 1. Swap the package
+## 1. Switch with one command
 
-```bash
-composer remove jgrossi/corcel corcel/acf corcel/woocommerce
-composer require stallyons/pressbridge
-php artisan vendor:publish --tag=pressbridge-config
-```
+Run these in order:
 
-Composer skips the add-ons you never installed, with a "not required" notice.
+1. `composer require stallyons/pressbridge`. Corcel can stay installed for now, so the app keeps booting.
+2. `php artisan pressbridge:from-corcel --dry-run` lists every Corcel reference in your app and changes nothing.
+3. `php artisan pressbridge:from-corcel` rewrites the safe references after you confirm (add `--force` to skip the question, for example in a script).
+4. Delete the `Corcel\Laravel\CorcelServiceProvider` lines it reports (in `config/app.php` or `bootstrap/providers.php`), and change the other items it lists as `manual` by hand.
+5. `composer remove jgrossi/corcel corcel/acf corcel/woocommerce`. Composer skips the add-ons you never installed, with a "not required" notice.
+6. `php artisan vendor:publish --tag=pressbridge-config`, then copy your values (below).
 
-**Copy your Corcel settings into `config/pressbridge.php` now.** Once that file exists, `config/corcel.php` is no longer read, and the published file uses a connection named `wordpress`. If your app has no such connection, every query fails with `ConnectionNotConfigured: PressBridge connection [wordpress] is not defined`. Set `connection` to the value from your `config/corcel.php` (`'corcel'` in the file Corcel publishes), or to `null` if your `config/corcel.php` names no connection (models then use your app's default connection, as with Corcel), and copy any `post_types`, `shortcodes` and `shortcode_parser` entries you changed. You can then delete `config/corcel.php`.
+**Step 6: copy your Corcel settings into `config/pressbridge.php`.** Once that file exists, `config/corcel.php` is no longer read, and the published file uses a connection named `wordpress`. If your app has no such connection, every query fails with `ConnectionNotConfigured: PressBridge connection [wordpress] is not defined`. Set `connection` to the value from your `config/corcel.php` (`'corcel'` in the file Corcel publishes), or to `null` if your `config/corcel.php` names no connection (models then use your app's default connection, as with Corcel), and copy any `post_types`, `shortcodes` and `shortcode_parser` entries you changed. You can then delete `config/corcel.php`.
 
 WooCommerce and ACF (free) support are built in, so there is no extra package to install for them: `$post->acf->field_name` works as it did with `corcel/acf`. ACF Pro field types are not supported yet; see the ACF rows in [What is different](#4-what-is-different-on-purpose).
 
-## 2. Find and replace
+## 2. What the command changes
+
+`php artisan pressbridge:from-corcel` (the `FromCorcelCommand`) reads `app`, `config`, `routes`, `database`, `bootstrap`, `tests`, `resources/views` and the root `composer.json`. `--path=src --path=modules/Blog` (relative to the app's base path, repeatable) reads those folders or files instead. Only PHP files are read, and `vendor`, `storage`, `node_modules` and `bootstrap/cache` are skipped at any depth.
+
+It prints a table (File, Line, Kind, Found, Change) and a summary. Each row is one of:
+
+- **`rewrite`:** class names in code (`use` lines, `new`, `::class`, `extends`, `implements`, type hints, static calls, `instanceof`), class names in doc comments (`@var`, `@param`, `@mixin`...) and `'driver' => 'corcel'` in `config/auth.php`. A `use` line whose class has a different short name keeps the old one as an alias (`use Stallyons\PressBridge\PressBridge as Corcel;`), so the rest of the file still compiles.
+- **`manual`:** to change by hand, with the reason. These are never rewritten:
+  - the `CorcelServiceProvider` entry: delete it, PressBridge's provider is auto-discovered;
+  - Blade views: the row shows the PressBridge name to use;
+  - `config/corcel.php`: copy its values (section 1), then delete it;
+  - Corcel packages in `composer.json`: `composer remove ...`;
+  - Corcel classes PressBridge has no counterpart for (see [Not aliased yet](#moving-from-corcel-without-code-changes)), namespace imports such as `use Corcel\Model;` followed by `Model\Post`, and group imports whose classes don't all map the same way.
+- **`notice`:** for information only. A string that names a Corcel class, usually a morph-map key such as `'Corcel\Model\Post'`, is left as it is, because rows in the database store that name (see "Morph maps" below).
+
+Plain comments are never changed. A file is written only when something in it changes; the rest of the file (formatting, line endings, a byte-order mark) stays byte for byte as it was. The new content must still parse as PHP, or the file is left alone and reported. Each file is read again just before it is rewritten, so edits you make after the dry run are not lost.
+
+**Exit code:** `--dry-run` exits with `1` while anything is left to rewrite or change by hand (notices don't count), so you can use it in CI. A rewrite exits with `1` while `manual` items remain or a file could not be handled. Without a terminal (`--no-interaction`) and without `--force`, it prints the list, writes nothing and exits with `1`.
+
+To change references by hand instead, or to check what the command does, this is the mapping it uses:
 
 | Find | Replace with |
 |---|---|
 | `Corcel\Model\` | `Stallyons\PressBridge\Model\` |
 | `Corcel\Acf\` | `Stallyons\PressBridge\Acf\` (`AdvancedCustomFields`, `Field\Image`, `Field\File`, `Exception\MissingFieldNameException`) |
 | `Corcel\WooCommerce\` | `Stallyons\PressBridge\WooCommerce\` |
-| `Corcel\Laravel\CorcelServiceProvider` | `Stallyons\PressBridge\Laravel\PressBridgeServiceProvider` |
+| `Corcel\Laravel\CorcelServiceProvider` | Delete the entry: `Stallyons\PressBridge\Laravel\PressBridgeServiceProvider` is auto-discovered |
 | `Corcel\Laravel\Auth\` | `Stallyons\PressBridge\Laravel\Auth\` |
 | `Corcel\Database` | `Stallyons\PressBridge\Database` |
 | `Corcel\Shortcode` | `Stallyons\PressBridge\Shortcode` |
@@ -33,11 +53,9 @@ WooCommerce and ACF (free) support are built in, so there is no extra package to
 | `'driver' => 'corcel'` (config/auth.php) | `'driver' => 'pressbridge'` |
 | `config/corcel.php` | `config/pressbridge.php`, with the same keys and your values (`connection`, `post_types`, `shortcodes`, `shortcode_parser`); see section 1 |
 
-**From 2.1 (planned, not in 2.0):** a `php artisan pressbridge:from-corcel --dry-run` command will list every reference, and running it without `--dry-run` will rewrite them. In 2.0, use the table above.
-
 ### Moving from Corcel without code changes
 
-**No code changes at all:** do section 1 (the Composer swap, publishing the config and copying your `connection`), then set `'compat' => ['corcel_aliases' => true]` in `config/pressbridge.php`. Your existing `Corcel\...` imports and the `corcel` auth driver will keep working. Use this as a bridge; the aliases may be removed in a future major release.
+**No code changes at all:** skip the command. Do steps 1, 4, 5 and 6 of section 1 (the Composer swap, the provider line, publishing the config and copying your `connection`), then set `'compat' => ['corcel_aliases' => true]` in `config/pressbridge.php`. Your existing `Corcel\...` imports and the `corcel` auth driver will keep working. Use this as a bridge; the aliases may be removed in a future major release.
 
 - **Without Laravel:** call `Stallyons\PressBridge\Compat\CorcelAliases::register()` once, after Composer's autoloader.
 - **Loaded when used:** each `Corcel\...` class is aliased the first time your code asks for it, not all at boot. `new \Corcel\Model\Post` is a `Stallyons\PressBridge\Model\Post`, and `get_class()` returns the PressBridge name.
@@ -98,7 +116,7 @@ If you have no `config/pressbridge.php` yet, PressBridge reads your old `config/
 | Dates | `$dates` property | `$casts` | `$dates` was removed in Laravel 10 (#642) |
 | Shortcode parser in Laravel | Built a `ShortcodeFacade` from the container, which ignored both `setShortcodeParser()` and `shortcode_parser` (#428); users reported configured shortcodes coming back unprocessed (#514) | The parser is the model's `setShortcodeParser()`, then `shortcode_parser` (a class name or a parser instance), then `RegularParser`, in Laravel and without it. Handlers come from `shortcodes` config, then `addShortcode()`, which wins for the same tag. A config class that does not implement `Shortcode` throws an `InvalidArgumentException`. Config handlers also work without Laravel when a config repository is bound | Bug fixes |
 | `stripShortcodes()` | Processed shortcodes (despite the name) | The same: it runs the handlers and leaves shortcodes without one as written. `$post->post_content` stays raw | Kept for compatibility |
-| WooCommerce product classes | `Corcel\WooCommerce\Model\Product`, `ProductAttribute`, `ProductCategory`, `ProductTag`, `ProductType` | `Stallyons\PressBridge\WooCommerce\Model\*` with the same names and accessors; `ProductVariation` is new | The find-and-replace in section 2 covers it |
+| WooCommerce product classes | `Corcel\WooCommerce\Model\Product`, `ProductAttribute`, `ProductCategory`, `ProductTag`, `ProductType` | `Stallyons\PressBridge\WooCommerce\Model\*` with the same names and accessors; `ProductVariation` is new | `pressbridge:from-corcel` (section 2) rewrites it |
 | Loading a product | `Product::boot()` queried every global attribute definition when the class booted (the first `Product` in every request or process) | Nothing runs at boot; the definitions are read with one query when you read `$product->attributes`, and only when the product has global attributes | A query on every request, even for pages that never read attributes |
 | `on_sale` | Compared the price strings (`"9" < "10"` was false) and ignored the sale schedule | Compares the prices as numbers and applies the stored schedule (`_sale_price_dates_from` / `_sale_price_dates_to`, Unix timestamps compared as stored); a product with no numeric regular price (a variable product's parent stores none) is on sale when it is a variable product and a published variation is; an unreadable date means not on sale. See [WooCommerce](guide/woocommerce.md#woocommerce-products) | Matches what WooCommerce reports |
 | Product data in meta (`_product_attributes`, `_upsell_ids`, `_crosssell_ids`, `_children`) | `unserialize()` with objects allowed | Objects are never instantiated; IDs that aren't positive integers are skipped | Security |
