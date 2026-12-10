@@ -94,6 +94,125 @@
             "post_excerpt": "",
             "length": 20,
             "output": "This placeholder paragraph exists only to show how an excerpt is trimmed. It repeats plain words so that the count [&hellip;]"
+        },
+        {
+            "name": "block-list",
+            "post_content": "<!-- wp:paragraph -->\n<p>Paragraph before the block.</p>\n<!-- /wp:paragraph -->\n\n<!-- wp:list -->\n<ul class=\"wp-block-list\"><!-- wp:list-item -->\n<li>First list item<!-- wp:list -->\n<ul class=\"wp-block-list\"><!-- wp:list-item -->\n<li>Nested list item</li>\n<!-- /wp:list-item --></ul>\n<!-- /wp:list --></li>\n<!-- /wp:list-item -->\n\n<!-- wp:list-item -->\n<li>Second list item</li>\n<!-- /wp:list-item --></ul>\n<!-- /wp:list -->\n\n<!-- wp:paragraph -->\n<p>Paragraph after the block.</p>\n<!-- /wp:paragraph -->",
+            "post_excerpt": "",
+            "length": 55,
+            "output": "Paragraph before the block. Paragraph after the block."
+        },
+        {
+            "name": "block-quote",
+            "post_content": "<!-- wp:paragraph -->\n<p>Paragraph before the block.</p>\n<!-- /wp:paragraph -->\n\n<!-- wp:quote -->\n<blockquote class=\"wp-block-quote\"><!-- wp:paragraph -->\n<p>Quoted placeholder text.</p>\n<!-- /wp:paragraph --><cite>Quote citation</cite></blockquote>\n<!-- /wp:quote -->\n\n<!-- wp:paragraph -->\n<p>Paragraph after the block.</p>\n<!-- /wp:paragraph -->",
+            "post_excerpt": "",
+            "length": 55,
+            "output": "Paragraph before the block. Quoted placeholder text. Quote citation Paragraph after the block."
+        },
+        {
+            "name": "block-pullquote",
+            "post_content": "<!-- wp:paragraph -->\n<p>Paragraph before the block.</p>\n<!-- /wp:paragraph -->\n\n<!-- wp:pullquote -->\n<figure class=\"wp-block-pullquote\"><blockquote><p>Pullquote placeholder text.</p><cite>Pullquote citation</cite></blockquote></figure>\n<!-- /wp:pullquote -->\n\n<!-- wp:paragraph -->\n<p>Paragraph after the block.</p>\n<!-- /wp:paragraph -->",
+            "post_excerpt": "",
+            "length": 55,
+            "output": "Paragraph before the block. Pullquote placeholder text.Pullquote citation Paragraph after the block."
+        },
+        {
+            "name": "block-table",
+            "post_content": "<!-- wp:paragraph -->\n<p>Paragraph before the block.</p>\n<!-- /wp:paragraph -->\n\n<!-- wp:table -->\n<figure class=\"wp-block-table\"><table><tbody><tr><td>Cell one</td><td>Cell two</td></tr></tbody></table><figcaption class=\"wp-element-caption\">Table caption</figcaption></figure>\n<!-- /wp:table -->\n\n<!-- wp:paragraph -->\n<p>Paragraph after the block.</p>\n<!-- /wp:paragraph -->",
+            "post_excerpt": "",
+            "length": 55,
+            "output": "Paragraph before the block. Cell oneCell twoTable caption Paragraph after the block."
+        },
+        {
+            "name": "block-preformatted",
+            "post_content": "<!-- wp:paragraph -->\n<p>Paragraph before the block.</p>\n<!-- /wp:paragraph -->\n\n<!-- wp:preformatted -->\n<pre class=\"wp-block-preformatted\">Preformatted placeholder text</pre>\n<!-- /wp:preformatted -->\n\n<!-- wp:paragraph -->\n<p>Paragraph after the block.</p>\n<!-- /wp:paragraph -->",
+            "post_excerpt": "",
+            "length": 55,
+            "output": "Paragraph before the block. Preformatted placeholder text Paragraph after the block."
+        },
+        {
+            "name": "block-code",
+            "post_content": "<!-- wp:paragraph -->\n<p>Paragraph before the block.</p>\n<!-- /wp:paragraph -->\n\n<!-- wp:code -->\n<pre class=\"wp-block-code\"><code>code placeholder text</code></pre>\n<!-- /wp:code -->\n\n<!-- wp:paragraph -->\n<p>Paragraph after the block.</p>\n<!-- /wp:paragraph -->",
+            "post_excerpt": "",
+            "length": 55,
+            "output": "Paragraph before the block. Paragraph after the block."
+        },
+        {
+            "name": "block-verse",
+            "post_content": "<!-- wp:paragraph -->\n<p>Paragraph before the block.</p>\n<!-- /wp:paragraph -->\n\n<!-- wp:verse -->\n<pre class=\"wp-block-verse\">Verse line one\nVerse line two</pre>\n<!-- /wp:verse -->\n\n<!-- wp:paragraph -->\n<p>Paragraph after the block.</p>\n<!-- /wp:paragraph -->",
+            "post_excerpt": "",
+            "length": 55,
+            "output": "Paragraph before the block. Verse line one Verse line two Paragraph after the block."
+        },
+        {
+            "name": "block-buttons",
+            "post_content": "<!-- wp:paragraph -->\n<p>Paragraph before the block.</p>\n<!-- /wp:paragraph -->\n\n<!-- wp:buttons -->\n<div class=\"wp-block-buttons\"><!-- wp:button -->\n<div class=\"wp-block-button\"><a class=\"wp-block-button__link wp-element-button\" href=\"https://example.com/\">Button label</a></div>\n<!-- /wp:button --></div>\n<!-- /wp:buttons -->\n\n<!-- wp:paragraph -->\n<p>Paragraph after the block.</p>\n<!-- /wp:paragraph -->",
+            "post_excerpt": "",
+            "length": 55,
+            "output": "Paragraph before the block. Paragraph after the block."
+        },
+        {
+            "name": "block-image-caption",
+            "post_content": "<!-- wp:paragraph -->\n<p>Paragraph before the block.</p>\n<!-- /wp:paragraph -->\n\n<!-- wp:image -->\n<figure class=\"wp-block-image\"><img src=\"https://example.com/pb.png\" alt=\"Placeholder image\"/><figcaption class=\"wp-element-caption\">Image caption text</figcaption></figure>\n<!-- /wp:image -->\n\n<!-- wp:paragraph -->\n<p>Paragraph after the block.</p>\n<!-- /wp:paragraph -->",
+            "post_excerpt": "",
+            "length": 55,
+            "output": "Paragraph before the block. Paragraph after the block."
+        },
+        {
+            "name": "block-details",
+            "post_content": "<!-- wp:paragraph -->\n<p>Paragraph before the block.</p>\n<!-- /wp:paragraph -->\n\n<!-- wp:details -->\n<details class=\"wp-block-details\"><summary>Details summary</summary><!-- wp:paragraph -->\n<p>Details hidden text.</p>\n<!-- /wp:paragraph --></details>\n<!-- /wp:details -->\n\n<!-- wp:paragraph -->\n<p>Paragraph after the block.</p>\n<!-- /wp:paragraph -->",
+            "post_excerpt": "",
+            "length": 55,
+            "output": "Paragraph before the block. Paragraph after the block."
+        },
+        {
+            "name": "block-media-text",
+            "post_content": "<!-- wp:paragraph -->\n<p>Paragraph before the block.</p>\n<!-- /wp:paragraph -->\n\n<!-- wp:media-text -->\n<div class=\"wp-block-media-text is-stacked-on-mobile\"><figure class=\"wp-block-media-text__media\"></figure><div class=\"wp-block-media-text__content\"><!-- wp:paragraph -->\n<p>Media text placeholder.</p>\n<!-- /wp:paragraph --></div></div>\n<!-- /wp:media-text -->\n\n<!-- wp:paragraph -->\n<p>Paragraph after the block.</p>\n<!-- /wp:paragraph -->",
+            "post_excerpt": "",
+            "length": 55,
+            "output": "Paragraph before the block. Media text placeholder. Paragraph after the block."
+        },
+        {
+            "name": "block-cover",
+            "post_content": "<!-- wp:paragraph -->\n<p>Paragraph before the block.</p>\n<!-- /wp:paragraph -->\n\n<!-- wp:cover {\"dimRatio\":50} -->\n<div class=\"wp-block-cover\"><span aria-hidden=\"true\" class=\"wp-block-cover__background has-background-dim\"></span><div class=\"wp-block-cover__inner-container\"><!-- wp:paragraph -->\n<p>Cover inner text.</p>\n<!-- /wp:paragraph --></div></div>\n<!-- /wp:cover -->\n\n<!-- wp:paragraph -->\n<p>Paragraph after the block.</p>\n<!-- /wp:paragraph -->",
+            "post_excerpt": "",
+            "length": 55,
+            "output": "Paragraph before the block. Paragraph after the block."
+        },
+        {
+            "name": "block-html",
+            "post_content": "<!-- wp:paragraph -->\n<p>Paragraph before the block.</p>\n<!-- /wp:paragraph -->\n\n<!-- wp:html -->\n<div>Custom HTML block text</div>\n<!-- /wp:html -->\n\n<!-- wp:paragraph -->\n<p>Paragraph after the block.</p>\n<!-- /wp:paragraph -->",
+            "post_excerpt": "",
+            "length": 55,
+            "output": "Paragraph before the block. Custom HTML block text Paragraph after the block."
+        },
+        {
+            "name": "block-separator",
+            "post_content": "<!-- wp:paragraph -->\n<p>Paragraph before the block.</p>\n<!-- /wp:paragraph -->\n\n<!-- wp:separator -->\n<hr class=\"wp-block-separator has-alpha-channel-opacity\"/>\n<!-- /wp:separator -->\n\n<!-- wp:paragraph -->\n<p>Paragraph after the block.</p>\n<!-- /wp:paragraph -->",
+            "post_excerpt": "",
+            "length": 55,
+            "output": "Paragraph before the block. Paragraph after the block."
+        },
+        {
+            "name": "block-spacer",
+            "post_content": "<!-- wp:paragraph -->\n<p>Paragraph before the block.</p>\n<!-- /wp:paragraph -->\n\n<!-- wp:spacer -->\n<div style=\"height:100px\" aria-hidden=\"true\" class=\"wp-block-spacer\"></div>\n<!-- /wp:spacer -->\n\n<!-- wp:paragraph -->\n<p>Paragraph after the block.</p>\n<!-- /wp:paragraph -->",
+            "post_excerpt": "",
+            "length": 55,
+            "output": "Paragraph before the block. Paragraph after the block."
+        },
+        {
+            "name": "block-custom",
+            "post_content": "<!-- wp:paragraph -->\n<p>Paragraph before the block.</p>\n<!-- /wp:paragraph -->\n\n<!-- wp:pb/custom -->\n<div class=\"wp-block-pb-custom\">Custom static block text</div>\n<!-- /wp:pb/custom -->\n\n<!-- wp:paragraph -->\n<p>Paragraph after the block.</p>\n<!-- /wp:paragraph -->",
+            "post_excerpt": "",
+            "length": 55,
+            "output": "Paragraph before the block. Paragraph after the block."
+        },
+        {
+            "name": "script-and-style",
+            "post_content": "<p>Text before the script.</p>\n<script>var pbHidden = 'script text';</script>\n<style>.pb-hidden { color: red; }</style>\n<p>Text after the style.</p>",
+            "post_excerpt": "",
+            "length": 55,
+            "output": "Text before the script. Text after the style."
         }
     ]
 }

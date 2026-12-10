@@ -171,6 +171,38 @@ $pb_excerpt_posts = [
     'pb-excerpt-multibyte' => ["<!-- wp:paragraph -->\n<p>".implode(' ', $pb_multibyte)."</p>\n<!-- /wp:paragraph -->", ''],
     'pb-excerpt-more' => ["Text before the more tag in a classic post.\n\n<!--more-->\n\nText after the more tag, which a reader sees on the full post only.", ''],
 ];
+// One post per block type: the block between two paragraphs, so the
+// recording shows whether that block's text reaches the excerpt.
+$pb_excerpt_blocks = [
+    'list' => "<!-- wp:list -->\n<ul class=\"wp-block-list\"><!-- wp:list-item -->\n<li>First list item<!-- wp:list -->\n<ul class=\"wp-block-list\"><!-- wp:list-item -->\n<li>Nested list item</li>\n<!-- /wp:list-item --></ul>\n<!-- /wp:list --></li>\n<!-- /wp:list-item -->\n\n<!-- wp:list-item -->\n<li>Second list item</li>\n<!-- /wp:list-item --></ul>\n<!-- /wp:list -->",
+    'quote' => "<!-- wp:quote -->\n<blockquote class=\"wp-block-quote\"><!-- wp:paragraph -->\n<p>Quoted placeholder text.</p>\n<!-- /wp:paragraph --><cite>Quote citation</cite></blockquote>\n<!-- /wp:quote -->",
+    'pullquote' => "<!-- wp:pullquote -->\n<figure class=\"wp-block-pullquote\"><blockquote><p>Pullquote placeholder text.</p><cite>Pullquote citation</cite></blockquote></figure>\n<!-- /wp:pullquote -->",
+    'table' => "<!-- wp:table -->\n<figure class=\"wp-block-table\"><table><tbody><tr><td>Cell one</td><td>Cell two</td></tr></tbody></table><figcaption class=\"wp-element-caption\">Table caption</figcaption></figure>\n<!-- /wp:table -->",
+    'preformatted' => "<!-- wp:preformatted -->\n<pre class=\"wp-block-preformatted\">Preformatted placeholder text</pre>\n<!-- /wp:preformatted -->",
+    'code' => "<!-- wp:code -->\n<pre class=\"wp-block-code\"><code>code placeholder text</code></pre>\n<!-- /wp:code -->",
+    'verse' => "<!-- wp:verse -->\n<pre class=\"wp-block-verse\">Verse line one\nVerse line two</pre>\n<!-- /wp:verse -->",
+    'buttons' => "<!-- wp:buttons -->\n<div class=\"wp-block-buttons\"><!-- wp:button -->\n<div class=\"wp-block-button\"><a class=\"wp-block-button__link wp-element-button\" href=\"https://example.com/\">Button label</a></div>\n<!-- /wp:button --></div>\n<!-- /wp:buttons -->",
+    'image-caption' => "<!-- wp:image -->\n<figure class=\"wp-block-image\"><img src=\"https://example.com/pb.png\" alt=\"Placeholder image\"/><figcaption class=\"wp-element-caption\">Image caption text</figcaption></figure>\n<!-- /wp:image -->",
+    'details' => "<!-- wp:details -->\n<details class=\"wp-block-details\"><summary>Details summary</summary><!-- wp:paragraph -->\n<p>Details hidden text.</p>\n<!-- /wp:paragraph --></details>\n<!-- /wp:details -->",
+    'media-text' => "<!-- wp:media-text -->\n<div class=\"wp-block-media-text is-stacked-on-mobile\"><figure class=\"wp-block-media-text__media\"></figure><div class=\"wp-block-media-text__content\"><!-- wp:paragraph -->\n<p>Media text placeholder.</p>\n<!-- /wp:paragraph --></div></div>\n<!-- /wp:media-text -->",
+    'cover' => "<!-- wp:cover {\"dimRatio\":50} -->\n<div class=\"wp-block-cover\"><span aria-hidden=\"true\" class=\"wp-block-cover__background has-background-dim\"></span><div class=\"wp-block-cover__inner-container\"><!-- wp:paragraph -->\n<p>Cover inner text.</p>\n<!-- /wp:paragraph --></div></div>\n<!-- /wp:cover -->",
+    'html' => "<!-- wp:html -->\n<div>Custom HTML block text</div>\n<!-- /wp:html -->",
+    'separator' => "<!-- wp:separator -->\n<hr class=\"wp-block-separator has-alpha-channel-opacity\"/>\n<!-- /wp:separator -->",
+    'spacer' => "<!-- wp:spacer -->\n<div style=\"height:100px\" aria-hidden=\"true\" class=\"wp-block-spacer\"></div>\n<!-- /wp:spacer -->",
+    'custom' => "<!-- wp:pb/custom -->\n<div class=\"wp-block-pb-custom\">Custom static block text</div>\n<!-- /wp:pb/custom -->",
+];
+foreach ($pb_excerpt_blocks as $pb_block_name => $pb_block_markup) {
+    $pb_excerpt_posts['pb-excerpt-block-'.$pb_block_name] = [
+        "<!-- wp:paragraph -->\n<p>Paragraph before the block.</p>\n<!-- /wp:paragraph -->\n\n"
+        .$pb_block_markup."\n\n"
+        ."<!-- wp:paragraph -->\n<p>Paragraph after the block.</p>\n<!-- /wp:paragraph -->",
+        '',
+    ];
+}
+$pb_excerpt_posts['pb-excerpt-script-style'] = [
+    "<p>Text before the script.</p>\n<script>var pbHidden = 'script text';</script>\n<style>.pb-hidden { color: red; }</style>\n<p>Text after the style.</p>",
+    '',
+];
 foreach (array_keys($pb_excerpt_posts) as $pb_slug) {
     $pb_slugs[$pb_slug] = 'post';
 }
@@ -190,6 +222,10 @@ $pb_excerpt_samples = [
     'more-tag' => ['pb-excerpt-more', null],
     'long-length-20' => ['pb-excerpt-long', 20],
 ];
+foreach (array_keys($pb_excerpt_blocks) as $pb_block_name) {
+    $pb_excerpt_samples['block-'.$pb_block_name] = ['pb-excerpt-block-'.$pb_block_name, null];
+}
+$pb_excerpt_samples['script-and-style'] = ['pb-excerpt-script-style', null];
 
 if ($pb_mode === 'seed') {
     $pb_author = (int) get_user_by('login', 'admin')->ID;
