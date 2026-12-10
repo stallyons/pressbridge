@@ -48,6 +48,11 @@ use Stallyons\PressBridge\WooCommerce\Relations\HasManyByMeta;
  * @method static ProductBuilder<static> productType(string $slug)
  * @method static ProductBuilder<static> productTypeIn(array<array-key, string> $slugs)
  * @method static ProductBuilder<static> published()
+ * @method static ProductBuilder<static> priceBetween(int|float|string $min, int|float|string $max)
+ * @method static ProductBuilder<static> inStock()
+ * @method static ProductBuilder<static> stockStatus(string|array<array-key, string> $status)
+ * @method static ProductBuilder<static> onSale()
+ * @method static ProductBuilder<static> withoutLookupTable()
  * @method static ProductBuilder<static> type(string $type)
  */
 class Product extends Post

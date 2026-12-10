@@ -75,6 +75,40 @@ Post::registerPostType('product', Product::class);
 
 Products are read-only for now: writing them is planned for 2.2. Don't write `$product->type`: as on any post, it sets the `post_type` column. The product type is a term.
 
+## Fast product filters
+
+Filter products by price, stock and sale without loading them:
+
+```php
+use Stallyons\PressBridge\WooCommerce\Model\Product;
+
+Product::published()->priceBetween(10, 50)->get();        // price range overlaps 10-50, both included
+Product::published()->inStock()->onSale()->paginate(20);
+Product::query()->stockStatus(['outofstock', 'onbackorder'])->get();
+Product::published()->productType('variable')->priceBetween('20', '30')->get();
+```
+
+- `priceBetween($min, $max)`: products whose price range overlaps `$min` to `$max`. A simple product's range is its current price (`_price`, so the sale price while a sale runs); a variable or grouped product's runs from its lowest to its highest current price, so a variable product at 25-27 matches `priceBetween(26, 30)`. Products without a price never match. The bounds are numbers or numeric strings; a non-numeric bound, or a minimum above the maximum, throws `InvalidArgumentException`.
+- `inStock()`: stock status `instock` (`onbackorder` does not count, as with `in_stock`). `stockStatus()` takes one status or a list; an empty list matches nothing.
+- `onSale()`: the product is on sale, or it is a variable product and one of its published variations is.
+- They combine with every other scope, and filter in SQL: one query, on the model's connection and table prefix.
+
+**Where the data comes from.** WooCommerce 3.6 and later keep a product lookup table (`wc_product_meta_lookup`) with each product's price range, stock status and an on-sale flag, written when the product is saved. When the site has that table, the filters read it, as WooCommerce's own catalogue filters do. Without it (WooCommerce before 3.6), they read the product meta instead and give the same products. Whether the table exists is checked once per connection and table prefix; call `ProductBuilder::forgetLookupTables()` after WooCommerce creates it.
+
+**The lookup table is a snapshot.** Its on-sale flag is what WooCommerce worked out when the product was last saved. A scheduled sale that has started or ended since then still shows as it was: a sale that started this morning on a product saved last week is not in `onSale()`, and one that ended is still in it, until WooCommerce updates the product (its scheduled sale jobs normally do that soon after each start and end date). The meta path applies the sale dates at the time of the query, with the same rule as `on_sale`. Prices follow the same snapshot when a scheduled sale changes the current price. For date-exact results, use the meta path:
+
+```php
+Product::query()->withoutLookupTable()->onSale()->get();   // this query only; call it before the filters
+```
+
+or turn the table off for every query in `config/pressbridge.php`:
+
+```php
+'woocommerce' => [
+    'lookup_table' => false,   // default true
+],
+```
+
 ## WooCommerce orders (HPOS or classic storage, same code)
 
 WooCommerce keeps orders either in its own order tables (HPOS, the default for new stores since WooCommerce 8.2) or as `shop_order` posts (classic storage). `Order` reads whichever the store uses, with the same accessors and scopes on both, so your code doesn't change when a store switches.

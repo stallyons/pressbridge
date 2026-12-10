@@ -23,7 +23,7 @@ class ServiceProviderTest extends TestCase
         ],
         'capabilities' => ['allow' => []],
         'acf' => ['enabled' => true, 'json_paths' => []],
-        'woocommerce' => ['order_storage' => 'auto'],
+        'woocommerce' => ['order_storage' => 'auto', 'lookup_table' => true],
         'blocks' => ['renderers' => []],
         'content' => ['pipeline' => ['blocks', 'shortcodes', 'autop']],
         'media' => ['base_url' => null],

@@ -202,12 +202,14 @@ Auth::attempt(['email' => 'jane@example.com', 'password' => 'secret']); // any W
 $user->hasCapability('edit_others_posts');
 ```
 
-**[WooCommerce](docs/guide/woocommerce.md):** products, variations, orders on HPOS or classic storage with the same code, items, coupons and customers.
+**[WooCommerce](docs/guide/woocommerce.md):** products, variations, fast product filters (price, stock, on sale) through WooCommerce's lookup table, orders on HPOS or classic storage with the same code, items, coupons and customers.
 
 ```php
 use Stallyons\PressBridge\WooCommerce\Model\Order;
+use Stallyons\PressBridge\WooCommerce\Model\Product;
 
 Order::completed()->withDetails()->latest()->paginate(20); // storage detected per store
+Product::published()->priceBetween(10, 50)->inStock()->onSale()->get();
 ```
 
 **[Options and menus](docs/guide/options-and-menus.md):** site options, and menus as the nested tree visitors see.
