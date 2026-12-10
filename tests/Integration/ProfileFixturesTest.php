@@ -843,6 +843,41 @@ class ProfileFixturesTest extends IntegrationTestCase
     }
 
     /**
+     * The recorded password posts are in the fixture with the stored value
+     * the recording names, and hasPassword() gives WordPress's answer.
+     *
+     * @dataProvider contentLabels
+     */
+    #[DataProvider('contentLabels')]
+    public function test_content_password_posts_match_the_recording(string $label): void
+    {
+        $fixture = $this->fixture($label);
+        $content = $fixture->manifest()['content'];
+        $this->assertIsArray($content);
+
+        $samples = $this->contentSamples('passwords.json');
+        $this->assertSame(['none', 'zero', 'abc'], array_column($samples, 'name'));
+
+        Database::reset();
+        Database::connect($this->connectionParams($fixture));
+
+        try {
+            foreach ($samples as $sample) {
+                $this->assertIsString($sample['slug'], "{$sample['name']}: slug");
+                $this->assertIsString($sample['stored'], "{$sample['name']}: stored");
+                $this->assertIsBool($sample['required'], "{$sample['name']}: required");
+
+                $post = Post::query()->find($content['post_ids'][$sample['slug']] ?? null);
+                $this->assertInstanceOf(Post::class, $post, "{$label}: {$sample['slug']}");
+                $this->assertSame($sample['stored'], $post->getAttribute('post_password'), "{$label}: {$sample['slug']} post_password");
+                $this->assertSame($sample['required'], $post->hasPassword(), "{$label}: {$sample['slug']} hasPassword()");
+            }
+        } finally {
+            Database::reset();
+        }
+    }
+
+    /**
      * The samples of a recorded file in tests/fixtures/content.
      *
      * @return list<array<string, mixed>>

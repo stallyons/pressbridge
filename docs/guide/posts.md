@@ -89,14 +89,16 @@ Every recorded sample matches WordPress 7.1.5 exactly; none is marked as differi
 WordPress stores a post's password in plain text in `post_password`. Check what a visitor typed against it:
 
 ```php
-if ($post->hasPassword() && ! $post->checkPassword((string) $request->input('password'))) {
+if ($post->hasPassword() && ! $post->checkPassword($request->string('password')->toString())) {
     abort(403);
 }
 ```
 
-- `hasPassword()` is true when `post_password` is a non-empty string (`"0"` counts).
+- `hasPassword()` gives the answer WordPress gives: true when `post_password` holds a password. A stored `"0"` is no password, as WordPress treats it, so that post is shown to everyone.
 - `checkPassword($plain)` compares in constant time and is case-sensitive, with no trimming. It returns `false` for a post without a password, whatever you pass, so call `hasPassword()` first to decide whether to ask at all.
-- `post_password` is not mass assignable, as in Corcel: set it with `$post->post_password = '...'`.
+- A saved post loaded without the column (`Post::select('ID', 'post_content')->find($id)`) makes both methods throw a `LogicException` instead of passing as unprotected: select `post_password` too.
+- To set a password, use `Post::compose($post)->password('...')->save()` or `$post->post_password = '...'`. `post_password` is not mass assignable, as in Corcel.
+- Serializing a post (`toArray()`, `toJson()`, returning it from a route) includes `post_password` and the full content, protected or not. In a public API, hide them with `$post->makeHidden(['post_password', 'post_content', 'content'])`, or leave protected posts out by filtering on `hasPassword()`.
 - WordPress's `wp-postpass_` cookie is neither read nor set: remembering a visitor who entered the password (in your session, for example) is up to your app.
 
 ## Post types

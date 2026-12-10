@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace Stallyons\PressBridge\Tests\Laravel;
 
+use Illuminate\Hashing\HashManager;
 use Illuminate\Support\Facades\Hash;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
-use RuntimeException;
+use Stallyons\PressBridge\Hashing\HashFormat;
+use Stallyons\PressBridge\Hashing\Phpass;
 use Stallyons\PressBridge\Hashing\WordPressHasher;
 use Stallyons\PressBridge\Laravel\PressBridgeServiceProvider;
 use Stallyons\PressBridge\Tests\Support\HashVectors;
@@ -16,9 +19,24 @@ use Stallyons\PressBridge\Tests\Support\HashVectors;
  */
 class HashDriverTest extends TestCase
 {
+    /** Registered by each test, so the hash manager can be resolved first. */
+    private bool $withProvider = true;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        HashFormat::flush();
+    }
+
+    protected function tearDown(): void
+    {
+        HashFormat::flush();
+        parent::tearDown();
+    }
+
     protected function getPackageProviders($app)
     {
-        return [PressBridgeServiceProvider::class];
+        return $this->withProvider ? [PressBridgeServiceProvider::class] : [];
     }
 
     /**
@@ -31,20 +49,51 @@ class HashDriverTest extends TestCase
     }
 
     /**
-     * @group TC-077
+     * @return array<string, array{string, string, bool}>
      */
-    #[Group('TC-077')]
-    public function test_driver_checks_a_wordpress_68_hash(): void
+    public static function wpBcryptVectors(): array
     {
-        $vector = $this->vector('wp68/ascii-correct');
-        $wrong = $this->vector('wp68/ascii-wrong');
+        $cases = [];
 
-        $this->assertStringStartsWith('$wp$2y$', $vector['hash']);
-        $this->assertTrue(Hash::driver('wordpress')->check($vector['plain'], $vector['hash']));
-        $this->assertFalse(Hash::driver('wordpress')->check($wrong['plain'], $wrong['hash']));
+        foreach (HashVectors::checks('$wp$2y$') as $name => $vector) {
+            // Earlier versions record that they can't read $wp$ hashes.
+            if (version_compare($vector['wordpress'], '6.8', '>=')) {
+                $cases[$name] = [$vector['plain'], $vector['hash'], $vector['accepts']];
+            }
+        }
+
+        return $cases;
     }
 
     /**
+     * Every $wp$2y$ check recorded from WordPress 6.8 and later.
+     *
+     * @group TC-077
+     *
+     * @dataProvider wpBcryptVectors
+     */
+    #[Group('TC-077')]
+    #[DataProvider('wpBcryptVectors')]
+    public function test_driver_checks_recorded_wordpress_hashes(string $plain, string $hash, bool $accepts): void
+    {
+        $this->assertSame($accepts, Hash::driver('wordpress')->check($plain, $hash));
+    }
+
+    /**
+     * @group TC-077
+     */
+    #[Group('TC-077')]
+    public function test_recorded_vectors_cover_wordpress_68_to_71(): void
+    {
+        $files = array_unique(array_map(static fn (string $name): string => explode('/', $name)[0], array_keys(self::wpBcryptVectors())));
+        sort($files);
+
+        $this->assertSame(['wp68', 'wp69', 'wp70', 'wp71'], $files);
+    }
+
+    /**
+     * Without a WordPress users table to look at, the driver writes phpass.
+     *
      * @group TC-077
      */
     #[Group('TC-077')]
@@ -57,6 +106,58 @@ class HashDriverTest extends TestCase
         $this->assertFalse($hasher->check('other', $hash));
         $this->assertFalse($hasher->needsRehash($hash));
         $this->assertSame('phpass', $hasher->info($hash)['algo']);
+    }
+
+    /**
+     * @group TC-077
+     */
+    #[Group('TC-077')]
+    public function test_configured_wp_bcrypt_format_is_written(): void
+    {
+        config(['pressbridge.auth.hash_format' => 'wp-bcrypt']);
+
+        $hasher = Hash::driver('wordpress');
+        $hash = $hasher->make('secret');
+
+        $this->assertStringStartsWith('$wp$2y$', $hash);
+        $this->assertTrue($hasher->check('secret', $hash));
+        $this->assertFalse($hasher->needsRehash($hash));
+        $this->assertTrue($hasher->needsRehash(Phpass::hash('secret')));
+        $this->assertTrue($hasher->needsRehash(md5('secret')));
+    }
+
+    /**
+     * @group TC-077
+     */
+    #[Group('TC-077')]
+    public function test_wordpress_version_below_68_writes_phpass(): void
+    {
+        config(['pressbridge.auth.wordpress_version' => '6.4']);
+
+        $hasher = Hash::driver('wordpress');
+        $hash = $hasher->make('secret');
+
+        $this->assertStringStartsWith('$P$', $hash);
+        $this->assertTrue($hasher->check('secret', $hash));
+        $this->assertFalse($hasher->needsRehash($hash));
+        $this->assertFalse($hasher->needsRehash('$wp'.password_hash('secret', PASSWORD_BCRYPT)));
+        $this->assertTrue($hasher->needsRehash(md5('secret')));
+    }
+
+    /**
+     * @group TC-077
+     */
+    #[Group('TC-077')]
+    public function test_unreadable_users_table_falls_back_to_phpass(): void
+    {
+        // A connection whose users table does not exist: the lookup fails.
+        config(['database.connections.wordpress' => ['driver' => 'sqlite', 'database' => ':memory:', 'prefix' => 'wp_']]);
+
+        $hasher = Hash::driver('wordpress');
+        $vector = HashVectors::checks('$wp$2y$')['wp68/ascii-correct'];
+
+        $this->assertStringStartsWith('$P$', $hasher->make('secret'));
+        $this->assertTrue($hasher->check($vector['plain'], $vector['hash']));
     }
 
     /**
@@ -82,16 +183,20 @@ class HashDriverTest extends TestCase
     }
 
     /**
-     * @return array{plain: string, hash: string}
+     * @group TC-077
      */
-    private function vector(string $key): array
+    #[Group('TC-077')]
+    public function test_driver_is_added_when_the_hash_manager_was_resolved_first(): void
     {
-        $checks = HashVectors::checks();
+        $this->withProvider = false;
+        $this->refreshApplication();
 
-        if (! isset($checks[$key])) {
-            throw new RuntimeException('Missing hash vector '.$key);
-        }
+        $manager = $this->app->make('hash');
+        $this->assertInstanceOf(HashManager::class, $manager);
 
-        return $checks[$key];
+        $this->app->register(PressBridgeServiceProvider::class);
+
+        $this->assertInstanceOf(WordPressHasher::class, $manager->driver('wordpress'));
+        $this->assertSame($manager, $this->app->make('hash'));
     }
 }

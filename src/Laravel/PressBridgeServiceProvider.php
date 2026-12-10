@@ -10,10 +10,13 @@ use Illuminate\Contracts\Container\Container;
 use Illuminate\Contracts\Foundation\CachesConfiguration;
 use Illuminate\Support\ServiceProvider;
 use Stallyons\PressBridge\Compat\CorcelAliases;
+use Stallyons\PressBridge\Hashing\HashFormat;
 use Stallyons\PressBridge\Hashing\WordPressHasher;
 use Stallyons\PressBridge\Laravel\Auth\ApplicationPasswordGuard;
 use Stallyons\PressBridge\Laravel\Auth\AuthUserProvider;
 use Stallyons\PressBridge\Laravel\Console\DoctorCommand;
+use Stallyons\PressBridge\Model\User;
+use Throwable;
 
 /**
  * Wires PressBridge into Laravel; auto-discovered, so apps never list it.
@@ -150,8 +153,30 @@ class PressBridgeServiceProvider extends ServiceProvider
                 return;
             }
 
-            $hash->extend('wordpress', static fn (): WordPressHasher => new WordPressHasher);
+            $hash->extend('wordpress', static fn (): WordPressHasher => self::wordpressHasher());
         });
+    }
+
+    /**
+     * A hasher writing the format the user provider writes (see HashFormat),
+     * chosen when the driver is first used. An invalid hash_format still
+     * throws; if the users table can't be read, it writes phpass, which
+     * every WordPress version reads, so check() never depends on the table.
+     */
+    private static function wordpressHasher(): WordPressHasher
+    {
+        $user = new User;
+        $format = HashFormat::known($user);
+
+        if ($format === null) {
+            try {
+                $format = HashFormat::for($user);
+            } catch (Throwable $e) {
+                $format = WordPressHasher::FORMAT_PHPASS;
+            }
+        }
+
+        return new WordPressHasher($format);
     }
 
     private function configPath(): string

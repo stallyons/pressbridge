@@ -627,20 +627,25 @@ class Post extends Model
     }
 
     /**
-     * Whether the post is password-protected: post_password is a non-empty
-     * string ("0" counts).
+     * Whether the post is password-protected, as WordPress decides it:
+     * post_password is a string other than "" and "0" (WordPress treats a
+     * stored "0" as no password).
+     *
+     * @throws LogicException for a saved post loaded without post_password
      */
     public function hasPassword(): bool
     {
-        $stored = $this->getAttribute('post_password');
+        $stored = $this->storedPassword();
 
-        return is_string($stored) && $stored !== '';
+        return is_string($stored) && $stored !== '' && $stored !== '0';
     }
 
     /**
      * Whether $plain is the post's password, compared in constant time with
      * the plain-text post_password column. Always false for a post without
      * a password. The wp-postpass_ cookie is not read or written.
+     *
+     * @throws LogicException for a saved post loaded without post_password
      */
     public function checkPassword(#[\SensitiveParameter] string $plain): bool
     {
@@ -648,7 +653,26 @@ class Post extends Model
             return false;
         }
 
-        return hash_equals((string) $this->getAttribute('post_password'), $plain);
+        return hash_equals((string) $this->storedPassword(), $plain);
+    }
+
+    /**
+     * The post_password attribute. A saved post loaded without the column
+     * (a select() that left it out) throws instead of passing as
+     * unprotected.
+     *
+     * @throws LogicException
+     */
+    private function storedPassword(): mixed
+    {
+        if ($this->exists && ! array_key_exists('post_password', $this->getAttributes())) {
+            throw new LogicException(sprintf(
+                'Post %s was loaded without the post_password column: select post_password to check its password.',
+                (string) $this->getKey()
+            ));
+        }
+
+        return $this->getAttribute('post_password');
     }
 
     /**
