@@ -20,7 +20,7 @@ Posts, pages, meta, taxonomies, users, comments, menus and WooCommerce (includin
 
 ---
 
-> **Status:** beta. 2.0.0 (Laravel 9–13) is in beta; see the [changelog](CHANGELOG.md). Try it and [tell us how it went](https://github.com/stallyons/pressbridge/issues/new/choose).
+> **Status:** stable. 2.0.0 supports Laravel 9–13 on PHP 8.0–8.5; see the [changelog](CHANGELOG.md). Using it? [Tell us how it went](https://github.com/stallyons/pressbridge/issues/new/choose).
 
 ## Why PressBridge?
 
@@ -46,8 +46,6 @@ PressBridge 2.x needs PHP 8.0 or later and Laravel 9 to 13 (or no framework at a
 composer require stallyons/pressbridge
 ```
 
-While 2.0.0 is in beta, ask for the beta explicitly: `composer require stallyons/pressbridge:^2.0@beta`.
-
 **Laravel:** the service provider is discovered automatically. Publishing the config is optional; every key you leave out keeps its default:
 
 ```bash
@@ -69,7 +67,7 @@ echo Post::published()->count();
 
 These steps take a new Laravel app to a page that lists your WordPress posts. They need nothing but the app and your WordPress database.
 
-**1. Install the package** in your Laravel app (add `:^2.0@beta` during the beta). There is no config to publish for this:
+**1. Install the package** in your Laravel app. There is no config to publish for this:
 
 ```bash
 composer require stallyons/pressbridge
@@ -296,7 +294,8 @@ See [Doctor](docs/guide/doctor.md) for every check and how to run it without Lar
 | Version | Scope |
 |---|---|
 | 2.0 | Core models, every password format, application passwords, WooCommerce including HPOS, ACF (free), roles, menus, block rendering, `rendered_content` and `pressbridge:from-corcel` |
-| 2.2 | Multisite, WooCommerce product writes |
+| 2.1 | Multisite, WooCommerce product writes |
+| Later | ACF Pro field types (repeater, flexible content, clone, gallery, options page) |
 | 1.0 | Legacy line for Laravel 5.1 – 8 |
 
 ## Testing
@@ -336,7 +335,7 @@ Benchmarks run on one CI cell; the round-trip runs as its own job (4.4, 5.9, 6.8
 ## Getting help
 
 - **How do I…?** The [guide](docs/README.md) covers each area in depth.
-- **Something broken or missing?** [Open an issue](https://github.com/stallyons/pressbridge/issues/new/choose) (bug report, feature request or beta feedback). Paste the output of `php artisan pressbridge:doctor`.
+- **Something broken or missing?** [Open an issue](https://github.com/stallyons/pressbridge/issues/new/choose) (bug report, feature request or feedback). Paste the output of `php artisan pressbridge:doctor`.
 - **Security problem?** Report it privately; see [Security](#security).
 
 ## Contributing

@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-12-10
+
+The first stable release of the 2.x line (Laravel 9–13, PHP 8.0–8.5). It includes everything in 2.0.0-beta.1 plus the changes below: ACF (free), block rendering, WordPress-style excerpts and path lookup, post passwords, a `wordpress` Hash driver, WooCommerce lookup-table filters and the `pressbridge:from-corcel` command.
+
 ### Added
 - `php artisan pressbridge:from-corcel`: lists every Corcel reference in an app (file, line, what to change) and, after a confirmation (`--force` skips it), rewrites the safe ones: class names in code and doc comments, and the `corcel` auth driver in `config/auth.php`. Strings that name Corcel classes, Blade views, the Corcel service provider entry, `config/corcel.php` and `composer.json` are only reported, to change by hand (a string used as an array key, such as a morph-map key, is a notice). `--dry-run` changes nothing and exits with `1` while anything is left to do, `--path` picks the folders to read, and `vendor`, `storage`, `node_modules` and `bootstrap/cache` are never read. A file is written only when it changes and still parses, with its line endings, permissions and (where allowed) owner kept. See section 2 of the Corcel guide.
 - ACF (free) built in: `$model->acf->field_name` on every post model, `Term`, `Taxonomy` (through its term), `User` and `Comment` returns the value typed by its field definition, with Corcel's typed helpers (`$post->acf->image('hero')`, `datePicker()`, `img()`, ...) and `raw()`, `has()`, `definition()` and `all()` on the reader (`Acf\AdvancedCustomFields`). Every ACF free type is typed: numbers as `int` or `float`, true/false as `bool`, choices and links as arrays, `Field\Image` and `Field\File` (with `__toString()` as the URL), posts, terms and users as models, page links as WordPress's plain link, dates as `Carbon` (`null` when empty, not "now") and groups as `Value\Group` (a group inside a group included). Unknown and ACF Pro types, and fields without a definition, return the stored value, safely unserialized. Values come from the `meta` relation, so `Post::with('meta')` reads fields on a whole collection without extra queries. ACF Pro types (repeater, flexible content, clone, gallery, options pages) are not supported yet.
@@ -26,7 +30,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ### Changed
 - The `blocks.renderers` and `content.pipeline` config keys are now read; in 2.0.0-beta.1 they were reserved and not read.
 - `$post->content` (`stripShortcodes()`) returns content that is not valid UTF-8 unprocessed when the shortcode parser rejects it, instead of throwing.
-- README: beta install command, a plain PHP install, the `config/auth.php` provider for logins, an ACF section, the tested WooCommerce versions, the steps the Corcel aliases need (publish the config and copy the connection), and a "Getting help" section. The coverage badge is gone until coverage is published.
+- README: stable install (no `@beta`), a plain PHP install, the `config/auth.php` provider for logins, an ACF section, the tested WooCommerce versions, the steps the Corcel aliases need (publish the config and copy the connection), a "Getting help" section and a roadmap (2.1: multisite and WooCommerce product writes; ACF Pro field types later). The coverage badge is gone until coverage is published. The "Beta feedback" issue form is now "Feedback".
 
 ## [2.0.0-beta.1] - 2026-12-10
 
