@@ -95,16 +95,26 @@ return [
         'order_storage' => 'auto',
     ],
 
-    // Reserved for 2.1 (block rendering); not read yet.
     'blocks' => [
-        // From 2.1: your own block renderers, for example
-        // 'core/latest-posts' => App\Blocks\LatestPosts::class.
+        // Your own block renderers, by block name or namespace: a class
+        // implementing Stallyons\PressBridge\Blocks\BlockRenderer, a
+        // 'Class::method' string or a closure, for example
+        // 'core/latest-posts' => App\Blocks\LatestPosts::class or
+        // 'acf/*' => App\Blocks\AcfBlocks::class. Use class names: closures
+        // break config:cache. Renderers registered with
+        // Blocks::registerRenderer() win for the same name.
         'renderers' => [],
     ],
 
-    // Reserved for 2.1 (rendered content); not read yet.
     'content' => [
-        // From 2.1: the steps used to build rendered post content, in order.
+        // The steps that build $post->rendered_content, in order: 'blocks',
+        // 'shortcodes' (its output is kept away from a later 'autop'),
+        // 'autop' (skipped for block content), a class implementing
+        // Stallyons\PressBridge\Content\ContentStep, or a closure taking
+        // (string $html, Model $post). Use class names: closures break
+        // config:cache. WordPress adds paragraphs before it runs shortcodes:
+        // ['blocks', 'autop', 'shortcodes'] runs its order, without its
+        // paragraph repair around shortcodes.
         'pipeline' => ['blocks', 'shortcodes', 'autop'],
     ],
 

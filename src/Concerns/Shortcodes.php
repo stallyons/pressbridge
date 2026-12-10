@@ -4,12 +4,15 @@ declare(strict_types=1);
 
 namespace Stallyons\PressBridge\Concerns;
 
+use Closure;
 use Illuminate\Container\Container;
 use InvalidArgumentException;
 use Stallyons\PressBridge\Shortcode;
 use Stallyons\PressBridge\Support\ContainerConfig;
 use Thunder\Shortcode\Parser\ParserInterface;
 use Thunder\Shortcode\Parser\RegularParser;
+use Thunder\Shortcode\Shortcode\ProcessedShortcode;
+use Thunder\Shortcode\Shortcode\ShortcodeInterface;
 use Thunder\Shortcode\ShortcodeFacade;
 
 /**
@@ -32,6 +35,9 @@ trait Shortcodes
     protected static $shortcodes = [];
 
     private ?ParserInterface $shortcodeParser = null;
+
+    /** @var (Closure(string): string)|null passed each handler's output while set */
+    private ?Closure $shortcodeOutputFilter = null;
 
     /**
      * Registers a handler for a shortcode tag. It receives the parsed
@@ -62,6 +68,34 @@ trait Shortcodes
     }
 
     /**
+     * Runs $callback with the output of each shortcode no handler encloses
+     * passed through $filter. A shortcode inside one that has a handler is
+     * not filtered: its output is part of the content that handler receives
+     * and transforms. One inside a shortcode without a handler (left as
+     * written) is filtered like a top-level one.
+     *
+     * @internal used by the content pipeline to keep shortcode output away
+     *           from the paragraph step
+     *
+     * @template T
+     *
+     * @param  Closure(string): string  $filter
+     * @param  callable(): T  $callback
+     * @return T
+     */
+    public function withShortcodeOutputFilter(Closure $filter, callable $callback): mixed
+    {
+        $previous = $this->shortcodeOutputFilter;
+        $this->shortcodeOutputFilter = $filter;
+
+        try {
+            return $callback();
+        } finally {
+            $this->shortcodeOutputFilter = $previous;
+        }
+    }
+
+    /**
      * Replaces every shortcode that has a handler with the handler's output.
      * Despite the name (kept from Corcel), it processes shortcodes rather
      * than removing them.
@@ -82,11 +116,41 @@ trait Shortcodes
         $facade = new ShortcodeFacade;
         $facade->setParser($this->shortcodeParser ?? self::configShortcodeParser());
 
+        $filter = $this->shortcodeOutputFilter;
+
         foreach ($handlers as $tag => $handler) {
-            $facade->addHandler($tag, $handler);
+            $facade->addHandler($tag, $filter === null ? $handler : static function (ShortcodeInterface $shortcode) use ($handler, $filter, $handlers): ?string {
+                $output = $handler($shortcode);
+
+                if ($output === null) {
+                    return null;
+                }
+
+                return self::insideHandledShortcode($shortcode, $handlers) ? (string) $output : $filter((string) $output);
+            });
         }
 
         return (string) $facade->process($content);
+    }
+
+    /**
+     * Whether any shortcode enclosing $shortcode has a handler.
+     *
+     * @param  array<string, callable>  $handlers
+     */
+    private static function insideHandledShortcode(ShortcodeInterface $shortcode, array $handlers): bool
+    {
+        $parent = $shortcode instanceof ProcessedShortcode ? $shortcode->getParent() : null;
+
+        while ($parent !== null) {
+            if (isset($handlers[$parent->getName()])) {
+                return true;
+            }
+
+            $parent = $parent->getParent();
+        }
+
+        return false;
     }
 
     /**

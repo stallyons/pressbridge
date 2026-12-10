@@ -33,6 +33,7 @@ Posts, pages, meta, taxonomies, users, comments, menus and WooCommerce (includin
 | WooCommerce HPOS orders | ❌ | ✅ |
 | ACF fields | separate package, last released 2020 | ACF (free) built in, [typed values](#acf) |
 | Application-password API auth | ❌ | ✅ |
+| Rendering block content (`$post->rendered_content`) | ❌ ([#398](https://github.com/corcel/corcel/issues/398), [#530](https://github.com/corcel/corcel/issues/530)) | ✅ [blocks, ACF blocks, reusable blocks](docs/guide/content.md) |
 | `deleteMeta`, `orderByMeta`, meta casts | ❌ | ✅ |
 | Roles and capabilities | ❌ | ✅ |
 | Same class and method names as Corcel | | ✅ [switch in minutes](docs/moving-from-corcel.md) |
@@ -145,6 +146,16 @@ Each area has its own page in the [guide](docs/README.md).
 
 ```php
 Post::compose()->title('Hello')->content('<p>Body</p>')->terms('category', ['News'], create: true)->status('publish')->save();
+```
+
+**[Content and blocks](docs/guide/content.md):** `$post->rendered_content` gives HTML ready to display: blocks rendered, shortcodes processed and paragraphs added to classic posts, in a pipeline you can reorder. Dynamic and ACF blocks render through renderers you register.
+
+```php
+use Stallyons\PressBridge\Blocks\Blocks;
+
+echo $post->rendered_content;
+
+Blocks::registerRenderer('acf/*', App\Blocks\AcfBlocks::class);   // reads $block->attrs['data']
 ```
 
 **[Meta](docs/guide/meta.md):** read meta as properties, write it the way WordPress stores it, cast it, alias it, eager-load it and query it with operators and casts.
@@ -282,8 +293,8 @@ See [Doctor](docs/guide/doctor.md) for every check and how to run it without Lar
 
 | Version | Scope |
 |---|---|
-| 2.0 | Core models, every password format, application passwords, WooCommerce including HPOS, ACF (free), roles, menus |
-| 2.1 | Gutenberg block rendering, `rendered_content`, `pressbridge:from-corcel` |
+| 2.0 | Core models, every password format, application passwords, WooCommerce including HPOS, ACF (free), roles, menus, block rendering and `rendered_content` |
+| 2.1 | `pressbridge:from-corcel` |
 | 2.2 | Multisite, WooCommerce product writes |
 | 1.0 | Legacy line for Laravel 5.1 – 8 |
 
