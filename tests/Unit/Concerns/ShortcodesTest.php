@@ -357,5 +357,9 @@ class ShortcodesTest extends TestCase
 
         // A registered name written with spaces is still found and processed.
         $this->assertSame('[zz] A [ / up', $this->post('[zz] [ upper ]a[ / upper ] [ / up')->content);
+        // A Unicode space (no-break) before the name, as the parser allows.
+        $this->assertSame('[zz] A', $this->post("[zz] [\u{00A0}upper]a[/\u{00A0}upper]")->content);
+        // Invalid UTF-8 is left to the parser and does not throw.
+        $this->assertSame("\xFF [zz]", $this->post("\xFF [zz]")->content);
     }
 }

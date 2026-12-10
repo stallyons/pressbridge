@@ -171,10 +171,12 @@ trait Shortcodes
 
     /**
      * Whether $content may hold one of the named shortcodes: an opening or
-     * closing bracket followed by one of the names, allowing spaces and any
-     * case. A cheap check that never misses one the parser would find; when
-     * it fails the parser, whose time grows fast with the number of
-     * brackets, is skipped.
+     * closing bracket followed by one of the names, allowing any whitespace
+     * the parser allows (Unicode spaces such as the no-break space included)
+     * and any case. A cheap check that never misses one the parser would
+     * find; when it fails the parser, whose time grows fast with the number
+     * of brackets, is skipped. Names that are not valid UTF-8 are always
+     * left to the parser.
      *
      * @param  list<string>  $names
      */
@@ -186,9 +188,20 @@ trait Shortcodes
             return false;
         }
 
+        foreach ($names as $name) {
+            if (! mb_check_encoding($name, 'UTF-8')) {
+                return true;
+            }
+        }
+
         $alternatives = implode('|', array_map(static fn (string $name): string => preg_quote($name, '/'), $names));
 
-        return preg_match('/\[\s*\/?\s*(?:'.$alternatives.')/i', $content) === 1;
+        $pattern = '/\[\s*\/?\s*(?:'.$alternatives.')/i';
+        $found = preg_match($pattern.'u', $content);
+
+        // Content that is not valid UTF-8 (the parser rejects it): checked
+        // byte by byte, so content without a name is returned as written.
+        return ($found === false ? preg_match($pattern, $content) : $found) === 1;
     }
 
     /**

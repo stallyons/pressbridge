@@ -250,10 +250,13 @@ class ExcerptTest extends TestCase
      * @group TC-025
      */
     #[Group('TC-025')]
-    public function test_unclosed_script_or_style_drops_the_rest(): void
+    public function test_unclosed_script_or_style_keeps_the_text_after_it(): void
     {
-        $this->assertSame('Before', self::post('<p>Before</p><style>.x { color: red; } <p>never shown</p>')->excerpt());
-        $this->assertSame('Before', self::post('<p>Before</p><SCRIPT type="x">var a = 1;')->excerpt());
+        // Only the tag goes, as for any other tag: the text after it stays.
+        $this->assertSame('A.x{} t', self::post('A<style>.x{} <p>t</p>')->excerpt());
+        $this->assertSame('Before var a = 1;', self::post('<p>Before</p> <SCRIPT type="x">var a = 1;')->excerpt());
+        // An unclosed script does not stop a later style from being removed.
+        $this->assertSame('A x B C', self::post("A <script>x B<style>hidden</style>\nC")->excerpt());
         $this->assertSame('A B C', self::post("A<script>1</script > B<Style>x</STYLE>\nC")->excerpt());
         $this->assertSame('A text B', self::post('A <scripts>text</scripts> B')->excerpt());
     }
@@ -265,6 +268,11 @@ class ExcerptTest extends TestCase
     public function test_registered_names_are_found_with_spaces_and_by_exact_case(): void
     {
         $this->assertSame('a b', self::post('a [ pb_excerpt_box ]x[ / pb_excerpt_box ] b')->excerpt());
+        // Unicode spaces (no-break, ideographic) after the bracket, as the parser allows.
+        $this->assertSame('a b', self::post("a [\u{00A0}pb_excerpt_box]x[/\u{3000}pb_excerpt_box] b")->excerpt());
+        $this->assertSame('a b', self::post("a [\u{00A0}gallery ids=\"1\"] b")->excerpt());
+        // Invalid UTF-8 without a registered name is left to the parser and does not throw.
+        $this->assertSame("a \xFF [zz] b", self::post("a \xFF [zz] b")->excerpt());
         // Names match case-sensitively, as the parser always did.
         $this->assertSame('a [Gallery ids="1"] b c', self::post('a [Gallery ids="1"] b [ gallery ] c')->excerpt());
     }

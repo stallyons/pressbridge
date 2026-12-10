@@ -104,28 +104,32 @@ final class Excerpt
 
     /**
      * Removes each script and style element with its contents, in one
-     * forward pass. An element that is never closed takes the rest of the
-     * content with it.
+     * forward pass. An opening tag that is never closed is left for the tag
+     * stripping (so the text after it stays), and that tag name is not
+     * looked for again: no closing tag can follow.
      */
     private static function removeScriptsAndStyles(string $content): string
     {
-        if (stripos($content, '<script') === false && stripos($content, '<style') === false) {
-            return $content;
-        }
-
+        $names = array_values(array_filter(['script', 'style'], static fn (string $name): bool => stripos($content, '<'.$name) !== false));
         $kept = '';
         $position = 0;
 
-        while (preg_match('/<(script|style)(?=[\s\/>]|$)/i', $content, $match, PREG_OFFSET_CAPTURE, $position) === 1) {
+        while ($names !== [] && preg_match('/<('.implode('|', $names).')(?=[\s\/>]|$)/i', $content, $match, PREG_OFFSET_CAPTURE, $position) === 1) {
             $start = (int) $match[0][1];
-            $kept .= substr($content, $position, $start - $position);
-            $close = stripos($content, '</'.$match[1][0], $start + strlen($match[0][0]));
+            $after = $start + strlen($match[0][0]);
+            $close = stripos($content, '</'.$match[1][0], $after);
             $end = $close === false ? false : strpos($content, '>', $close);
 
             if ($end === false) {
-                return $kept;
+                // Unclosed: keep the tag and everything after it.
+                $names = array_values(array_diff($names, [strtolower($match[1][0])]));
+                $kept .= substr($content, $position, $after - $position);
+                $position = $after;
+
+                continue;
             }
 
+            $kept .= substr($content, $position, $start - $position);
             $position = $end + 1;
         }
 
