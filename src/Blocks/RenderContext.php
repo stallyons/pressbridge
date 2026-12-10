@@ -27,6 +27,9 @@ final class RenderContext
     /** @var list<int> the reusable blocks being rendered, outermost first */
     private array $reusable = [];
 
+    /** @var array<int, Post|null> wp_block posts loaded in this call, null when missing */
+    private array $loaded = [];
+
     /** @var array<string, true> block names already logged in this call */
     private array $logged = [];
 
@@ -182,9 +185,14 @@ final class RenderContext
     /**
      * The wp_block post, read on the rendered post's connection and table
      * prefix (the default connection without a post), whatever its status.
+     * Each reference is read once per render call, missing ones included.
      */
     private function reusablePost(int $ref): ?Post
     {
+        if (array_key_exists($ref, $this->loaded)) {
+            return $this->loaded[$ref];
+        }
+
         $query = new Post;
 
         if ($this->post !== null) {
@@ -200,7 +208,7 @@ final class RenderContext
             ->where('post_type', 'wp_block')
             ->first();
 
-        return $found instanceof Post ? $found : null;
+        return $this->loaded[$ref] = $found instanceof Post ? $found : null;
     }
 
     /**

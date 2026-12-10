@@ -126,6 +126,75 @@ class ReusableBlocksTest extends IntegrationTestCase
     }
 
     /**
+     * @group TC-083
+     */
+    #[Group('TC-083')]
+    public function test_each_reusable_block_is_loaded_once_per_render(): void
+    {
+        $ref = $this->manifest['content']['reusable_block_id'];
+        $html = implode("\n", array_fill(0, 3, '<!-- wp:block {"ref":'.$ref.'} /-->'));
+
+        $queries = $this->reusableQueries(function () use ($html): void {
+            $this->assertStringContainsString('Heading from the reusable block', Blocks::render($html));
+        });
+
+        $this->assertSame(1, $queries);
+    }
+
+    /**
+     * @group TC-083
+     */
+    #[Group('TC-083')]
+    public function test_a_missing_reusable_block_is_looked_up_once_per_render(): void
+    {
+        $html = implode("\n", array_fill(0, 3, '<!-- wp:block {"ref":999999} /-->'));
+
+        $queries = $this->reusableQueries(function () use ($html): void {
+            $this->assertSame("\n\n", Blocks::render($html));
+        });
+
+        $this->assertSame(1, $queries);
+    }
+
+    /**
+     * @group TC-083
+     */
+    #[Group('TC-083')]
+    public function test_each_render_loads_reusable_blocks_again(): void
+    {
+        $html = '<!-- wp:block {"ref":'.$this->manifest['content']['reusable_block_id'].'} /-->';
+
+        $queries = $this->reusableQueries(function () use ($html): void {
+            Blocks::render($html);
+            Blocks::render($html);
+        });
+
+        $this->assertSame(2, $queries);
+    }
+
+    /**
+     * The wp_block lookups run while $callback runs.
+     */
+    private function reusableQueries(callable $callback): int
+    {
+        /** @var Connection $connection */
+        $connection = Post::resolveConnection('wordpress');
+        $connection->flushQueryLog();
+        $connection->enableQueryLog();
+
+        try {
+            $callback();
+        } finally {
+            $connection->disableQueryLog();
+        }
+
+        $lookups = array_filter($connection->getQueryLog(), fn (array $query): bool => str_contains($query['query'], 'post_type'));
+        $connection->flushQueryLog();
+
+        return count($lookups);
+    }
+
+    /**
      * @return array{name: string, input: string, output: string}
      */
     private static function contentSample(string $name): array
