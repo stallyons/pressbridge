@@ -22,6 +22,7 @@ use Stallyons\PressBridge\Concerns\Aliases;
 use Stallyons\PressBridge\Concerns\MetaFields;
 use Stallyons\PressBridge\Concerns\OrderScopes;
 use Stallyons\PressBridge\Concerns\Shortcodes;
+use Stallyons\PressBridge\Content\Pipeline;
 use Stallyons\PressBridge\Exceptions\TermNotFound;
 use Stallyons\PressBridge\Model;
 use Stallyons\PressBridge\Model\Builder\PostBuilder;
@@ -563,6 +564,21 @@ class Post extends Model
         $content = $this->getAttribute('post_content');
 
         return $content === null ? null : $this->stripShortcodes((string) $content);
+    }
+
+    /**
+     * The post content as HTML ready to display: post_content run through
+     * the content pipeline (by default blocks, shortcodes, then paragraphs
+     * for classic content). Null when post_content is null. Not in $appends,
+     * so serializing posts never renders them.
+     *
+     * @throws InvalidArgumentException when a pipeline step or renderer is misconfigured
+     */
+    public function getRenderedContentAttribute(): ?string
+    {
+        $content = $this->getAttribute('post_content');
+
+        return $content === null ? null : Pipeline::run((string) $content, $this);
     }
 
     /**

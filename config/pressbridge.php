@@ -104,9 +104,13 @@ return [
         'renderers' => [],
     ],
 
-    // Reserved for 2.1 (rendered content); not read yet.
     'content' => [
-        // From 2.1: the steps used to build rendered post content, in order.
+        // The steps that build $post->rendered_content, in order: 'blocks'
+        // (skipped for content without blocks), 'shortcodes', 'autop'
+        // (skipped for block content), a class implementing
+        // Stallyons\PressBridge\Content\ContentStep, or a closure taking
+        // (string $html, Model $post). WordPress adds paragraphs before it
+        // runs shortcodes: use ['blocks', 'autop', 'shortcodes'] for its order.
         'pipeline' => ['blocks', 'shortcodes', 'autop'],
     ],
 
