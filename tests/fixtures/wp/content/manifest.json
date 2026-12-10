@@ -63,6 +63,8 @@
             "pb-excerpt-short": 63,
             "pb-excerpt-shortcode-block": 69,
             "pb-excerpt-shortcodes": 64,
+            "pb-password-abc": 91,
+            "pb-password-zero": 90,
             "pb-reusable": 37,
             "pb-reusable-cycle": 39,
             "pb-reusable-draft": 42,
@@ -95,7 +97,7 @@
                 "draft": 1,
                 "future": 1,
                 "private": 1,
-                "publish": 39,
+                "publish": 41,
                 "trash": 1
             },
             "revision": {
@@ -570,6 +572,16 @@
             "id": 16,
             "status": "publish",
             "type": "page"
+        },
+        "pb-password-abc": {
+            "id": 91,
+            "status": "publish",
+            "type": "post"
+        },
+        "pb-password-zero": {
+            "id": 90,
+            "status": "publish",
+            "type": "post"
         },
         "pb-post-blocks": {
             "id": 10,

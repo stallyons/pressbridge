@@ -14,12 +14,12 @@
  * with a post using it ("pb-cycle"), a classic post ("pb-classic"), and
  * reusable blocks in the draft, private, trash and password-protected states
  * ("pb-reusable-draft", "-private", "-trash", "-password"); then a page tree
- * for the path lookup ($pb_path_items) and one post per excerpt sample
- * ("pb-excerpt-*").
+ * for the path lookup ($pb_path_items), one post per excerpt sample
+ * ("pb-excerpt-*") and the password posts ($pb_password_posts).
  *
  * manifest: adds the "content" key (the reusable block's ID, the seeded
  * posts' IDs by slug, and "path_ids": the path items' IDs by label) and runs
- * WordPress over the inputs defined below, writing six files to
+ * WordPress over the inputs defined below, writing seven files to
  * /tmp/pb-export/content/ (build.php copies them to tests/fixtures/content/).
  * Each file is {"wordpress": <version>, "samples": [...]}; the first four
  * hold {"name", "input", "output"} samples:
@@ -45,6 +45,10 @@
  *                 filters); "length" is the word limit in force. Also
  *                 "registered_shortcodes": every shortcode registered
  *                 while recording
+ *   passwords.json {"name", "slug", "stored", "required"}: the stored
+ *                 post_password of a password post and what
+ *                 post_password_required() returns for it with no
+ *                 wp-postpass_ cookie
  *
  * Only public WordPress functions are called. Every input is neutral
  * placeholder text written for these fixtures. PHP 7.0 syntax.
@@ -83,6 +87,16 @@ $pb_reusable_states = [
     'pb-reusable-trash' => ['post_status' => 'trash'],
     'pb-reusable-password' => ['post_password' => 'pb-placeholder'],
 ];
+
+// The password posts: slug => post_password as written. "pb-classic"
+// (no password) is recorded with them in passwords.json.
+$pb_password_posts = [
+    'pb-password-zero' => '0',
+    'pb-password-abc' => 'abc',
+];
+foreach (array_keys($pb_password_posts) as $pb_slug) {
+    $pb_slugs[$pb_slug] = 'post';
+}
 
 // The path lookup tree, seeded in this order: label => [type, slug as
 // written, parent label or null, status ("trashed-by-wordpress": published,
@@ -326,6 +340,15 @@ if ($pb_mode === 'seed') {
         $pb_check($pb_id, $pb_post[0]);
         if (get_post_field('post_excerpt', $pb_id, 'raw') !== $pb_post[1]) {
             WP_CLI::error("The excerpt of {$pb_slug} was not stored as written.");
+        }
+    }
+
+    // The password posts, last.
+    foreach ($pb_password_posts as $pb_slug => $pb_password) {
+        $pb_id = $pb_insert($pb_slug, 'post', 'PB Password '.substr($pb_slug, strlen('pb-password-')), 'Placeholder text of a password-protected post.', ['post_password' => $pb_password]);
+        clean_post_cache($pb_id);
+        if (get_post_field('post_password', $pb_id, 'raw') !== $pb_password) {
+            WP_CLI::error("The password of {$pb_slug} was not stored as written.");
         }
     }
 
@@ -1059,4 +1082,22 @@ if (! in_array('pb_excerpt_box', $pb_registered, true) || in_array('pb_unregiste
 }
 $pb_write_list('excerpts.json', $pb_samples, ['registered_shortcodes' => $pb_registered]);
 
-WP_CLI::success('Added the content manifest and wrote '.count($pb_blocks_inputs).' block, '.count($pb_autop_inputs).' autop, '.count($pb_render_inputs).' render, '.count($pb_content_inputs).' content, '.$pb_path_count.' path and '.count($pb_samples).' excerpt samples.');
+// passwords.json: post_password_required() of each password post and of
+// pb-classic (no password), with no wp-postpass_ cookie and nothing hooked
+// on post_password_required.
+unset($_COOKIE['wp-postpass_'.COOKIEHASH]);
+remove_all_filters('post_password_required');
+$pb_password_samples = [];
+foreach (['none' => 'pb-classic', 'zero' => 'pb-password-zero', 'abc' => 'pb-password-abc'] as $pb_name => $pb_slug) {
+    $pb_id = $pb_ids[$pb_slug];
+    clean_post_cache($pb_id);
+    $pb_password_samples[] = [
+        'name' => $pb_name,
+        'slug' => $pb_slug,
+        'stored' => get_post_field('post_password', $pb_id, 'raw'),
+        'required' => post_password_required($pb_id),
+    ];
+}
+$pb_write_list('passwords.json', $pb_password_samples);
+
+WP_CLI::success('Added the content manifest and wrote '.count($pb_blocks_inputs).' block, '.count($pb_autop_inputs).' autop, '.count($pb_render_inputs).' render, '.count($pb_content_inputs).' content, '.$pb_path_count.' path, '.count($pb_samples).' excerpt and '.count($pb_password_samples).' password samples.');
