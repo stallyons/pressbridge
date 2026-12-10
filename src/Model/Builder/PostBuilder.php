@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Carbon;
 use InvalidArgumentException;
+use Stallyons\PressBridge\Model\Post;
 use Stallyons\PressBridge\Model\Taxonomy;
 
 /**
@@ -95,6 +96,123 @@ class PostBuilder extends Builder
     public function parent(int|string $id): static
     {
         return $this->where('post_parent', $id);
+    }
+
+    /**
+     * The page at a URL path such as "about/team", or null. The rule follows
+     * the paths WordPress resolved on the content fixture
+     * (tests/fixtures/content/paths.json, sample names in brackets):
+     *
+     * - One leading and trailing run of slashes is ignored ("child-outer-slashes"),
+     *   but an empty segment inside the path finds nothing ("child-double-slash",
+     *   "child-extra-slashes"); an empty path finds nothing ("empty").
+     * - The walk starts at a top-level page (post_parent = 0) and each segment
+     *   must be a child of the page found for the one before it: a child's slug
+     *   on its own ("child-slug-alone", "grandchild-slug-alone") or under the
+     *   wrong parent ("wrong-parent", "missing-child") finds nothing, a deeper
+     *   path works ("grandchild"), and pages that share a slug are told apart
+     *   by their parents ("duplicate-top-level", "duplicate-under-about",
+     *   "duplicate-under-other").
+     * - Slugs are compared exactly as stored. A segment matches a post_name
+     *   equal to the segment, to the segment percent-decoded, or to the decoded
+     *   segment percent-encoded with lowercase hex, which is how WordPress
+     *   stores non-Latin slugs: the raw UTF-8, upper- and lowercase encoded
+     *   forms all find the page ("non-latin-slug", "non-latin-slug-encoded-upper",
+     *   "non-latin-slug-encoded-lower"). Accents are not folded: "café" is
+     *   stored as "cafe" and only "cafe" finds it ("accented-slug",
+     *   "accented-slug-encoded", "accented-slug-stored"). A database collation
+     *   that ignores case or accents does not widen the match.
+     * - No status filter: drafts, private, trashed and auto-draft pages are found
+     *   ("draft-child", "private", "trashed", "auto-draft"). A page trashed
+     *   through WordPress has its slug renamed to "<slug>__trashed", so only that
+     *   slug finds it ("trashed-by-wordpress", "trashed-by-wordpress-stored").
+     * - The post type: $type when given (a string or a list), else the class's
+     *   own post type (Page: "page"), else "page" ("post-type" finds the post
+     *   "pb-about" with $type "post"). type() called earlier is not read; a class
+     *   with a fixed post type keeps it, so Page::findByPath($path, 'post') finds
+     *   nothing; use Post::findByPath($path, 'post').
+     *
+     * Scopes chained before it (published(), status()...) narrow every page on
+     * the path, ancestors included. When the same path still leads to several
+     * posts (not possible through WordPress's own editor), the lowest ID wins.
+     * Runs one query, on the model's connection and table prefix.
+     *
+     * @param  string|array<int, string>|null  $type
+     * @return TModel|null
+     */
+    public function findByPath(string $path, string|array|null $type = null): ?Post
+    {
+        $segments = self::pathSegments($path);
+        if ($segments === null) {
+            return null;
+        }
+
+        $model = $this->getModel();
+        $types = $type === null ? [$model->getPostType() ?? 'page'] : array_values((array) $type);
+        $names = array_map([self::class, 'slugForms'], $segments);
+
+        $candidates = (clone $this)
+            ->whereIn($model->qualifyColumn('post_name'), array_values(array_unique(array_merge(...$names))))
+            ->whereIn($model->qualifyColumn('post_type'), $types)
+            ->get();
+
+        $parents = [0];
+        $found = [];
+        foreach ($names as $forms) {
+            $found = [];
+            foreach ($candidates as $candidate) {
+                if (in_array((int) $candidate->getAttribute('post_parent'), $parents, true)
+                    && in_array((string) $candidate->getAttribute('post_name'), $forms, true)) {
+                    $found[(int) $candidate->getKey()] = $candidate;
+                }
+            }
+
+            if ($found === []) {
+                return null;
+            }
+
+            $parents = array_keys($found);
+        }
+
+        ksort($found);
+
+        return reset($found) ?: null;
+    }
+
+    /**
+     * The segments of a path, or null when it is empty or has an empty
+     * segment between two slashes.
+     *
+     * @return list<string>|null
+     */
+    private static function pathSegments(string $path): ?array
+    {
+        $path = trim($path, '/');
+        if ($path === '') {
+            return null;
+        }
+
+        $segments = explode('/', $path);
+
+        return in_array('', $segments, true) ? null : $segments;
+    }
+
+    /**
+     * The post_name values a path segment matches: itself, decoded, and
+     * decoded then encoded with lowercase hex.
+     *
+     * @return list<string>
+     */
+    private static function slugForms(string $segment): array
+    {
+        $decoded = rawurldecode($segment);
+        $encoded = (string) preg_replace_callback(
+            '/%[0-9A-F]{2}/',
+            static fn (array $match): string => strtolower($match[0]),
+            rawurlencode($decoded)
+        );
+
+        return array_values(array_unique([$segment, $decoded, $encoded]));
     }
 
     /**

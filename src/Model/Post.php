@@ -200,6 +200,15 @@ class Post extends Model
     protected static array $postTypes = [];
 
     /**
+     * The post type every instance of this class has, or null for a class
+     * that reads any type (Post itself).
+     */
+    public function getPostType(): ?string
+    {
+        return $this->postType === null ? null : (string) $this->postType;
+    }
+
+    /**
      * Off only while PostComposer saves an edit: it locks the linked terms
      * before the row update and recounts them itself.
      */

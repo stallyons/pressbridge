@@ -36,6 +36,29 @@ Post::newest()->get();                          // also oldest()
 
 The category and author filters (`inCategories()`, `byAuthors()`...) are in [Taxonomies](taxonomies.md#category-trees-term-queries-and-post-filters), and the meta queries in [Meta](meta.md).
 
+## Finding a page by path
+
+`findByPath()` turns a URL path into the page WordPress would serve for it, or `null`:
+
+```php
+use Stallyons\PressBridge\Model\Page;
+use Stallyons\PressBridge\Model\Post;
+
+$page = Page::findByPath('about/team');           // the "team" page under the top-level "about" page
+$page = Page::published()->findByPath('about');   // scopes chained before it narrow the result
+$post = Post::findByPath('hello-world', 'post');  // another post type: pass it as the second argument
+```
+
+It follows what WordPress does with the same path:
+
+- The walk starts at a top-level page, and each segment must be a child of the page before it. `team` on its own, or `other/team`, finds nothing when "team" lives under "about". Pages that share a slug are told apart by their parents.
+- Slashes at the start and end are ignored (`/about/team/`), but an empty segment in the middle (`about//team`) finds nothing.
+- Slugs are compared as stored. Non-Latin slugs are stored percent-encoded, and the raw form (`صفحة`) and the upper- and lowercase encoded forms all find the page. Accents are not folded: WordPress stores `café` as `cafe`, so only `cafe` finds it.
+- There is no status filter: drafts, private, trashed and auto-draft pages are found. Chain `published()` (or another scope) first to narrow; the scope applies to every page on the path, parents included. A page trashed in the WordPress admin has its slug renamed to `<slug>__trashed`, so its old path no longer finds it.
+- The post type is the second argument when given (a string or a list), otherwise the class's own type (`Page`: `page`), otherwise `page`. `type()` called earlier is not read. A class with a fixed type keeps it, so use `Post::findByPath($path, 'post')` rather than `Page::findByPath($path, 'post')`.
+
+It runs one query, on the model's connection and table prefix. If one path still leads to several posts (data written outside WordPress), the lowest ID wins.
+
 ## Post types
 
 `Page` reads pages and `Attachment` reads attachments. Give a custom post type its own class by setting `$postType`, and register it so that `Post` queries return it too:
