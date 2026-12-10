@@ -154,7 +154,8 @@ class PressBridgeServiceProvider extends ServiceProvider
                 return;
             }
 
-            $hash->extend('wordpress', static fn (): WordPressHasher => self::wordpressHasher());
+            // Named, not self::: Laravel 13 binds the creator to the hash manager.
+            $hash->extend('wordpress', static fn (): WordPressHasher => PressBridgeServiceProvider::wordpressHasher());
         });
     }
 
@@ -163,8 +164,11 @@ class PressBridgeServiceProvider extends ServiceProvider
      * chosen when the driver is first used. An invalid hash_format still
      * throws; if the users table can't be read, it writes phpass, which
      * every WordPress version reads, so check() never depends on the table.
+     *
+     * @internal Public only so the driver creator can call it once Laravel
+     *           has bound that creator to the hash manager.
      */
-    private static function wordpressHasher(): WordPressHasher
+    public static function wordpressHasher(): WordPressHasher
     {
         $user = new User;
         $format = HashFormat::known($user);

@@ -332,18 +332,30 @@ class ProductBuilder extends PostBuilder
     /**
      * SQL that reads a stored value as a number (MySQL, MariaDB and SQLite
      * all convert a numeric string this way).
+     *
+     * @return literal-string&non-falsy-string
      */
     private static function number(QueryBuilder $query, string $column): string
     {
-        return '('.$query->getGrammar()->wrap($column).' + 0)';
+        // Grammar-wrapped column names only; values stay in the bindings.
+        /** @var literal-string&non-falsy-string $sql */
+        $sql = '('.$query->getGrammar()->wrap($column).' + 0)';
+
+        return $sql;
     }
 
     /**
      * SQL that is true when a stored value is not empty.
+     *
+     * @return literal-string&non-falsy-string
      */
     private static function filled(QueryBuilder $query, string $column): string
     {
-        return 'TRIM('.$query->getGrammar()->wrap($column).") <> ''";
+        // Grammar-wrapped column names only; values stay in the bindings.
+        /** @var literal-string&non-falsy-string $sql */
+        $sql = 'TRIM('.$query->getGrammar()->wrap($column).") <> ''";
+
+        return $sql;
     }
 
     /**

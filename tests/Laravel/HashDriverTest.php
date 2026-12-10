@@ -8,6 +8,7 @@ use Illuminate\Database\QueryException;
 use Illuminate\Hashing\HashManager;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Manager;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use Stallyons\PressBridge\Hashing\HashFormat;
@@ -48,6 +49,27 @@ class HashDriverTest extends TestCase
     public function test_wordpress_driver_resolves_to_the_wordpress_hasher(): void
     {
         $this->assertInstanceOf(WordPressHasher::class, Hash::driver('wordpress'));
+    }
+
+    /**
+     * Laravel 13's Manager::extend() binds the creator to the manager, so
+     * inside it self:: names the manager. The creator must still build the
+     * hasher when its scope is the manager's.
+     *
+     * @group TC-077
+     */
+    #[Group('TC-077')]
+    public function test_driver_creator_works_when_bound_to_the_hash_manager(): void
+    {
+        $manager = $this->app->make('hash');
+        $creators = (new \ReflectionProperty(Manager::class, 'customCreators'));
+        $creators->setAccessible(true);
+        /** @var array<string, \Closure> $all */
+        $all = $creators->getValue($manager);
+        $bound = \Closure::bind($all['wordpress'], null, HashManager::class);
+
+        $this->assertNotNull($bound);
+        $this->assertInstanceOf(WordPressHasher::class, $bound($this->app));
     }
 
     /**
