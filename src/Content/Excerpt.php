@@ -36,11 +36,19 @@ final class Excerpt
     ];
 
     /**
-     * Blocks whose text reaches the excerpt. Any other block is dropped with
-     * everything inside it. Kept: paragraph ("long"), heading
-     * ("blocks-and-shortcodes"), group, columns and column ("nested-blocks").
-     * Dropped: image ("image-only"), shortcode ("unregistered-shortcode-block")
-     * and latest-posts ("dynamic-block-only").
+     * Blocks whose text reaches the excerpt; inner blocks count only when
+     * they are kept themselves. Kept: paragraph ("long"), heading
+     * ("blocks-and-shortcodes"), group, columns and column ("nested-blocks"),
+     * quote with its citation ("block-quote"), pullquote ("block-pullquote"),
+     * table ("block-table"), preformatted ("block-preformatted"), verse
+     * ("block-verse"), media-text ("block-media-text") and html
+     * ("block-html").
+     *
+     * Every other block is dropped with everything inside it, as recorded
+     * for list (its list items are not kept: "block-list"), code, buttons,
+     * details, cover, image (with or without a caption), separator, spacer,
+     * shortcode, latest-posts and an unknown static block ("block-custom"),
+     * which is the rule for any block type not listed here.
      */
     private const KEPT_BLOCKS = [
         'core/paragraph',
@@ -48,6 +56,13 @@ final class Excerpt
         'core/group',
         'core/columns',
         'core/column',
+        'core/quote',
+        'core/pullquote',
+        'core/table',
+        'core/preformatted',
+        'core/verse',
+        'core/media-text',
+        'core/html',
     ];
 
     /**
@@ -69,8 +84,8 @@ final class Excerpt
         // enclose; unregistered ones stay as written.
         $content = $removeShortcodes($content);
 
-        // "html-and-entities": tags go, entities stay as written. Script and
-        // style contents are never text.
+        // "html-and-entities": tags go, entities stay as written.
+        // "script-and-style": script and style contents go too.
         $content = (string) preg_replace('@<(script|style)[^>]*?>.*?</\1\s*>@si', '', $content);
         $content = strip_tags($content);
 

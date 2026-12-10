@@ -598,8 +598,9 @@ class Post extends Model
      * set; otherwise the text of post_content (before any <!--more--> tag)
      * cut to $words words, with $more appended only when words were cut.
      * Shortcodes with a handler, and WordPress's own (gallery, caption...),
-     * are removed with the text they enclose; other shortcodes stay. Blocks
-     * other than paragraphs, headings, groups and columns are dropped. Runs
+     * are removed with the text they enclose; other shortcodes stay. Only
+     * the blocks WordPress keeps in excerpts (paragraphs, headings, quotes,
+     * tables...) give text. Runs
      * no content pipeline step, shortcode handler or block renderer. The
      * $post->excerpt property still reads post_excerpt.
      *
