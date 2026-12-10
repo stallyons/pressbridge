@@ -268,7 +268,7 @@ Laravel 9 and 10 no longer get upstream security fixes either, and recent Compos
 
 ## Coming from Corcel?
 
-Read **[Moving from Corcel](docs/moving-from-corcel.md)**. `php artisan pressbridge:from-corcel --dry-run` lists every Corcel reference in your app, and running it without `--dry-run` rewrites the safe ones and tells you what to change by hand. Or keep your `Corcel\` imports: remove Corcel, publish `config/pressbridge.php`, copy your `connection` from `config/corcel.php` into it, and turn on the aliases:
+Read **[Moving from Corcel](docs/moving-from-corcel.md)**. `php artisan pressbridge:from-corcel --dry-run` lists every Corcel reference in your app, and running it without `--dry-run` rewrites the safe ones and tells you what to change by hand. Or keep your `Corcel\` imports: publish `config/pressbridge.php`, copy your `connection` from `config/corcel.php` into it, turn on the aliases, then delete `config/corcel.php` and remove Corcel:
 
 ```php
 // config/pressbridge.php
