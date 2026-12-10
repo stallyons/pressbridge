@@ -40,9 +40,11 @@
  *                 path_ids) get_page_by_path($path, OBJECT, $type)
  *                 returned, or null
  *   excerpts.json {"name", "post_content", "post_excerpt", "length",
- *                 "output", "divergent"?}: get_the_excerpt() of an excerpt
- *                 post with only wp_trim_excerpt hooked (no display
- *                 filters); "length" is the word limit in force. Also
+ *                 "output", "post_password"?, "divergent"?}:
+ *                 get_the_excerpt() of an excerpt post with only
+ *                 wp_trim_excerpt hooked (no display filters) and no
+ *                 wp-postpass_ cookie; "length" is the word limit in force;
+ *                 "post_password" is set only for a protected post. Also
  *                 "registered_shortcodes": every shortcode registered
  *                 while recording
  *   passwords.json {"name", "slug", "stored", "required"}: the stored
@@ -129,8 +131,9 @@ $pb_stored_slug = function ($slug) {
     return isset($stored[$slug]) ? $stored[$slug] : $slug;
 };
 
-// Posts for the excerpt samples: slug => [post_content, post_excerpt]. All
-// published posts, inserted after everything above.
+// Posts for the excerpt samples: slug => [post_content, post_excerpt,
+// post_password (optional, default '')]. All published posts, inserted
+// after everything above.
 $pb_long_text = "<!-- wp:paragraph -->\n<p>This placeholder paragraph exists only to show how an excerpt is trimmed. It repeats plain words so that the count is easy to follow from the start.</p>\n<!-- /wp:paragraph -->\n\n"
     ."<!-- wp:paragraph -->\n<p>A second paragraph block continues the text: one two three four five six seven eight nine ten, eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty, and a few more words to pass the default limit by a clear margin.</p>\n<!-- /wp:paragraph -->";
 $pb_multibyte_words = ['café', 'naïve', 'façade', 'déjà', 'élève', 'نص', 'تجريبي', 'قصير'];
@@ -217,6 +220,19 @@ $pb_excerpt_posts['pb-excerpt-script-style'] = [
     "<p>Text before the script.</p>\n<script>var pbHidden = 'script text';</script>\n<style>.pb-hidden { color: red; }</style>\n<p>Text after the style.</p>",
     '',
 ];
+// Password-protected posts, without and with a manual excerpt.
+$pb_excerpt_posts['pb-excerpt-protected'] = [$pb_long_text, '', 'abc'];
+$pb_excerpt_posts['pb-excerpt-protected-manual'] = [$pb_long_text, 'Manual excerpt of a password-protected post.', 'abc'];
+// Multi-page posts: a short first page (under 55 words), then a long second
+// page, split by a classic <!--nextpage--> and by a page-break block.
+$pb_long_page = 'The second page is long: '.implode(' ', array_fill(0, 70, 'page'));
+$pb_excerpt_posts['pb-excerpt-multipage'] = ["A short first page of a classic multi-page post.\n\n<!--nextpage-->\n\n".$pb_long_page, ''];
+$pb_excerpt_posts['pb-excerpt-multipage-blocks'] = [
+    "<!-- wp:paragraph -->\n<p>A short first page of a block multi-page post.</p>\n<!-- /wp:paragraph -->\n\n"
+    ."<!-- wp:nextpage -->\n<!--nextpage-->\n<!-- /wp:nextpage -->\n\n"
+    ."<!-- wp:paragraph -->\n<p>".$pb_long_page."</p>\n<!-- /wp:paragraph -->",
+    '',
+];
 foreach (array_keys($pb_excerpt_posts) as $pb_slug) {
     $pb_slugs[$pb_slug] = 'post';
 }
@@ -240,6 +256,10 @@ foreach (array_keys($pb_excerpt_blocks) as $pb_block_name) {
     $pb_excerpt_samples['block-'.$pb_block_name] = ['pb-excerpt-block-'.$pb_block_name, null];
 }
 $pb_excerpt_samples['script-and-style'] = ['pb-excerpt-script-style', null];
+$pb_excerpt_samples['protected'] = ['pb-excerpt-protected', null];
+$pb_excerpt_samples['protected-manual-excerpt'] = ['pb-excerpt-protected-manual', null];
+$pb_excerpt_samples['multi-page'] = ['pb-excerpt-multipage', null];
+$pb_excerpt_samples['multi-page-blocks'] = ['pb-excerpt-multipage-blocks', null];
 
 if ($pb_mode === 'seed') {
     $pb_author = (int) get_user_by('login', 'admin')->ID;
@@ -336,10 +356,14 @@ if ($pb_mode === 'seed') {
 
     // The excerpt posts, last.
     foreach ($pb_excerpt_posts as $pb_slug => $pb_post) {
-        $pb_id = $pb_insert($pb_slug, 'post', 'PB Excerpt '.substr($pb_slug, strlen('pb-excerpt-')), $pb_post[0], ['post_excerpt' => $pb_post[1]]);
+        $pb_password = isset($pb_post[2]) ? $pb_post[2] : '';
+        $pb_id = $pb_insert($pb_slug, 'post', 'PB Excerpt '.substr($pb_slug, strlen('pb-excerpt-')), $pb_post[0], ['post_excerpt' => $pb_post[1], 'post_password' => $pb_password]);
         $pb_check($pb_id, $pb_post[0]);
         if (get_post_field('post_excerpt', $pb_id, 'raw') !== $pb_post[1]) {
             WP_CLI::error("The excerpt of {$pb_slug} was not stored as written.");
+        }
+        if (get_post_field('post_password', $pb_id, 'raw') !== $pb_password) {
+            WP_CLI::error("The password of {$pb_slug} was not stored as written.");
         }
     }
 
@@ -1035,13 +1059,20 @@ $pb_path_count = count($pb_samples);
 // (which the trimming runs), excerpt_length (except the samples that set
 // one), excerpt_more or wp_trim_words: the samples isolate trimming from
 // display filters. pb_excerpt_box is a registered shortcode; pb_unregistered
-// is not. "length" is the word limit in force.
+// is not. "length" is the word limit in force. No wp-postpass_ cookie is
+// set and nothing is hooked on post_password_required, so a protected post
+// is recorded as a visitor without its password sees it.
+unset($_COOKIE['wp-postpass_'.COOKIEHASH]);
+remove_all_filters('post_password_required');
 add_shortcode('pb_excerpt_box', function ($atts, $content = '') {
     return '<span class="pb-excerpt-box">'.$content.'</span>';
 });
 // Samples PressBridge cannot reproduce without WordPress running: name =>
 // reason, set only when the recorded output depends on that.
-$pb_excerpt_divergent = [];
+$pb_excerpt_divergent = [
+    'protected' => "PressBridge returns '' instead of WordPress's translated placeholder",
+    'protected-manual-excerpt' => "PressBridge returns '' instead of WordPress's translated placeholder",
+];
 $pb_samples = [];
 foreach ($pb_excerpt_samples as $pb_name => $pb_sample) {
     list($pb_slug, $pb_length) = $pb_sample;
@@ -1065,6 +1096,9 @@ foreach ($pb_excerpt_samples as $pb_name => $pb_sample) {
         'length' => (int) apply_filters('excerpt_length', 55),
         'output' => get_the_excerpt($pb_post),
     ];
+    if ($pb_post->post_password !== '') {
+        $pb_entry['post_password'] = $pb_post->post_password;
+    }
     if (isset($pb_excerpt_divergent[$pb_name])) {
         $pb_entry['divergent'] = $pb_excerpt_divergent[$pb_name];
     }

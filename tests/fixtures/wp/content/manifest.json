@@ -58,13 +58,17 @@
             "pb-excerpt-manual": 66,
             "pb-excerpt-more": 72,
             "pb-excerpt-multibyte": 71,
+            "pb-excerpt-multipage": 92,
+            "pb-excerpt-multipage-blocks": 93,
             "pb-excerpt-nested": 67,
+            "pb-excerpt-protected": 90,
+            "pb-excerpt-protected-manual": 91,
             "pb-excerpt-script-style": 89,
             "pb-excerpt-short": 63,
             "pb-excerpt-shortcode-block": 69,
             "pb-excerpt-shortcodes": 64,
-            "pb-password-abc": 91,
-            "pb-password-zero": 90,
+            "pb-password-abc": 95,
+            "pb-password-zero": 94,
             "pb-reusable": 37,
             "pb-reusable-cycle": 39,
             "pb-reusable-draft": 42,
@@ -97,7 +101,7 @@
                 "draft": 1,
                 "future": 1,
                 "private": 1,
-                "publish": 41,
+                "publish": 45,
                 "trash": 1
             },
             "revision": {
@@ -523,8 +527,28 @@
             "status": "publish",
             "type": "post"
         },
+        "pb-excerpt-multipage": {
+            "id": 92,
+            "status": "publish",
+            "type": "post"
+        },
+        "pb-excerpt-multipage-blocks": {
+            "id": 93,
+            "status": "publish",
+            "type": "post"
+        },
         "pb-excerpt-nested": {
             "id": 67,
+            "status": "publish",
+            "type": "post"
+        },
+        "pb-excerpt-protected": {
+            "id": 90,
+            "status": "publish",
+            "type": "post"
+        },
+        "pb-excerpt-protected-manual": {
+            "id": 91,
             "status": "publish",
             "type": "post"
         },
@@ -574,12 +598,12 @@
             "type": "page"
         },
         "pb-password-abc": {
-            "id": 91,
+            "id": 95,
             "status": "publish",
             "type": "post"
         },
         "pb-password-zero": {
-            "id": 90,
+            "id": 94,
             "status": "publish",
             "type": "post"
         },

@@ -213,6 +213,38 @@
             "post_excerpt": "",
             "length": 55,
             "output": "Text before the script. Text after the style."
+        },
+        {
+            "name": "protected",
+            "post_content": "<!-- wp:paragraph -->\n<p>This placeholder paragraph exists only to show how an excerpt is trimmed. It repeats plain words so that the count is easy to follow from the start.</p>\n<!-- /wp:paragraph -->\n\n<!-- wp:paragraph -->\n<p>A second paragraph block continues the text: one two three four five six seven eight nine ten, eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty, and a few more words to pass the default limit by a clear margin.</p>\n<!-- /wp:paragraph -->",
+            "post_excerpt": "",
+            "length": 55,
+            "output": "There is no excerpt because this is a protected post.",
+            "post_password": "abc",
+            "divergent": "PressBridge returns '' instead of WordPress's translated placeholder"
+        },
+        {
+            "name": "protected-manual-excerpt",
+            "post_content": "<!-- wp:paragraph -->\n<p>This placeholder paragraph exists only to show how an excerpt is trimmed. It repeats plain words so that the count is easy to follow from the start.</p>\n<!-- /wp:paragraph -->\n\n<!-- wp:paragraph -->\n<p>A second paragraph block continues the text: one two three four five six seven eight nine ten, eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty, and a few more words to pass the default limit by a clear margin.</p>\n<!-- /wp:paragraph -->",
+            "post_excerpt": "Manual excerpt of a password-protected post.",
+            "length": 55,
+            "output": "There is no excerpt because this is a protected post.",
+            "post_password": "abc",
+            "divergent": "PressBridge returns '' instead of WordPress's translated placeholder"
+        },
+        {
+            "name": "multi-page",
+            "post_content": "A short first page of a classic multi-page post.\n\n<!--nextpage-->\n\nThe second page is long: page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page",
+            "post_excerpt": "",
+            "length": 55,
+            "output": "A short first page of a classic multi-page post."
+        },
+        {
+            "name": "multi-page-blocks",
+            "post_content": "<!-- wp:paragraph -->\n<p>A short first page of a block multi-page post.</p>\n<!-- /wp:paragraph -->\n\n<!-- wp:nextpage -->\n<!--nextpage-->\n<!-- /wp:nextpage -->\n\n<!-- wp:paragraph -->\n<p>The second page is long: page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page page</p>\n<!-- /wp:paragraph -->",
+            "post_excerpt": "",
+            "length": 55,
+            "output": "A short first page of a block multi-page post."
         }
     ]
 }
