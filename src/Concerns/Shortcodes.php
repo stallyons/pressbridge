@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Stallyons\PressBridge\Concerns;
 
 use Closure;
+use Exception;
 use Illuminate\Container\Container;
 use InvalidArgumentException;
 use Stallyons\PressBridge\Shortcode;
@@ -98,7 +99,8 @@ trait Shortcodes
     /**
      * Replaces every shortcode that has a handler with the handler's output.
      * Despite the name (kept from Corcel), it processes shortcodes rather
-     * than removing them.
+     * than removing them. Content that is not valid UTF-8 and that the
+     * parser rejects is returned unprocessed.
      */
     public function stripShortcodes(string $content): string
     {
@@ -113,8 +115,21 @@ trait Shortcodes
             return $content;
         }
 
+        $parser = $this->shortcodeParser ?? self::configShortcodeParser();
+
+        // Content that is not valid UTF-8 may make the parser fail: it is
+        // then returned unprocessed. Only the parser runs in this check, so
+        // a handler's exception is never swallowed.
+        if (! mb_check_encoding($content, 'UTF-8')) {
+            try {
+                $parser->parse($content);
+            } catch (Exception $e) {
+                return $content;
+            }
+        }
+
         $facade = new ShortcodeFacade;
-        $facade->setParser($this->shortcodeParser ?? self::configShortcodeParser());
+        $facade->setParser($parser);
 
         $filter = $this->shortcodeOutputFilter;
 

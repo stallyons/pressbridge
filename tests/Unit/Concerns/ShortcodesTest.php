@@ -362,4 +362,20 @@ class ShortcodesTest extends TestCase
         // Invalid UTF-8 is left to the parser and does not throw.
         $this->assertSame("\xFF [zz]", $this->post("\xFF [zz]")->content);
     }
+
+    /**
+     * Content the parser rejects because it is not valid UTF-8 is returned
+     * unprocessed instead of throwing.
+     *
+     * @group TC-080
+     */
+    #[Group('TC-080')]
+    public function test_invalid_utf8_content_with_a_registered_name_is_returned_unprocessed(): void
+    {
+        Post::addShortcode('upper', fn (ShortcodeInterface $s): string => self::upper($s));
+        $content = "Caf\xE9 [upper]x[/upper] more";
+
+        $this->assertSame($content, $this->post($content)->content);
+        $this->assertSame($content, $this->post($content)->stripShortcodes($content));
+    }
 }

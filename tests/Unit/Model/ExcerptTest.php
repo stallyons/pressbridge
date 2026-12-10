@@ -276,8 +276,8 @@ class ExcerptTest extends TestCase
         // Unicode spaces (no-break, ideographic) after the bracket, as the parser allows.
         $this->assertSame('a b', self::post("a [\u{00A0}pb_excerpt_box]x[/\u{3000}pb_excerpt_box] b")->excerpt());
         $this->assertSame('a b', self::post("a [\u{00A0}gallery ids=\"1\"] b")->excerpt());
-        // Invalid UTF-8 without a registered name is left to the parser and does not throw.
-        $this->assertSame("a \xFF [zz] b", self::post("a \xFF [zz] b")->excerpt());
+        // Invalid UTF-8 is scrubbed (mbstring's substitute character) and does not throw.
+        $this->assertSame(mb_scrub("a \xFF [zz] b", 'UTF-8'), self::post("a \xFF [zz] b")->excerpt());
         // Names match case-sensitively, as the parser always did.
         $this->assertSame('a [Gallery ids="1"] b c', self::post('a [Gallery ids="1"] b [ gallery ] c')->excerpt());
     }
@@ -337,5 +337,18 @@ class ExcerptTest extends TestCase
         $this->expectExceptionMessage('Post 7 has no post_password attribute');
 
         $post->excerpt();
+    }
+
+    /**
+     * Content that is not valid UTF-8 is scrubbed before the shortcodes are
+     * removed, so the parser does not throw.
+     *
+     * @group TC-025
+     */
+    #[Group('TC-025')]
+    public function test_invalid_utf8_content_gives_an_excerpt(): void
+    {
+        // The invalid byte becomes mbstring's substitute character.
+        $this->assertSame(mb_scrub("Caf\xE9", 'UTF-8').' ... more', self::post("Caf\xE9 ... [caption]x[/caption] more")->excerpt());
     }
 }

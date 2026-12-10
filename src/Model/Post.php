@@ -602,9 +602,9 @@ class Post extends Model
      * Shortcodes with a handler, and WordPress's own (gallery, caption...),
      * are removed with the text they enclose; other shortcodes stay. Only
      * the blocks WordPress keeps in excerpts (paragraphs, headings, quotes,
-     * tables...) give text. Runs no content pipeline step, shortcode
-     * handler or block renderer. The $post->excerpt property still reads
-     * post_excerpt.
+     * tables...) give text. Content that is not valid UTF-8 is scrubbed
+     * first. Runs no content pipeline step, shortcode handler or block
+     * renderer. The $post->excerpt property still reads post_excerpt.
      *
      * @throws InvalidArgumentException when $words is below 1
      * @throws LogicException for a saved post loaded without post_password
@@ -627,8 +627,16 @@ class Post extends Model
             return $manual;
         }
 
+        $content = (string) $this->getAttribute('post_content');
+
+        // Bytes that are not valid UTF-8 would make the shortcode parser
+        // fail: they become mbstring's substitute character.
+        if (! mb_check_encoding($content, 'UTF-8')) {
+            $content = mb_scrub($content, 'UTF-8');
+        }
+
         return Excerpt::make(
-            (string) $this->getAttribute('post_content'),
+            $content,
             $words,
             $more,
             fn (string $content): string => $this->removeShortcodes($content, Excerpt::BUILT_IN_SHORTCODES)
