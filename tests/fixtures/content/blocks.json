@@ -1,0 +1,840 @@
+{
+    "wordpress": "7.1.5",
+    "samples": [
+        {
+            "name": "empty",
+            "input": "",
+            "output": []
+        },
+        {
+            "name": "whitespace-only",
+            "input": "\n\n  \n",
+            "output": [
+                {
+                    "blockName": null,
+                    "attrs": [],
+                    "innerBlocks": [],
+                    "innerHTML": "\n\n  \n",
+                    "innerContent": [
+                        "\n\n  \n"
+                    ]
+                }
+            ]
+        },
+        {
+            "name": "classic-html",
+            "input": "<p>Plain classic text.</p>\n\n<p>No block comments here.</p>",
+            "output": [
+                {
+                    "blockName": null,
+                    "attrs": [],
+                    "innerBlocks": [],
+                    "innerHTML": "<p>Plain classic text.</p>\n\n<p>No block comments here.</p>",
+                    "innerContent": [
+                        "<p>Plain classic text.</p>\n\n<p>No block comments here.</p>"
+                    ]
+                }
+            ]
+        },
+        {
+            "name": "single-paragraph",
+            "input": "<!-- wp:paragraph -->\n<p>A single paragraph block.</p>\n<!-- /wp:paragraph -->",
+            "output": [
+                {
+                    "blockName": "core/paragraph",
+                    "attrs": [],
+                    "innerBlocks": [],
+                    "innerHTML": "\n<p>A single paragraph block.</p>\n",
+                    "innerContent": [
+                        "\n<p>A single paragraph block.</p>\n"
+                    ]
+                }
+            ]
+        },
+        {
+            "name": "freeform-between-blocks",
+            "input": "Loose text before the blocks.\n\n<!-- wp:paragraph -->\n<p>First block.</p>\n<!-- /wp:paragraph -->\n\n<p>Loose HTML between blocks.</p>\n\n<!-- wp:paragraph -->\n<p>Second block.</p>\n<!-- /wp:paragraph -->\nLoose text after the blocks.",
+            "output": [
+                {
+                    "blockName": null,
+                    "attrs": [],
+                    "innerBlocks": [],
+                    "innerHTML": "Loose text before the blocks.\n\n",
+                    "innerContent": [
+                        "Loose text before the blocks.\n\n"
+                    ]
+                },
+                {
+                    "blockName": "core/paragraph",
+                    "attrs": [],
+                    "innerBlocks": [],
+                    "innerHTML": "\n<p>First block.</p>\n",
+                    "innerContent": [
+                        "\n<p>First block.</p>\n"
+                    ]
+                },
+                {
+                    "blockName": null,
+                    "attrs": [],
+                    "innerBlocks": [],
+                    "innerHTML": "\n\n<p>Loose HTML between blocks.</p>\n\n",
+                    "innerContent": [
+                        "\n\n<p>Loose HTML between blocks.</p>\n\n"
+                    ]
+                },
+                {
+                    "blockName": "core/paragraph",
+                    "attrs": [],
+                    "innerBlocks": [],
+                    "innerHTML": "\n<p>Second block.</p>\n",
+                    "innerContent": [
+                        "\n<p>Second block.</p>\n"
+                    ]
+                },
+                {
+                    "blockName": null,
+                    "attrs": [],
+                    "innerBlocks": [],
+                    "innerHTML": "\nLoose text after the blocks.",
+                    "innerContent": [
+                        "\nLoose text after the blocks."
+                    ]
+                }
+            ]
+        },
+        {
+            "name": "nested",
+            "input": "<!-- wp:group {\"layout\":{\"type\":\"constrained\"}} -->\n<div class=\"wp-block-group\"><!-- wp:columns -->\n<div class=\"wp-block-columns\"><!-- wp:column -->\n<div class=\"wp-block-column\"><!-- wp:paragraph -->\n<p>Left column.</p>\n<!-- /wp:paragraph --></div>\n<!-- /wp:column -->\n\n<!-- wp:column {\"width\":\"33%\"} -->\n<div class=\"wp-block-column\" style=\"flex-basis:33%\"><!-- wp:heading {\"level\":3} -->\n<h3 class=\"wp-block-heading\">Right column</h3>\n<!-- /wp:heading -->\n\n<!-- wp:paragraph -->\n<p>Right column text.</p>\n<!-- /wp:paragraph --></div>\n<!-- /wp:column --></div>\n<!-- /wp:columns --></div>\n<!-- /wp:group -->",
+            "output": [
+                {
+                    "blockName": "core/group",
+                    "attrs": {
+                        "layout": {
+                            "type": "constrained"
+                        }
+                    },
+                    "innerBlocks": [
+                        {
+                            "blockName": "core/columns",
+                            "attrs": [],
+                            "innerBlocks": [
+                                {
+                                    "blockName": "core/column",
+                                    "attrs": [],
+                                    "innerBlocks": [
+                                        {
+                                            "blockName": "core/paragraph",
+                                            "attrs": [],
+                                            "innerBlocks": [],
+                                            "innerHTML": "\n<p>Left column.</p>\n",
+                                            "innerContent": [
+                                                "\n<p>Left column.</p>\n"
+                                            ]
+                                        }
+                                    ],
+                                    "innerHTML": "\n<div class=\"wp-block-column\"></div>\n",
+                                    "innerContent": [
+                                        "\n<div class=\"wp-block-column\">",
+                                        null,
+                                        "</div>\n"
+                                    ]
+                                },
+                                {
+                                    "blockName": "core/column",
+                                    "attrs": {
+                                        "width": "33%"
+                                    },
+                                    "innerBlocks": [
+                                        {
+                                            "blockName": "core/heading",
+                                            "attrs": {
+                                                "level": 3
+                                            },
+                                            "innerBlocks": [],
+                                            "innerHTML": "\n<h3 class=\"wp-block-heading\">Right column</h3>\n",
+                                            "innerContent": [
+                                                "\n<h3 class=\"wp-block-heading\">Right column</h3>\n"
+                                            ]
+                                        },
+                                        {
+                                            "blockName": "core/paragraph",
+                                            "attrs": [],
+                                            "innerBlocks": [],
+                                            "innerHTML": "\n<p>Right column text.</p>\n",
+                                            "innerContent": [
+                                                "\n<p>Right column text.</p>\n"
+                                            ]
+                                        }
+                                    ],
+                                    "innerHTML": "\n<div class=\"wp-block-column\" style=\"flex-basis:33%\">\n\n</div>\n",
+                                    "innerContent": [
+                                        "\n<div class=\"wp-block-column\" style=\"flex-basis:33%\">",
+                                        null,
+                                        "\n\n",
+                                        null,
+                                        "</div>\n"
+                                    ]
+                                }
+                            ],
+                            "innerHTML": "\n<div class=\"wp-block-columns\">\n\n</div>\n",
+                            "innerContent": [
+                                "\n<div class=\"wp-block-columns\">",
+                                null,
+                                "\n\n",
+                                null,
+                                "</div>\n"
+                            ]
+                        }
+                    ],
+                    "innerHTML": "\n<div class=\"wp-block-group\"></div>\n",
+                    "innerContent": [
+                        "\n<div class=\"wp-block-group\">",
+                        null,
+                        "</div>\n"
+                    ]
+                }
+            ]
+        },
+        {
+            "name": "self-closing",
+            "input": "<!-- wp:latest-posts /-->",
+            "output": [
+                {
+                    "blockName": "core/latest-posts",
+                    "attrs": [],
+                    "innerBlocks": [],
+                    "innerHTML": "",
+                    "innerContent": []
+                }
+            ]
+        },
+        {
+            "name": "self-closing-with-attributes",
+            "input": "<!-- wp:latest-posts {\"postsToShow\":3,\"displayPostDate\":true,\"order\":\"desc\"} /-->",
+            "output": [
+                {
+                    "blockName": "core/latest-posts",
+                    "attrs": {
+                        "postsToShow": 3,
+                        "displayPostDate": true,
+                        "order": "desc"
+                    },
+                    "innerBlocks": [],
+                    "innerHTML": "",
+                    "innerContent": []
+                }
+            ]
+        },
+        {
+            "name": "self-closing-variants",
+            "input": "<!-- wp:spacer /-->\n<!-- wp:spacer {\"height\":\"20px\"}/-->\n<!-- wp:archives {\"displayAsDropdown\":false} /-->\n<!-- wp:spacer -->\n<!-- /wp:spacer -->",
+            "output": [
+                {
+                    "blockName": "core/spacer",
+                    "attrs": [],
+                    "innerBlocks": [],
+                    "innerHTML": "",
+                    "innerContent": []
+                },
+                {
+                    "blockName": null,
+                    "attrs": [],
+                    "innerBlocks": [],
+                    "innerHTML": "\n",
+                    "innerContent": [
+                        "\n"
+                    ]
+                },
+                {
+                    "blockName": "core/spacer",
+                    "attrs": null,
+                    "innerBlocks": [],
+                    "innerHTML": "",
+                    "innerContent": []
+                },
+                {
+                    "blockName": null,
+                    "attrs": [],
+                    "innerBlocks": [],
+                    "innerHTML": "\n",
+                    "innerContent": [
+                        "\n"
+                    ]
+                },
+                {
+                    "blockName": "core/spacer",
+                    "attrs": [],
+                    "innerBlocks": [],
+                    "innerHTML": "\n",
+                    "innerContent": [
+                        "\n"
+                    ]
+                }
+            ]
+        },
+        {
+            "name": "void-blocks-between-static",
+            "input": "<!-- wp:paragraph -->\n<p>Before the void block.</p>\n<!-- /wp:paragraph -->\n\n<!-- wp:latest-comments {\"commentsToShow\":2} /-->\n\n<!-- wp:paragraph -->\n<p>After the void block.</p>\n<!-- /wp:paragraph -->",
+            "output": [
+                {
+                    "blockName": "core/paragraph",
+                    "attrs": [],
+                    "innerBlocks": [],
+                    "innerHTML": "\n<p>Before the void block.</p>\n",
+                    "innerContent": [
+                        "\n<p>Before the void block.</p>\n"
+                    ]
+                },
+                {
+                    "blockName": null,
+                    "attrs": [],
+                    "innerBlocks": [],
+                    "innerHTML": "\n\n",
+                    "innerContent": [
+                        "\n\n"
+                    ]
+                },
+                {
+                    "blockName": "core/latest-comments",
+                    "attrs": {
+                        "commentsToShow": 2
+                    },
+                    "innerBlocks": [],
+                    "innerHTML": "",
+                    "innerContent": []
+                },
+                {
+                    "blockName": null,
+                    "attrs": [],
+                    "innerBlocks": [],
+                    "innerHTML": "\n\n",
+                    "innerContent": [
+                        "\n\n"
+                    ]
+                },
+                {
+                    "blockName": "core/paragraph",
+                    "attrs": [],
+                    "innerBlocks": [],
+                    "innerHTML": "\n<p>After the void block.</p>\n",
+                    "innerContent": [
+                        "\n<p>After the void block.</p>\n"
+                    ]
+                }
+            ]
+        },
+        {
+            "name": "namespaced-block",
+            "input": "<!-- wp:pb-plugin/card {\"title\":\"Card title\"} -->\n<div class=\"pb-card\">Card body</div>\n<!-- /wp:pb-plugin/card -->",
+            "output": [
+                {
+                    "blockName": "pb-plugin/card",
+                    "attrs": {
+                        "title": "Card title"
+                    },
+                    "innerBlocks": [],
+                    "innerHTML": "\n<div class=\"pb-card\">Card body</div>\n",
+                    "innerContent": [
+                        "\n<div class=\"pb-card\">Card body</div>\n"
+                    ]
+                }
+            ]
+        },
+        {
+            "name": "attribute-types",
+            "input": "<!-- wp:pb/types {\"text\":\"value\",\"int\":42,\"float\":1.5,\"whole\":2.0,\"negative\":-3,\"exponent\":1e3,\"yes\":true,\"no\":false,\"none\":null,\"list\":[1,\"two\",{\"three\":3}],\"object\":{\"nested\":{\"deep\":\"yes\"}},\"emptyObject\":{},\"emptyList\":[]} /-->",
+            "output": [
+                {
+                    "blockName": "pb/types",
+                    "attrs": {
+                        "text": "value",
+                        "int": 42,
+                        "float": 1.5,
+                        "whole": 2.0,
+                        "negative": -3,
+                        "exponent": 1000.0,
+                        "yes": true,
+                        "no": false,
+                        "none": null,
+                        "list": [
+                            1,
+                            "two",
+                            {
+                                "three": 3
+                            }
+                        ],
+                        "object": {
+                            "nested": {
+                                "deep": "yes"
+                            }
+                        },
+                        "emptyObject": [],
+                        "emptyList": []
+                    },
+                    "innerBlocks": [],
+                    "innerHTML": "",
+                    "innerContent": []
+                }
+            ]
+        },
+        {
+            "name": "escaped-json",
+            "input": "<!-- wp:paragraph {\"escaped\":\"caf\\u00e9 \\u003cb\\u003e \\u0026 \\u0022quoted\\u0022 \\u002d\\u002d\\u003e\"} -->\n<p>Escaped characters in attributes.</p>\n<!-- /wp:paragraph -->",
+            "output": [
+                {
+                    "blockName": "core/paragraph",
+                    "attrs": {
+                        "escaped": "café <b> & \"quoted\" -->"
+                    },
+                    "innerBlocks": [],
+                    "innerHTML": "\n<p>Escaped characters in attributes.</p>\n",
+                    "innerContent": [
+                        "\n<p>Escaped characters in attributes.</p>\n"
+                    ]
+                }
+            ]
+        },
+        {
+            "name": "raw-unicode-json",
+            "input": "<!-- wp:paragraph {\"raw\":\"naïve 日本語 😀\"} -->\n<p>Raw unicode attributes.</p>\n<!-- /wp:paragraph -->",
+            "output": [
+                {
+                    "blockName": "core/paragraph",
+                    "attrs": {
+                        "raw": "naïve 日本語 😀"
+                    },
+                    "innerBlocks": [],
+                    "innerHTML": "\n<p>Raw unicode attributes.</p>\n",
+                    "innerContent": [
+                        "\n<p>Raw unicode attributes.</p>\n"
+                    ]
+                }
+            ]
+        },
+        {
+            "name": "mixed-raw-and-escaped-json",
+            "input": "<!-- wp:paragraph {\"escaped\":\"caf\\u00e9 \\u003cb\\u003e\",\"raw\":\"naïve 日本語\",\"slashes\":\"a\\/b \\\\ c\",\"emoji\":\"\\ud83d\\ude00\"} -->\n<p>Raw and escaped attributes together.</p>\n<!-- /wp:paragraph -->",
+            "output": [
+                {
+                    "blockName": "core/paragraph",
+                    "attrs": {
+                        "escaped": "café <b>",
+                        "raw": "naïve 日本語",
+                        "slashes": "a/b \\ c",
+                        "emoji": "😀"
+                    },
+                    "innerBlocks": [],
+                    "innerHTML": "\n<p>Raw and escaped attributes together.</p>\n",
+                    "innerContent": [
+                        "\n<p>Raw and escaped attributes together.</p>\n"
+                    ]
+                }
+            ]
+        },
+        {
+            "name": "accent-escape-json",
+            "input": "<!-- wp:paragraph {\"escaped\":\"caf\\u00e9\"} /-->",
+            "output": [
+                {
+                    "blockName": "core/paragraph",
+                    "attrs": {
+                        "escaped": "café"
+                    },
+                    "innerBlocks": [],
+                    "innerHTML": "",
+                    "innerContent": []
+                }
+            ]
+        },
+        {
+            "name": "angle-escapes-json",
+            "input": "<!-- wp:paragraph {\"escaped\":\"\\u003cb\\u003e\"} /-->",
+            "output": [
+                {
+                    "blockName": "core/paragraph",
+                    "attrs": {
+                        "escaped": "<b>"
+                    },
+                    "innerBlocks": [],
+                    "innerHTML": "",
+                    "innerContent": []
+                }
+            ]
+        },
+        {
+            "name": "ampersand-escape-json",
+            "input": "<!-- wp:paragraph {\"escaped\":\"a \\u0026 b\"} /-->",
+            "output": [
+                {
+                    "blockName": "core/paragraph",
+                    "attrs": {
+                        "escaped": "a & b"
+                    },
+                    "innerBlocks": [],
+                    "innerHTML": "",
+                    "innerContent": []
+                }
+            ]
+        },
+        {
+            "name": "unicode-quote-escape-self-closing",
+            "input": "<!-- wp:pb/note {\"text\":\"say \\u0022hello\\u0022\"} /-->",
+            "output": [
+                {
+                    "blockName": "pb/note",
+                    "attrs": {
+                        "text": "say \"hello\""
+                    },
+                    "innerBlocks": [],
+                    "innerHTML": "",
+                    "innerContent": []
+                }
+            ]
+        },
+        {
+            "name": "backslash-quote-escape-self-closing",
+            "input": "<!-- wp:pb/note {\"text\":\"say \\\"hello\\\"\"} /-->",
+            "output": [
+                {
+                    "blockName": "pb/note",
+                    "attrs": {
+                        "text": "say \"hello\""
+                    },
+                    "innerBlocks": [],
+                    "innerHTML": "",
+                    "innerContent": []
+                }
+            ]
+        },
+        {
+            "name": "comment-closer-escaped-json",
+            "input": "<!-- wp:paragraph {\"text\":\"before \\u002d\\u002d\\u003e after\"} -->\n<p>An escaped comment closer in attributes.</p>\n<!-- /wp:paragraph -->",
+            "output": [
+                {
+                    "blockName": "core/paragraph",
+                    "attrs": {
+                        "text": "before --> after"
+                    },
+                    "innerBlocks": [],
+                    "innerHTML": "\n<p>An escaped comment closer in attributes.</p>\n",
+                    "innerContent": [
+                        "\n<p>An escaped comment closer in attributes.</p>\n"
+                    ]
+                }
+            ]
+        },
+        {
+            "name": "raw-comment-closer-in-json",
+            "input": "<!-- wp:paragraph {\"text\":\"before --> after\"} -->\n<p>A raw comment closer in attributes.</p>\n<!-- /wp:paragraph -->",
+            "output": [
+                {
+                    "blockName": "core/paragraph",
+                    "attrs": {
+                        "text": "before --> after"
+                    },
+                    "innerBlocks": [],
+                    "innerHTML": "\n<p>A raw comment closer in attributes.</p>\n",
+                    "innerContent": [
+                        "\n<p>A raw comment closer in attributes.</p>\n"
+                    ]
+                }
+            ]
+        },
+        {
+            "name": "slash-escapes-json",
+            "input": "<!-- wp:paragraph {\"slashes\":\"a\\/b \\\\ c\"} -->\n<p>Slash escapes in attributes.</p>\n<!-- /wp:paragraph -->",
+            "output": [
+                {
+                    "blockName": "core/paragraph",
+                    "attrs": {
+                        "slashes": "a/b \\ c"
+                    },
+                    "innerBlocks": [],
+                    "innerHTML": "\n<p>Slash escapes in attributes.</p>\n",
+                    "innerContent": [
+                        "\n<p>Slash escapes in attributes.</p>\n"
+                    ]
+                }
+            ]
+        },
+        {
+            "name": "surrogate-pair-json",
+            "input": "<!-- wp:paragraph {\"emoji\":\"\\ud83d\\ude00\"} /-->",
+            "output": [
+                {
+                    "blockName": "core/paragraph",
+                    "attrs": {
+                        "emoji": "😀"
+                    },
+                    "innerBlocks": [],
+                    "innerHTML": "",
+                    "innerContent": []
+                }
+            ]
+        },
+        {
+            "name": "invalid-json",
+            "input": "<!-- wp:paragraph {\"align\":} -->\n<p>Broken attributes.</p>\n<!-- /wp:paragraph -->",
+            "output": [
+                {
+                    "blockName": "core/paragraph",
+                    "attrs": null,
+                    "innerBlocks": [],
+                    "innerHTML": "\n<p>Broken attributes.</p>\n",
+                    "innerContent": [
+                        "\n<p>Broken attributes.</p>\n"
+                    ]
+                }
+            ]
+        },
+        {
+            "name": "json-not-object",
+            "input": "<!-- wp:paragraph [\"a\",\"b\"] -->\n<p>Attributes are a list.</p>\n<!-- /wp:paragraph -->",
+            "output": [
+                {
+                    "blockName": null,
+                    "attrs": [],
+                    "innerBlocks": [],
+                    "innerHTML": "<!-- wp:paragraph [\"a\",\"b\"] -->\n<p>Attributes are a list.</p>\n<!-- /wp:paragraph -->",
+                    "innerContent": [
+                        "<!-- wp:paragraph [\"a\",\"b\"] -->\n<p>Attributes are a list.</p>\n<!-- /wp:paragraph -->"
+                    ]
+                }
+            ]
+        },
+        {
+            "name": "unclosed-block",
+            "input": "<!-- wp:paragraph -->\n<p>This block is never closed.</p>",
+            "output": [
+                {
+                    "blockName": "core/paragraph",
+                    "attrs": [],
+                    "innerBlocks": [],
+                    "innerHTML": "\n<p>This block is never closed.</p>",
+                    "innerContent": [
+                        "\n<p>This block is never closed.</p>"
+                    ]
+                }
+            ]
+        },
+        {
+            "name": "unclosed-outer-block",
+            "input": "<!-- wp:group -->\n<div class=\"wp-block-group\"><!-- wp:paragraph -->\n<p>The inner block is closed.</p>\n<!-- /wp:paragraph --></div>",
+            "output": [
+                {
+                    "blockName": "core/group",
+                    "attrs": [],
+                    "innerBlocks": [
+                        {
+                            "blockName": "core/paragraph",
+                            "attrs": [],
+                            "innerBlocks": [],
+                            "innerHTML": "\n<p>The inner block is closed.</p>\n",
+                            "innerContent": [
+                                "\n<p>The inner block is closed.</p>\n"
+                            ]
+                        }
+                    ],
+                    "innerHTML": "\n<div class=\"wp-block-group\"></div>",
+                    "innerContent": [
+                        "\n<div class=\"wp-block-group\">",
+                        null,
+                        "</div>"
+                    ]
+                }
+            ]
+        },
+        {
+            "name": "stray-closer",
+            "input": "<p>Before the stray closer.</p>\n<!-- /wp:paragraph -->\n<p>After the stray closer.</p>",
+            "output": [
+                {
+                    "blockName": null,
+                    "attrs": [],
+                    "innerBlocks": [],
+                    "innerHTML": "<p>Before the stray closer.</p>\n<!-- /wp:paragraph -->\n<p>After the stray closer.</p>",
+                    "innerContent": [
+                        "<p>Before the stray closer.</p>\n<!-- /wp:paragraph -->\n<p>After the stray closer.</p>"
+                    ]
+                }
+            ]
+        },
+        {
+            "name": "stray-closer-after-block",
+            "input": "<!-- wp:paragraph -->\n<p>A closed block.</p>\n<!-- /wp:paragraph -->\n<!-- /wp:paragraph -->\n<p>Trailing text.</p>",
+            "output": [
+                {
+                    "blockName": "core/paragraph",
+                    "attrs": [],
+                    "innerBlocks": [],
+                    "innerHTML": "\n<p>A closed block.</p>\n",
+                    "innerContent": [
+                        "\n<p>A closed block.</p>\n"
+                    ]
+                },
+                {
+                    "blockName": null,
+                    "attrs": [],
+                    "innerBlocks": [],
+                    "innerHTML": "\n<!-- /wp:paragraph -->\n<p>Trailing text.</p>",
+                    "innerContent": [
+                        "\n<!-- /wp:paragraph -->\n<p>Trailing text.</p>"
+                    ]
+                }
+            ]
+        },
+        {
+            "name": "stray-closer-then-block",
+            "input": "<!-- /wp:paragraph --><!-- wp:paragraph --><p>A</p><!-- /wp:paragraph -->",
+            "output": [
+                {
+                    "blockName": null,
+                    "attrs": [],
+                    "innerBlocks": [],
+                    "innerHTML": "<!-- /wp:paragraph --><!-- wp:paragraph --><p>A</p><!-- /wp:paragraph -->",
+                    "innerContent": [
+                        "<!-- /wp:paragraph --><!-- wp:paragraph --><p>A</p><!-- /wp:paragraph -->"
+                    ]
+                }
+            ]
+        },
+        {
+            "name": "closer-with-attrs",
+            "input": "<!-- wp:paragraph -->\n<p>Closed by a closer with attributes.</p>\n<!-- /wp:paragraph {\"a\":1} -->\n<p>After it.</p>",
+            "output": [
+                {
+                    "blockName": "core/paragraph",
+                    "attrs": [],
+                    "innerBlocks": [],
+                    "innerHTML": "\n<p>Closed by a closer with attributes.</p>\n",
+                    "innerContent": [
+                        "\n<p>Closed by a closer with attributes.</p>\n"
+                    ]
+                },
+                {
+                    "blockName": null,
+                    "attrs": [],
+                    "innerBlocks": [],
+                    "innerHTML": "\n<p>After it.</p>",
+                    "innerContent": [
+                        "\n<p>After it.</p>"
+                    ]
+                }
+            ]
+        },
+        {
+            "name": "mismatched-closer",
+            "input": "<!-- wp:group -->\n<div class=\"wp-block-group\"><!-- wp:paragraph -->\n<p>Closed with the wrong name.</p>\n<!-- /wp:heading --></div>\n<!-- /wp:group -->",
+            "output": [
+                {
+                    "blockName": "core/group",
+                    "attrs": [],
+                    "innerBlocks": [
+                        {
+                            "blockName": "core/paragraph",
+                            "attrs": [],
+                            "innerBlocks": [],
+                            "innerHTML": "\n<p>Closed with the wrong name.</p>\n",
+                            "innerContent": [
+                                "\n<p>Closed with the wrong name.</p>\n"
+                            ]
+                        }
+                    ],
+                    "innerHTML": "\n<div class=\"wp-block-group\"></div>\n",
+                    "innerContent": [
+                        "\n<div class=\"wp-block-group\">",
+                        null,
+                        "</div>\n"
+                    ]
+                }
+            ]
+        },
+        {
+            "name": "core-block-ref",
+            "input": "<!-- wp:paragraph -->\n<p>Before the reference.</p>\n<!-- /wp:paragraph -->\n\n<!-- wp:block {\"ref\":123} /-->",
+            "output": [
+                {
+                    "blockName": "core/paragraph",
+                    "attrs": [],
+                    "innerBlocks": [],
+                    "innerHTML": "\n<p>Before the reference.</p>\n",
+                    "innerContent": [
+                        "\n<p>Before the reference.</p>\n"
+                    ]
+                },
+                {
+                    "blockName": null,
+                    "attrs": [],
+                    "innerBlocks": [],
+                    "innerHTML": "\n\n",
+                    "innerContent": [
+                        "\n\n"
+                    ]
+                },
+                {
+                    "blockName": "core/block",
+                    "attrs": {
+                        "ref": 123
+                    },
+                    "innerBlocks": [],
+                    "innerHTML": "",
+                    "innerContent": []
+                }
+            ]
+        },
+        {
+            "name": "acf-block",
+            "input": "<!-- wp:acf/pb-testimonial {\"name\":\"acf/pb-testimonial\",\"data\":{\"pb_quote\":\"A short placeholder quote.\",\"_pb_quote\":\"field_pb_quote\",\"pb_person\":\"PB Person\",\"_pb_person\":\"field_pb_person\"},\"mode\":\"preview\"} /-->",
+            "output": [
+                {
+                    "blockName": "acf/pb-testimonial",
+                    "attrs": {
+                        "name": "acf/pb-testimonial",
+                        "data": {
+                            "pb_quote": "A short placeholder quote.",
+                            "_pb_quote": "field_pb_quote",
+                            "pb_person": "PB Person",
+                            "_pb_person": "field_pb_person"
+                        },
+                        "mode": "preview"
+                    },
+                    "innerBlocks": [],
+                    "innerHTML": "",
+                    "innerContent": []
+                }
+            ]
+        },
+        {
+            "name": "non-block-comments",
+            "input": "<!-- a plain comment -->\n<!--wp:paragraph-->\n<p>No spaces inside the delimiters.</p>\n<!--/wp:paragraph-->\n<!-- wp:Paragraph -->\n<p>Upper-case name.</p>\n<!-- /wp:Paragraph -->\n<!-- wp:2col -->\n<p>Name starts with a digit.</p>\n<!-- /wp:2col -->",
+            "output": [
+                {
+                    "blockName": null,
+                    "attrs": [],
+                    "innerBlocks": [],
+                    "innerHTML": "<!-- a plain comment -->\n<!--wp:paragraph-->\n<p>No spaces inside the delimiters.</p>\n<!--/wp:paragraph-->\n<!-- wp:Paragraph -->\n<p>Upper-case name.</p>\n<!-- /wp:Paragraph -->\n<!-- wp:2col -->\n<p>Name starts with a digit.</p>\n<!-- /wp:2col -->",
+                    "innerContent": [
+                        "<!-- a plain comment -->\n<!--wp:paragraph-->\n<p>No spaces inside the delimiters.</p>\n<!--/wp:paragraph-->\n<!-- wp:Paragraph -->\n<p>Upper-case name.</p>\n<!-- /wp:Paragraph -->\n<!-- wp:2col -->\n<p>Name starts with a digit.</p>\n<!-- /wp:2col -->"
+                    ]
+                }
+            ]
+        },
+        {
+            "name": "extra-whitespace",
+            "input": "<!--   wp:paragraph    {\"dropCap\":true}   -->\n<p>Extra spaces in the delimiters.</p>\n<!--   /wp:paragraph   -->",
+            "output": [
+                {
+                    "blockName": "core/paragraph",
+                    "attrs": {
+                        "dropCap": true
+                    },
+                    "innerBlocks": [],
+                    "innerHTML": "\n<p>Extra spaces in the delimiters.</p>\n",
+                    "innerContent": [
+                        "\n<p>Extra spaces in the delimiters.</p>\n"
+                    ]
+                }
+            ]
+        }
+    ]
+}

@@ -20,7 +20,7 @@ Posts, pages, meta, taxonomies, users, comments, menus and WooCommerce (includin
 
 ---
 
-> **Status:** beta. 2.0.0 (Laravel 9–13) is in beta; see the [changelog](CHANGELOG.md). Try it and [tell us how it went](https://github.com/stallyons/pressbridge/issues/new/choose).
+> **Status:** stable. 2.0.0 supports Laravel 9–13 on PHP 8.0–8.5; see the [changelog](CHANGELOG.md). Using it? [Tell us how it went](https://github.com/stallyons/pressbridge/issues/new/choose).
 
 ## Why PressBridge?
 
@@ -31,8 +31,9 @@ Posts, pages, meta, taxonomies, users, comments, menus and WooCommerce (includin
 | Laravel 13 | ❌ | ✅ |
 | WordPress 6.8+ password logins (`$wp$2y$`) | ❌ ([#655](https://github.com/corcel/corcel/issues/655)) | ✅ |
 | WooCommerce HPOS orders | ❌ | ✅ |
-| ACF fields | separate package, last released 2020 | planned for 2.1; [simple fields readable now](#using-acf-before-21) |
+| ACF fields | separate package, last released 2020 | ACF (free) built in, [typed values](#acf) |
 | Application-password API auth | ❌ | ✅ |
+| Rendering block content (`$post->rendered_content`) | ❌ ([#398](https://github.com/corcel/corcel/issues/398), [#530](https://github.com/corcel/corcel/issues/530)) | ✅ [blocks, ACF blocks, reusable blocks](docs/guide/content.md) |
 | `deleteMeta`, `orderByMeta`, meta casts | ❌ | ✅ |
 | Roles and capabilities | ❌ | ✅ |
 | Same class and method names as Corcel | | ✅ [switch in minutes](docs/moving-from-corcel.md) |
@@ -44,8 +45,6 @@ PressBridge 2.x needs PHP 8.0 or later and Laravel 9 to 13 (or no framework at a
 ```bash
 composer require stallyons/pressbridge
 ```
-
-While 2.0.0 is in beta, ask for the beta explicitly: `composer require stallyons/pressbridge:^2.0@beta`.
 
 **Laravel:** the service provider is discovered automatically. Publishing the config is optional; every key you leave out keeps its default:
 
@@ -68,7 +67,7 @@ echo Post::published()->count();
 
 These steps take a new Laravel app to a page that lists your WordPress posts. They need nothing but the app and your WordPress database.
 
-**1. Install the package** in your Laravel app (add `:^2.0@beta` during the beta). There is no config to publish for this:
+**1. Install the package** in your Laravel app. There is no config to publish for this:
 
 ```bash
 composer require stallyons/pressbridge
@@ -147,6 +146,16 @@ Each area has its own page in the [guide](docs/README.md).
 Post::compose()->title('Hello')->content('<p>Body</p>')->terms('category', ['News'], create: true)->status('publish')->save();
 ```
 
+**[Content and blocks](docs/guide/content.md):** `$post->rendered_content` gives HTML ready to display: blocks rendered, shortcodes processed and paragraphs added to classic posts, in a pipeline you can reorder. Dynamic and ACF blocks render through renderers you register.
+
+```php
+use Stallyons\PressBridge\Blocks\Blocks;
+
+echo $post->rendered_content;
+
+Blocks::registerRenderer('acf/*', App\Blocks\AcfBlocks::class);   // reads $block->attrs['data']
+```
+
 **[Meta](docs/guide/meta.md):** read meta as properties, write it the way WordPress stores it, cast it, alias it, eager-load it and query it with operators and casts.
 
 ```php
@@ -191,12 +200,14 @@ Auth::attempt(['email' => 'jane@example.com', 'password' => 'secret']); // any W
 $user->hasCapability('edit_others_posts');
 ```
 
-**[WooCommerce](docs/guide/woocommerce.md):** products, variations, orders on HPOS or classic storage with the same code, items, coupons and customers.
+**[WooCommerce](docs/guide/woocommerce.md):** products, variations, fast product filters (price, stock, on sale) through WooCommerce's lookup table, orders on HPOS or classic storage with the same code, items, coupons and customers.
 
 ```php
 use Stallyons\PressBridge\WooCommerce\Model\Order;
+use Stallyons\PressBridge\WooCommerce\Model\Product;
 
 Order::completed()->withDetails()->latest()->paginate(20); // storage detected per store
+Product::published()->priceBetween(10, 50)->inStock()->onSale()->get();
 ```
 
 **[Options and menus](docs/guide/options-and-menus.md):** site options, and menus as the nested tree visitors see.
@@ -212,17 +223,22 @@ Menu::location('header')->first()?->tree();
 Post::on('wordpress_blog')->published()->get();
 ```
 
-## Using ACF before 2.1
+## ACF
 
-Full ACF support arrives in 2.1. Until then, ACF (free) keeps each field's value in post, term or user meta under the field's name (with a `_name` row holding the field key), so simple fields read through the meta API:
+ACF (free) fields are built in: `$model->acf->field_name` returns the value typed by its field definition, on posts, terms, users and comments, with the same class names `corcel/acf` used.
 
 ```php
-$post->meta->subtitle;      // "My subtitle": text, textarea, email, URL, select, radio
-$post->getMeta('subtitle'); // the same
-$term->meta->color;         // term and user fields work the same way
+$post->acf->subtitle;                         // "A short subtitle"
+$post->acf->hero?->url;                       // an image field: Field\Image
+$post->acf->related;                          // a relationship: Collection of posts
+$post->acf->event_date;                       // Carbon, or null when empty
+$user->acf->twitter;
+
+Post::with('meta')->get();                    // then ->acf on each post: no extra meta queries
+Post::whereAcf('related', 'contains', 42)->get();
 ```
 
-Values come back raw, as ACF stores them, not formatted: a number as a string (`"42"`), true/false as `"1"` or `"0"`, an image or post object as an ID (`"37"`), a relationship, checkbox or multiple select as an array of strings (`["39", "6"]`), a date as `"20260115"`, and a group's sub fields under `groupname_subfieldname`. ACF Pro fields (repeaters, flexible content, galleries) are not covered before 2.1.
+Definitions come from the database, from your `acf-json` folders and from groups registered in PHP. ACF Pro types (repeater, flexible content, clone, gallery and options pages) are not supported yet and return their raw stored values. See [ACF fields](docs/guide/acf.md) for every type, querying, custom types and the limits.
 
 ## Compatibility
 
@@ -245,12 +261,12 @@ Laravel 9 and 10 no longer get upstream security fixes either, and recent Compos
 |---|---|
 | WordPress | 4.4 → 7.1 |
 | WooCommerce | 3.9 and 11.3 with orders as posts; 11.3 with HPOS (the default for new stores since 8.2) |
-| ACF | 6.8 (free) as raw meta, see [Using ACF before 2.1](#using-acf-before-21); full support planned for 2.1 |
+| ACF | 6.8 (free); ACF Pro field types not supported yet (raw values) |
 | Databases | MySQL 5.7 / 8.4, MariaDB 10.11 / 11 |
 
 ## Coming from Corcel?
 
-Read **[Moving from Corcel](docs/moving-from-corcel.md)**. It's mostly a find-and-replace of `Corcel\` with `Stallyons\PressBridge\`. Or keep your `Corcel\` imports: remove Corcel, publish `config/pressbridge.php`, copy your `connection` from `config/corcel.php` into it, and turn on the aliases:
+Read **[Moving from Corcel](docs/moving-from-corcel.md)**. `php artisan pressbridge:from-corcel --dry-run` lists every Corcel reference in your app, and running it without `--dry-run` rewrites the safe ones and tells you what to change by hand. Or keep your `Corcel\` imports: publish `config/pressbridge.php`, copy your `connection` from `config/corcel.php` into it, turn on the aliases, then delete `config/corcel.php` and remove Corcel:
 
 ```php
 // config/pressbridge.php
@@ -277,9 +293,9 @@ See [Doctor](docs/guide/doctor.md) for every check and how to run it without Lar
 
 | Version | Scope |
 |---|---|
-| 2.0 | Core models, every password format, application passwords, WooCommerce including HPOS, roles, menus |
-| 2.1 | ACF built in, Gutenberg block rendering, `rendered_content`, `pressbridge:from-corcel` |
-| 2.2 | Multisite, WooCommerce product writes |
+| 2.0 | Core models, every password format, application passwords, WooCommerce including HPOS, ACF (free), roles, menus, block rendering, `rendered_content` and `pressbridge:from-corcel` |
+| 2.1 | Multisite, WooCommerce product writes |
+| Later | ACF Pro field types (repeater, flexible content, clone, gallery, options page) |
 | 1.0 | Legacy line for Laravel 5.1 – 8 |
 
 ## Testing
@@ -319,7 +335,7 @@ Benchmarks run on one CI cell; the round-trip runs as its own job (4.4, 5.9, 6.8
 ## Getting help
 
 - **How do I…?** The [guide](docs/README.md) covers each area in depth.
-- **Something broken or missing?** [Open an issue](https://github.com/stallyons/pressbridge/issues/new/choose) (bug report, feature request or beta feedback). Paste the output of `php artisan pressbridge:doctor`.
+- **Something broken or missing?** [Open an issue](https://github.com/stallyons/pressbridge/issues/new/choose) (bug report, feature request or feedback). Paste the output of `php artisan pressbridge:doctor`.
 - **Security problem?** Report it privately; see [Security](#security).
 
 ## Contributing

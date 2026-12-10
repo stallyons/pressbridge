@@ -1,0 +1,60 @@
+{
+    "wordpress": "7.1.5",
+    "samples": [
+        {
+            "name": "heading",
+            "input": "<!-- wp:heading -->\n<h2 class=\"wp-block-heading\">Section title</h2>\n<!-- /wp:heading -->",
+            "output": "\n<h2 class=\"wp-block-heading\">Section title</h2>\n"
+        },
+        {
+            "name": "heading-level",
+            "input": "<!-- wp:heading {\"level\":4} -->\n<h4 class=\"wp-block-heading\">Smaller title</h4>\n<!-- /wp:heading -->",
+            "output": "\n<h4 class=\"wp-block-heading\">Smaller title</h4>\n"
+        },
+        {
+            "name": "list",
+            "input": "<!-- wp:list -->\n<ul class=\"wp-block-list\"><!-- wp:list-item -->\n<li>First item</li>\n<!-- /wp:list-item -->\n\n<!-- wp:list-item -->\n<li>Second item</li>\n<!-- /wp:list-item --></ul>\n<!-- /wp:list -->",
+            "output": "\n<ul class=\"wp-block-list\">\n<li>First item</li>\n\n\n\n<li>Second item</li>\n</ul>\n"
+        },
+        {
+            "name": "ordered-list",
+            "input": "<!-- wp:list {\"ordered\":true} -->\n<ol class=\"wp-block-list\"><!-- wp:list-item -->\n<li>Step one</li>\n<!-- /wp:list-item -->\n\n<!-- wp:list-item -->\n<li>Step two</li>\n<!-- /wp:list-item --></ol>\n<!-- /wp:list -->",
+            "output": "\n<ol class=\"wp-block-list\">\n<li>Step one</li>\n\n\n\n<li>Step two</li>\n</ol>\n"
+        },
+        {
+            "name": "nested-list",
+            "input": "<!-- wp:list -->\n<ul class=\"wp-block-list\"><!-- wp:list-item -->\n<li>Outer item<!-- wp:list -->\n<ul class=\"wp-block-list\"><!-- wp:list-item -->\n<li>Inner item</li>\n<!-- /wp:list-item --></ul>\n<!-- /wp:list --></li>\n<!-- /wp:list-item --></ul>\n<!-- /wp:list -->",
+            "output": "\n<ul class=\"wp-block-list\">\n<li>Outer item\n<ul class=\"wp-block-list\">\n<li>Inner item</li>\n</ul>\n</li>\n</ul>\n"
+        },
+        {
+            "name": "preformatted",
+            "input": "<!-- wp:preformatted -->\n<pre class=\"wp-block-preformatted\">Line one\n  Line two\n\nLine four</pre>\n<!-- /wp:preformatted -->",
+            "output": "\n<pre class=\"wp-block-preformatted\">Line one\n  Line two\n\nLine four</pre>\n"
+        },
+        {
+            "name": "code",
+            "input": "<!-- wp:code -->\n<pre class=\"wp-block-code\"><code>echo 'placeholder';\n\nexit;</code></pre>\n<!-- /wp:code -->",
+            "output": "\n<pre class=\"wp-block-code\"><code>echo 'placeholder';\n\nexit;</code></pre>\n"
+        },
+        {
+            "name": "separator",
+            "input": "<!-- wp:separator -->\n<hr class=\"wp-block-separator has-alpha-channel-opacity\"/>\n<!-- /wp:separator -->",
+            "output": "\n<hr class=\"wp-block-separator has-alpha-channel-opacity\"/>\n"
+        },
+        {
+            "name": "html",
+            "input": "<!-- wp:html -->\n<div class=\"pb-custom\">Custom <b>HTML</b>\n\nwith a blank line</div>\n<!-- /wp:html -->",
+            "output": "\n<div class=\"pb-custom\">Custom <b>HTML</b>\n\nwith a blank line</div>\n"
+        },
+        {
+            "name": "freeform-only",
+            "input": "<p>Classic HTML without block comments.</p>\n\nA loose line.",
+            "output": "<p>Classic HTML without block comments.</p>\n\nA loose line."
+        },
+        {
+            "name": "mixed-document",
+            "input": "Loose text before the blocks.\n\n<!-- wp:heading -->\n<h2 class=\"wp-block-heading\">Mixed document</h2>\n<!-- /wp:heading -->\n\n<!-- wp:html -->\n<p>A paragraph written as an HTML block.</p>\n<!-- /wp:html -->\n\n<p>Loose HTML between blocks.</p>\n\n<!-- wp:separator -->\n<hr class=\"wp-block-separator has-alpha-channel-opacity\"/>\n<!-- /wp:separator -->\n\n<!-- wp:list -->\n<ul class=\"wp-block-list\"><!-- wp:list-item -->\n<li>A listed line</li>\n<!-- /wp:list-item --></ul>\n<!-- /wp:list -->\nLoose text after the blocks.",
+            "output": "Loose text before the blocks.\n\n\n<h2 class=\"wp-block-heading\">Mixed document</h2>\n\n\n\n<p>A paragraph written as an HTML block.</p>\n\n\n<p>Loose HTML between blocks.</p>\n\n\n<hr class=\"wp-block-separator has-alpha-channel-opacity\"/>\n\n\n\n<ul class=\"wp-block-list\">\n<li>A listed line</li>\n</ul>\n\nLoose text after the blocks."
+        }
+    ]
+}

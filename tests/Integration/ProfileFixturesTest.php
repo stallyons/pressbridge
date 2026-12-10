@@ -7,6 +7,8 @@ namespace Stallyons\PressBridge\Tests\Integration;
 use PDO;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
+use Stallyons\PressBridge\Database;
+use Stallyons\PressBridge\Model\Post;
 
 /**
  * Proof that the profile fixtures (tests/fixtures/build/profiles.json) hold
@@ -740,5 +742,173 @@ class ProfileFixturesTest extends IntegrationTestCase
             $this->assertNotSame([], $database, "{$label}: {$key} has fields");
             $this->assertSame($expected, $database, "{$label}: {$key} JSON fields = database fields");
         }
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function contentLabels(): array
+    {
+        return self::labelsWith('content');
+    }
+
+    /**
+     * The block posts load through the models, and the reusable block they
+     * refer to is the wp_block the manifest names.
+     *
+     * @dataProvider contentLabels
+     */
+    #[DataProvider('contentLabels')]
+    public function test_content_posts_load_through_the_models(string $label): void
+    {
+        $fixture = $this->fixture($label);
+        $content = $fixture->manifest()['content'];
+        $this->assertIsArray($content);
+        $this->assertIsArray($content['post_ids']);
+
+        Database::reset();
+        Database::connect($this->connectionParams($fixture));
+
+        try {
+            $blocks = Post::query()->where('post_name', 'pb-blocks')->first();
+            $this->assertInstanceOf(Post::class, $blocks, "{$label}: pb-blocks");
+            $this->assertSame($content['post_ids']['pb-blocks'], $blocks->ID);
+            $this->assertStringContainsString('<!-- wp:block {"ref":'.$content['reusable_block_id'].'} /-->', (string) $blocks->post_content);
+
+            $reusable = Post::query()->find($content['reusable_block_id']);
+            $this->assertInstanceOf(Post::class, $reusable, "{$label}: reusable block");
+            $this->assertSame('wp_block', $reusable->post_type);
+            $this->assertSame('pb-reusable', $reusable->post_name);
+
+            foreach ($content['post_ids'] as $slug => $id) {
+                $this->assertIsInt($id, "{$label}: {$slug} id");
+                $this->assertSame($slug, Post::query()->find($id)?->post_name, "{$label}: {$slug}");
+            }
+        } finally {
+            Database::reset();
+        }
+    }
+
+    /**
+     * The recorded path lookups and excerpts load, and every path lookup
+     * names a seeded path item of the manifest (or nothing).
+     *
+     * @dataProvider contentLabels
+     */
+    #[DataProvider('contentLabels')]
+    public function test_content_paths_and_excerpts_are_recorded(string $label): void
+    {
+        $content = $this->fixture($label)->manifest()['content'];
+        $this->assertIsArray($content);
+        $this->assertIsArray($content['path_ids'] ?? null, "{$label}: path_ids");
+        $pathIds = array_values($content['path_ids']);
+
+        $paths = $this->contentSamples('paths.json');
+        $this->assertGreaterThanOrEqual(14, count($paths), 'paths.json samples');
+        $this->assertSameSize($paths, array_unique(array_column($paths, 'name')), 'paths.json sample names are unique');
+
+        foreach ($paths as $sample) {
+            $this->assertIsString($sample['name']);
+            $this->assertIsString($sample['path'], "{$sample['name']}: path");
+            $this->assertIsString($sample['type'], "{$sample['name']}: type");
+            $this->assertArrayHasKey('expected_id', $sample, $sample['name']);
+
+            if ($sample['expected_id'] !== null) {
+                $this->assertContains($sample['expected_id'], $pathIds, "{$sample['name']}: a manifest path item");
+            }
+        }
+
+        $excerpts = $this->contentSamples('excerpts.json');
+        $this->assertGreaterThanOrEqual(11, count($excerpts), 'excerpts.json samples');
+        $this->assertSameSize($excerpts, array_unique(array_column($excerpts, 'name')), 'excerpts.json sample names are unique');
+        $registered = $this->contentData('excerpts.json')['registered_shortcodes'] ?? null;
+        $this->assertIsArray($registered, 'excerpts.json registered_shortcodes');
+        $this->assertContains('pb_excerpt_box', $registered, 'excerpts.json registered_shortcodes');
+
+        foreach ($registered as $tag) {
+            $this->assertIsString($tag, 'excerpts.json registered shortcode');
+        }
+
+        foreach ($excerpts as $sample) {
+            $this->assertIsString($sample['name']);
+            $this->assertIsString($sample['post_content'], "{$sample['name']}: post_content");
+            $this->assertIsString($sample['post_excerpt'], "{$sample['name']}: post_excerpt");
+            $this->assertIsInt($sample['length'], "{$sample['name']}: length");
+            $this->assertIsString($sample['output'], "{$sample['name']}: output");
+
+            if (array_key_exists('divergent', $sample)) {
+                $this->assertIsString($sample['divergent'], "{$sample['name']}: divergent reason");
+            }
+        }
+    }
+
+    /**
+     * The recorded password posts are in the fixture with the stored value
+     * the recording names, and hasPassword() gives WordPress's answer.
+     *
+     * @dataProvider contentLabels
+     */
+    #[DataProvider('contentLabels')]
+    public function test_content_password_posts_match_the_recording(string $label): void
+    {
+        $fixture = $this->fixture($label);
+        $content = $fixture->manifest()['content'];
+        $this->assertIsArray($content);
+
+        $samples = $this->contentSamples('passwords.json');
+        $this->assertSame(['none', 'zero', 'abc'], array_column($samples, 'name'));
+
+        Database::reset();
+        Database::connect($this->connectionParams($fixture));
+
+        try {
+            foreach ($samples as $sample) {
+                $this->assertIsString($sample['slug'], "{$sample['name']}: slug");
+                $this->assertIsString($sample['stored'], "{$sample['name']}: stored");
+                $this->assertIsBool($sample['required'], "{$sample['name']}: required");
+
+                $post = Post::query()->find($content['post_ids'][$sample['slug']] ?? null);
+                $this->assertInstanceOf(Post::class, $post, "{$label}: {$sample['slug']}");
+                $this->assertSame($sample['stored'], $post->getAttribute('post_password'), "{$label}: {$sample['slug']} post_password");
+                $this->assertSame($sample['required'], $post->hasPassword(), "{$label}: {$sample['slug']} hasPassword()");
+            }
+        } finally {
+            Database::reset();
+        }
+    }
+
+    /**
+     * The samples of a recorded file in tests/fixtures/content.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function contentSamples(string $file): array
+    {
+        $data = $this->contentData($file);
+        $this->assertIsArray($data['samples'] ?? null, "{$file}: samples");
+
+        /** @var list<array<string, mixed>> $samples */
+        $samples = $data['samples'];
+
+        return $samples;
+    }
+
+    /**
+     * A recorded file in tests/fixtures/content, decoded.
+     *
+     * @return array<string, mixed>
+     */
+    private function contentData(string $file): array
+    {
+        $path = dirname(__DIR__).'/fixtures/content/'.$file;
+        $this->assertFileExists($path);
+        $text = (string) file_get_contents($path);
+        $this->assertStringNotContainsString("\r", $text, "{$file}: LF line endings");
+        $data = json_decode($text, true);
+        $this->assertIsArray($data, "{$file}: valid JSON");
+        $this->assertIsString($data['wordpress'] ?? null, "{$file}: WordPress version");
+
+        /** @var array<string, mixed> $data */
+        return $data;
     }
 }

@@ -14,6 +14,8 @@ use Mockery\MockInterface;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\PreserveGlobalState;
 use PHPUnit\Framework\Attributes\RunInSeparateProcess;
+use ReflectionClass;
+use Stallyons\PressBridge\Acf\AdvancedCustomFields;
 use Stallyons\PressBridge\Compat\CorcelAliases;
 use Stallyons\PressBridge\Laravel\PressBridgeServiceProvider;
 use Stallyons\PressBridge\Model\Post;
@@ -82,6 +84,9 @@ class CorcelAliasesProviderTest extends TestCase
 
         $this->assertInstanceOf(Post::class, new \Corcel\Model\Post);
         $this->assertTrue(trait_exists('Corcel\Concerns\MetaFields'));
+        $this->assertTrue(class_exists('Corcel\Acf\AdvancedCustomFields'));
+        $this->assertSame(AdvancedCustomFields::class, (new ReflectionClass('Corcel\Acf\AdvancedCustomFields'))->getName());
+        $this->assertTrue(trait_exists('Corcel\Concerns\AdvancedCustomFields'));
         $this->assertSame([], self::$warnings);
     }
 

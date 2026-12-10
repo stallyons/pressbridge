@@ -6,6 +6,7 @@ namespace Stallyons\PressBridge\Model;
 
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Stallyons\PressBridge\Concerns\AdvancedCustomFields;
 use Stallyons\PressBridge\Concerns\MetaFields;
 use Stallyons\PressBridge\Model;
 use Stallyons\PressBridge\Model\Meta\MetaCollection;
@@ -27,6 +28,7 @@ use Stallyons\PressBridge\Model\Meta\TermMeta;
  */
 class Term extends Model
 {
+    use AdvancedCustomFields;
     use MetaFields;
 
     protected $table = 'terms';

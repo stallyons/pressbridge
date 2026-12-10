@@ -74,12 +74,16 @@ return [
         'allow' => [],
     ],
 
-    // Reserved for 2.1 (ACF); not read yet.
+    // ACF fields ($post->acf->field_name on posts, terms, users and comments).
     'acf' => [
-        // From 2.1: makes the ACF field reader available on models.
+        // Turns the reader on. When false, reading $model->acf throws
+        // Stallyons\PressBridge\Acf\Exception\AcfDisabled.
         'enabled' => true,
 
-        // From 2.1: folders holding ACF local JSON field-group files.
+        // Folders of ACF local JSON (the acf-json folder of your theme or
+        // plugin). Field definitions are read from the database first, then
+        // from these folders. A file can hold one field group or, as ACF's
+        // export does, a list of them.
         'json_paths' => [],
     ],
 
@@ -89,18 +93,35 @@ return [
         // (option woocommerce_custom_orders_table_enabled) and notices a
         // change within five minutes.
         'order_storage' => 'auto',
+
+        // Product filters (priceBetween, inStock, stockStatus, onSale) read
+        // WooCommerce's product lookup table when the site has it
+        // (WooCommerce 3.6+). It holds what WooCommerce saved with each
+        // product, so a scheduled sale shows as it was at that save. false
+        // reads the product meta, which applies sale dates at query time.
+        'lookup_table' => true,
     ],
 
-    // Reserved for 2.1 (block rendering); not read yet.
     'blocks' => [
-        // From 2.1: your own block renderers, for example
-        // 'core/latest-posts' => App\Blocks\LatestPosts::class.
+        // Your own block renderers, by block name or namespace: a class
+        // implementing Stallyons\PressBridge\Blocks\BlockRenderer, a
+        // 'Class::method' string or a closure, for example
+        // 'core/latest-posts' => App\Blocks\LatestPosts::class or
+        // 'acf/*' => App\Blocks\AcfBlocks::class. Use class names: closures
+        // break config:cache. Renderers registered with
+        // Blocks::registerRenderer() win for the same name.
         'renderers' => [],
     ],
 
-    // Reserved for 2.1 (rendered content); not read yet.
     'content' => [
-        // From 2.1: the steps used to build rendered post content, in order.
+        // The steps that build $post->rendered_content, in order: 'blocks',
+        // 'shortcodes' (its output is kept away from a later 'autop'),
+        // 'autop' (skipped for block content), a class implementing
+        // Stallyons\PressBridge\Content\ContentStep, or a closure taking
+        // (string $html, Model $post). Use class names: closures break
+        // config:cache. WordPress adds paragraphs before it runs shortcodes:
+        // ['blocks', 'autop', 'shortcodes'] runs its order, without its
+        // paragraph repair around shortcodes.
         'pipeline' => ['blocks', 'shortcodes', 'autop'],
     ],
 

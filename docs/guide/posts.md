@@ -36,6 +36,73 @@ Post::newest()->get();                          // also oldest()
 
 The category and author filters (`inCategories()`, `byAuthors()`...) are in [Taxonomies](taxonomies.md#category-trees-term-queries-and-post-filters), and the meta queries in [Meta](meta.md).
 
+## Finding a page by path
+
+`findByPath()` turns a URL path into the page WordPress would serve for it, or `null`:
+
+```php
+use Stallyons\PressBridge\Model\Page;
+use Stallyons\PressBridge\Model\Post;
+
+$page = Page::findByPath('about/team');           // the "team" page under the top-level "about" page
+$page = Page::published()->findByPath('about');   // scopes chained before it narrow the result
+$post = Post::findByPath('hello-world', 'post');  // another post type: pass it as the second argument
+```
+
+It follows what WordPress does with the same path:
+
+- The walk starts at a top-level page, and each segment must be a child of the page before it. `team` on its own, or `other/team`, finds nothing when "team" lives under "about". Pages that share a slug are told apart by their parents.
+- Slashes at the start and end are ignored (`/about/team/`), but an empty segment in the middle (`about//team`) finds nothing. Neither does a path of more than 64 segments.
+- Letters match in any case (`About/TEAM` finds `about/team`). Non-Latin slugs are stored percent-encoded, and the raw form (`صفحة`) and the upper- and lowercase encoded forms all find the page. Accents are not folded: WordPress stores `café` as `cafe`, so only `cafe` finds it.
+- There is no status filter: drafts, private, trashed and auto-draft pages are found. A page trashed in the WordPress admin has its slug renamed to `<slug>__trashed`, so its old path no longer finds it.
+- The post type is the second argument when given (a string or a list), otherwise the class's own type (`Page`: `page`), otherwise `page`. `type()` called earlier is not read. On a class with a fixed type, asking for another type throws `InvalidArgumentException`: use `Post::findByPath($path, 'post')`, not `Page::findByPath($path, 'post')`.
+
+Scopes (your model's global scopes too) and columns chained before it apply to the page the path leads to, not to its parents; a limit or offset is ignored: `Page::published()->findByPath('shop/cart')` finds a published "cart" page under a draft "shop" page, and finds nothing when "cart" itself is a draft. It runs two queries (one to walk the path, one to load the page), plus any eager loads, on the model's connection and table prefix. If one path leads to several posts (data written outside WordPress), the lowest ID that passes the scopes wins.
+
+## Excerpts
+
+`$post->excerpt()` gives the excerpt WordPress shows for a post. `$post->excerpt` (the property) still reads the raw `post_excerpt` column, as in Corcel.
+
+```php
+$post->excerpt();                 // up to 55 words, then " [&hellip;]"
+$post->excerpt(20);               // up to 20 words
+$post->excerpt(20, '&hellip;');   // another "more" string
+$post->excerpt;                   // the post_excerpt column, unchanged
+```
+
+- A password-protected post (see [Password-protected posts](#password-protected-posts) for how that is decided) gives `''`, with or without a manual excerpt. WordPress shows a translated placeholder sentence there instead; print your own if you want one. As with `hasPassword()`, a saved post loaded without the `post_password` column throws a `LogicException`.
+- A manual excerpt (a non-empty `post_excerpt`) is returned exactly as written: not cut, not stripped of HTML.
+- Otherwise the excerpt is made from `post_content`. Only the first page of a multi-page post (the text before the first `<!--nextpage-->`, classic or Page Break block) is used, even when it is shorter than the word limit, and only the text before a `<!--more-->` tag. Bytes that are not valid UTF-8 are replaced first (with mbstring's substitute character), so legacy content never throws. HTML tags are removed (the contents of `<script>` and `<style>` too), and entities such as `&amp;` and `&nbsp;` stay as written. The text is cut to the number of words you ask for, and the "more" string is added only when words were cut; content with no text left gives `''`.
+- Words are separated by spaces, tabs and line breaks, so a multibyte character is never cut in half and `&nbsp;` does not split a word. Languages written without spaces between words count a whole run of text as one word.
+- Blocks: the text of paragraphs, headings, quotes (with their citation), pullquotes, tables, preformatted text, verse, Media & Text and Custom HTML blocks is kept, including inside groups and columns. Every other block is dropped with everything inside it: lists, code, buttons, details, covers, images (captions too), separators, spacers, dynamic blocks such as Latest Posts, Shortcode blocks (even when the shortcode is unknown) and block types from plugins or themes. This matches what WordPress does for each of these blocks. As in WordPress, text in neighbouring tags with no space between them runs together: a table row reads `Cell oneCell two`.
+- Shortcodes are removed, never run, together with the text they enclose, when they are registered: the ones you have handlers for (see [Shortcodes](#shortcodes)), plus WordPress's own `audio`, `caption`, `embed`, `gallery`, `playlist`, `video` and `wp_caption`. A shortcode with no handler stays in the excerpt as written. **The catch:** a shortcode that only a WordPress plugin knows about (a form or slider plugin, for example) is removed by WordPress but stays in a PressBridge excerpt, unless you register a handler for it in PressBridge.
+- It is a fixed process: it ignores the `content.pipeline` config and the block renderers you register, so the same post always gives the same excerpt. It does not run WordPress filters, so a plugin that changes excerpts on the site is not reflected, and neither are WordPress's display filters: straight quotes and dashes are not turned into typographic ones.
+- `$words` below 1 throws `InvalidArgumentException`.
+- Each call parses the post again. For long listings of posts with heavy content (many blocks or shortcodes), cache the excerpts, for example with `Cache::remember()` keyed on the post ID and `post_modified`.
+- Limits:
+  - A kept block that holds a dropped one keeps only its own text: an image inside a quote, for example, gives the quote's text and no caption. WordPress was not recorded for this case.
+  - A shortcode escaped with double brackets (`[[gallery]]`) is not unescaped: it is treated like any other bracketed text. `$post->content` behaves the same way.
+  - Content that mentions none of the registered shortcode names is never parsed for shortcodes, so it stays fast however many brackets it has. Content packed with registered shortcodes is slower, because parsing time grows with the square of their number: about 0.6 s for 16 KB of back-to-back registered shortcodes and about 8 s for 64 KB. `$post->content` has the same cost.
+
+Every recorded sample matches WordPress 7.1.5 exactly; none is marked as differing.
+
+## Password-protected posts
+
+WordPress stores a post's password in plain text in `post_password`. Check what a visitor typed against it:
+
+```php
+if ($post->hasPassword() && ! $post->checkPassword($request->string('password')->toString())) {
+    abort(403);
+}
+```
+
+- `hasPassword()` gives the answer WordPress gives: true when `post_password` holds a password. A stored `"0"` is no password, as WordPress treats it, so that post is shown to everyone.
+- `checkPassword($plain)` compares in constant time and is case-sensitive, with no trimming. It returns `false` for a post without a password, whatever you pass, so call `hasPassword()` first to decide whether to ask at all.
+- A saved post loaded without the column (`Post::select('ID', 'post_content')->find($id)`) makes both methods throw a `LogicException` instead of passing as unprotected: select `post_password` too.
+- To set a password, use `Post::compose($post)->password('...')->save()` or `$post->post_password = '...'`. `post_password` is not mass assignable, as in Corcel.
+- Serializing a post (`toArray()`, `toJson()`, returning it from a route) includes `post_password` and the full content, protected or not. In a public API, hide them with `$post->makeHidden(['post_password', 'post_content', 'content'])`, or leave protected posts out by filtering on `hasPassword()`.
+- WordPress's `wp-postpass_` cookie is neither read nor set: remembering a visitor who entered the password (in your session, for example) is up to your app.
+
 ## Post types
 
 `Page` reads pages and `Attachment` reads attachments. Give a custom post type its own class by setting `$postType`, and register it so that `Post` queries return it too:
@@ -113,3 +180,4 @@ Post::removeShortcode('note');
 - The parser is `shortcode_parser` in the config (a class name or a parser instance), `RegularParser` by default. `WordpressParser` follows WordPress's grammar more closely. Change it for one post with `$post->setShortcodeParser(new WordpressParser)`.
 - `addShortcode()` registers for the whole PHP process. Under Laravel Octane, call it in a service provider's `boot()`, not per request.
 - `$post->stripShortcodes($text)` is the method behind `content`. The name comes from Corcel: it processes shortcodes, it does not remove them.
+- Content that is not valid UTF-8 (legacy bytes in an old database), when the parser rejects it, is returned unprocessed instead of throwing.

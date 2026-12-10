@@ -4,12 +4,16 @@ declare(strict_types=1);
 
 namespace Stallyons\PressBridge\Concerns;
 
+use Closure;
+use Exception;
 use Illuminate\Container\Container;
 use InvalidArgumentException;
 use Stallyons\PressBridge\Shortcode;
 use Stallyons\PressBridge\Support\ContainerConfig;
 use Thunder\Shortcode\Parser\ParserInterface;
 use Thunder\Shortcode\Parser\RegularParser;
+use Thunder\Shortcode\Shortcode\ProcessedShortcode;
+use Thunder\Shortcode\Shortcode\ShortcodeInterface;
 use Thunder\Shortcode\ShortcodeFacade;
 
 /**
@@ -32,6 +36,9 @@ trait Shortcodes
     protected static $shortcodes = [];
 
     private ?ParserInterface $shortcodeParser = null;
+
+    /** @var (Closure(string): string)|null passed each handler's output while set */
+    private ?Closure $shortcodeOutputFilter = null;
 
     /**
      * Registers a handler for a shortcode tag. It receives the parsed
@@ -62,9 +69,38 @@ trait Shortcodes
     }
 
     /**
+     * Runs $callback with the output of each shortcode no handler encloses
+     * passed through $filter. A shortcode inside one that has a handler is
+     * not filtered: its output is part of the content that handler receives
+     * and transforms. One inside a shortcode without a handler (left as
+     * written) is filtered like a top-level one.
+     *
+     * @internal used by the content pipeline to keep shortcode output away
+     *           from the paragraph step
+     *
+     * @template T
+     *
+     * @param  Closure(string): string  $filter
+     * @param  callable(): T  $callback
+     * @return T
+     */
+    public function withShortcodeOutputFilter(Closure $filter, callable $callback): mixed
+    {
+        $previous = $this->shortcodeOutputFilter;
+        $this->shortcodeOutputFilter = $filter;
+
+        try {
+            return $callback();
+        } finally {
+            $this->shortcodeOutputFilter = $previous;
+        }
+    }
+
+    /**
      * Replaces every shortcode that has a handler with the handler's output.
      * Despite the name (kept from Corcel), it processes shortcodes rather
-     * than removing them.
+     * than removing them. Content that is not valid UTF-8 and that the
+     * parser rejects is returned unprocessed.
      */
     public function stripShortcodes(string $content): string
     {
@@ -75,18 +111,132 @@ trait Shortcodes
 
         $handlers = array_merge(self::configShortcodes(), self::$shortcodes);
 
-        if ($handlers === []) {
+        if ($handlers === [] || ! self::mentionsShortcode($content, array_map('strval', array_keys($handlers)))) {
+            return $content;
+        }
+
+        $parser = $this->shortcodeParser ?? self::configShortcodeParser();
+
+        // Content that is not valid UTF-8 may make the parser fail: it is
+        // then returned unprocessed. Only the parser runs in this check, so
+        // a handler's exception is never swallowed.
+        if (! mb_check_encoding($content, 'UTF-8')) {
+            try {
+                $parser->parse($content);
+            } catch (Exception $e) {
+                return $content;
+            }
+        }
+
+        $facade = new ShortcodeFacade;
+        $facade->setParser($parser);
+
+        $filter = $this->shortcodeOutputFilter;
+
+        foreach ($handlers as $tag => $handler) {
+            $facade->addHandler($tag, $filter === null ? $handler : static function (ShortcodeInterface $shortcode) use ($handler, $filter, $handlers): ?string {
+                $output = $handler($shortcode);
+
+                if ($output === null) {
+                    return null;
+                }
+
+                return self::insideHandledShortcode($shortcode, $handlers) ? (string) $output : $filter((string) $output);
+            });
+        }
+
+        return (string) $facade->process($content);
+    }
+
+    /**
+     * Removes, without running anything, every shortcode that has a handler
+     * or is named in $tags, together with the text it encloses. Other
+     * shortcodes stay as written.
+     *
+     * @internal used by excerpt()
+     *
+     * @param  list<string>  $tags
+     */
+    public function removeShortcodes(string $content, array $tags = []): string
+    {
+        if (! str_contains($content, '[')) {
+            return $content;
+        }
+
+        $configured = ContainerConfig::repository()?->get('pressbridge.shortcodes');
+        $names = array_merge(
+            $tags,
+            is_array($configured) ? array_map('strval', array_keys($configured)) : [],
+            array_map('strval', array_keys(self::$shortcodes))
+        );
+
+        if (! self::mentionsShortcode($content, $names)) {
             return $content;
         }
 
         $facade = new ShortcodeFacade;
         $facade->setParser($this->shortcodeParser ?? self::configShortcodeParser());
 
-        foreach ($handlers as $tag => $handler) {
-            $facade->addHandler($tag, $handler);
+        foreach (array_unique($names) as $name) {
+            $facade->addHandler($name, static fn (): string => '');
         }
 
         return (string) $facade->process($content);
+    }
+
+    /**
+     * Whether $content may hold one of the named shortcodes: an opening or
+     * closing bracket followed by one of the names, allowing any whitespace
+     * the parser allows (Unicode spaces such as the no-break space included)
+     * and any case. A cheap check that never misses one the parser would
+     * find; when it fails the parser, whose time grows fast with the number
+     * of brackets, is skipped. Names that are not valid UTF-8 are always
+     * left to the parser.
+     *
+     * @param  list<string>  $names
+     */
+    private static function mentionsShortcode(string $content, array $names): bool
+    {
+        $names = array_values(array_filter(array_unique($names), static fn (string $name): bool => $name !== ''));
+
+        if ($names === []) {
+            return false;
+        }
+
+        foreach ($names as $name) {
+            if (! mb_check_encoding($name, 'UTF-8')) {
+                return true;
+            }
+        }
+
+        $alternatives = implode('|', array_map(static fn (string $name): string => preg_quote($name, '/'), $names));
+
+        $pattern = '/\[\s*\/?\s*(?:'.$alternatives.')/i';
+        $found = preg_match($pattern.'u', $content);
+
+        // Content that is not valid UTF-8 (the parser rejects it): checked
+        // byte by byte, so content without a name is returned as written.
+        return ($found === false ? preg_match($pattern, $content) : $found) === 1;
+    }
+
+    /**
+     * Whether any shortcode enclosing $shortcode has a handler.
+     *
+     * @param  array<string, callable>  $handlers
+     */
+    private static function insideHandledShortcode(ShortcodeInterface $shortcode, array $handlers): bool
+    {
+        $parent = $shortcode instanceof ProcessedShortcode ? $shortcode->getParent() : null;
+
+        while ($parent !== null) {
+            if (isset($handlers[$parent->getName()])) {
+                return true;
+            }
+
+            $parent = $parent->getParent();
+        }
+
+        return false;
     }
 
     /**

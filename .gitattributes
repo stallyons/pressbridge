@@ -1,6 +1,10 @@
 * text=auto eol=lf
 *.xlsx binary
 
+# The sample app keeps one file with CRLF line endings, byte for byte.
+/tests/fixtures/corcel-app/app/Models/Event.php -text
+/tests/fixtures/corcel-app-expected/app/Models/Event.php -text
+
 # Keep the Composer dist archive to the package itself.
 /.github            export-ignore
 /docs               export-ignore

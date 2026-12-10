@@ -14,6 +14,7 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use InvalidArgumentException;
 use RuntimeException;
+use Stallyons\PressBridge\Concerns\AdvancedCustomFields;
 use Stallyons\PressBridge\Concerns\Aliases;
 use Stallyons\PressBridge\Concerns\HasRoles;
 use Stallyons\PressBridge\Concerns\MetaFields;
@@ -66,6 +67,7 @@ use Stallyons\PressBridge\Support\Serialization;
  */
 class User extends Model implements Authenticatable, CanResetPassword
 {
+    use AdvancedCustomFields;
     use Aliases;
     use HasRoles;
     use MetaFields;
