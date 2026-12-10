@@ -133,6 +133,7 @@ Hash::driver('wordpress')->info($wpHash);               // ['algo' => 'wp-bcrypt
 - `needsRehash()` depends on the format the driver writes. Writing `$wp$2y$`, it is true for any hash that is not `$wp$2y$` at the current bcrypt cost. Writing phpass, it is false for every format WordPress 6.8 reads (phpass, `$wp$2y$`, bcrypt, Argon2) and true only for MD5 and unrecognised values, so it never downgrades a stronger hash.
 - With `auto`, the format is chosen the first time the driver is used in a PHP process and kept for the rest of it, as Laravel keeps each driver. If the users table can't be read at that moment, the driver writes phpass, which every WordPress version reads, and logs a warning naming the exception class and code (not its message); `check()` never needs the table. An invalid `hash_format` throws an `InvalidArgumentException`.
 - Your app's default driver (`hashing.driver`) is not changed, so `Hash::make()` keeps hashing your Laravel users with bcrypt or Argon2. Outside Laravel, use `WordPressHasher` directly as shown above.
+- Don't make `wordpress` your app's default driver if your models use the `hashed` cast. That cast asks the default driver whether a value is already a hash (`Hash::isHashed()`, which reads `info()`), and `wordpress` reads any 32-character hexadecimal string as an MD5 hash, so such a plaintext password would be stored unhashed. Call `Hash::driver('wordpress')` where you need it instead.
 
 ## Logging in Laravel users
 
