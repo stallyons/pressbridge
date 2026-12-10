@@ -11,6 +11,7 @@ use Stallyons\PressBridge\Shortcode;
 use Stallyons\PressBridge\Support\ContainerConfig;
 use Thunder\Shortcode\Parser\ParserInterface;
 use Thunder\Shortcode\Parser\RegularParser;
+use Thunder\Shortcode\Shortcode\ProcessedShortcode;
 use Thunder\Shortcode\Shortcode\ShortcodeInterface;
 use Thunder\Shortcode\ShortcodeFacade;
 
@@ -67,7 +68,9 @@ trait Shortcodes
     }
 
     /**
-     * Runs $callback with each handler's output passed through $filter.
+     * Runs $callback with the output of each top-level shortcode passed
+     * through $filter. Nested shortcodes are not filtered: their output is
+     * part of the content their parent's handler receives and transforms.
      *
      * @internal used by the content pipeline to keep shortcode output away
      *           from the paragraph step
@@ -117,7 +120,11 @@ trait Shortcodes
             $facade->addHandler($tag, $filter === null ? $handler : static function (ShortcodeInterface $shortcode) use ($handler, $filter): ?string {
                 $output = $handler($shortcode);
 
-                return $output === null ? null : $filter((string) $output);
+                if ($output === null || ($shortcode instanceof ProcessedShortcode && $shortcode->getParent() !== null)) {
+                    return $output === null ? null : (string) $output;
+                }
+
+                return $filter((string) $output);
             });
         }
 

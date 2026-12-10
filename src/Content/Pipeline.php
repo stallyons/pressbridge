@@ -120,7 +120,7 @@ final class Pipeline
     }
 
     /**
-     * The shortcodes step, with each output replaced by a placeholder kept
+     * The shortcodes step, with each top-level output replaced by a placeholder kept
      * in $kept: an empty `<div>` for output starting with a block-level tag
      * (autop gives it a slot of its own), plain text otherwise.
      *
@@ -147,24 +147,14 @@ final class Pipeline
     }
 
     /**
-     * Puts the kept shortcode output back; output holding another
-     * shortcode's placeholder is resolved in the next round.
+     * Puts the kept shortcode output back. Only top-level shortcodes have
+     * placeholders, so one pass restores them all.
      *
      * @param  array<string, string>  $kept
      */
     private static function restore(string $html, array $kept): string
     {
-        for ($round = 0; $kept !== [] && $round <= count($kept); $round++) {
-            $restored = strtr($html, $kept);
-
-            if ($restored === $html) {
-                break;
-            }
-
-            $html = $restored;
-        }
-
-        return $html;
+        return $kept === [] ? $html : strtr($html, $kept);
     }
 
     private static function apply(mixed $step, string $html, Model $post, bool $hasBlocks): string

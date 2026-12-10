@@ -101,14 +101,14 @@ final class Autop
     }
 
     /**
-     * Whether the HTML starts, after whitespace, with the opening tag of an
-     * element that stands in its own paragraph slot.
+     * Whether the HTML starts, after whitespace and HTML comments, with the
+     * opening tag of an element that stands in its own paragraph slot.
      *
      * @internal used by the content pipeline to place shortcode output
      */
     public static function startsWithBlockTag(string $html): bool
     {
-        return preg_match('#^\s*<(?:'.self::BLOCK_TAGS.')'.self::NAME_END.'#i', $html) === 1;
+        return preg_match('#^(?:\s*<!--.*?-->)*\s*<(?:'.self::BLOCK_TAGS.')'.self::NAME_END.'#is', $html) === 1;
     }
 
     /**

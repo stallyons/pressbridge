@@ -32,7 +32,7 @@ class PipelineTest extends TestCase
     {
         Pipeline::useSteps(null);
         Blocks::forgetRenderers();
-        foreach (['pb_box', 'pb_figure', 'pb_inline'] as $tag) {
+        foreach (['pb_box', 'pb_figure', 'pb_inline', 'pb_up', 'pb_escape', 'pb_view'] as $tag) {
             Post::removeShortcode($tag);
         }
         parent::tearDown();
@@ -182,6 +182,72 @@ class PipelineTest extends TestCase
         $this->assertStringNotContainsString('pressbridge', $html);
         $this->assertStringContainsString('<span>in</span>', $html);
         $this->assertStringEndsWith("<p>After.</p>\n", $html);
+    }
+
+    /**
+     * Only top-level shortcode output is kept away from autop: an outer
+     * handler that transforms its content sees the inner output itself,
+     * never a placeholder.
+     *
+     * @group TC-085
+     */
+    #[Group('TC-085')]
+    public function test_outer_handler_transforms_inline_inner_output(): void
+    {
+        Post::addShortcode('pb_up', fn (ShortcodeInterface $s): string => strtoupper((string) $s->getContent()));
+        Post::addShortcode('pb_inline', fn (): string => '<span>in</span>');
+
+        $html = (string) $this->postWith('[pb_up]x [pb_inline] y[/pb_up]')->rendered_content;
+
+        $this->assertSame("<p>X <SPAN>IN</SPAN> Y</p>\n", $html);
+        $this->assertStringNotContainsStringIgnoringCase('pressbridge', $html);
+    }
+
+    /**
+     * @group TC-085
+     */
+    #[Group('TC-085')]
+    public function test_outer_handler_escapes_block_level_inner_output(): void
+    {
+        Post::addShortcode('pb_escape', fn (ShortcodeInterface $s): string => htmlspecialchars((string) $s->getContent()));
+        Post::addShortcode('pb_figure', fn (): string => '<figure>F</figure>');
+
+        $html = (string) $this->postWith('[pb_escape][pb_figure][/pb_escape]')->rendered_content;
+
+        $this->assertStringContainsString('&lt;figure&gt;F&lt;/figure&gt;', $html);
+        $this->assertStringNotContainsStringIgnoringCase('pressbridge', $html);
+    }
+
+    /**
+     * Block-level output nested in block-level output is protected with it.
+     *
+     * @group TC-085
+     */
+    #[Group('TC-085')]
+    public function test_nested_block_level_output_gets_no_paragraphs(): void
+    {
+        $figure = "<figure>\n    <img src=\"https://example.com/pb.png\" alt=\"\">\n\n    <figcaption>Caption</figcaption>\n</figure>";
+        Post::addShortcode('pb_box', fn (ShortcodeInterface $s): string => "<div class=\"box\">\n".$s->getContent()."\n\n</div>");
+        Post::addShortcode('pb_figure', fn (): string => $figure);
+
+        $html = (string) $this->postWith("[pb_box][pb_figure][/pb_box]\n\nAfter.")->rendered_content;
+
+        $this->assertSame("<div class=\"box\">\n{$figure}\n\n</div>\n<p>After.</p>\n", $html);
+    }
+
+    /**
+     * Output starting with an HTML comment (a view that opens with one) is
+     * still block-level when a block-level tag follows.
+     *
+     * @group TC-085
+     */
+    #[Group('TC-085')]
+    public function test_block_level_output_after_a_leading_comment(): void
+    {
+        $view = "<!-- view -->\n<div class=\"view\">\nLine one\nLine two\n</div>";
+        Post::addShortcode('pb_view', fn (): string => $view);
+
+        $this->assertSame("{$view}\n<p>After.</p>\n", $this->postWith("[pb_view]\n\nAfter.")->rendered_content);
     }
 
     /**
