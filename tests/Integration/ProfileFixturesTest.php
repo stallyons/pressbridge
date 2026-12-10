@@ -788,4 +788,66 @@ class ProfileFixturesTest extends IntegrationTestCase
             Database::reset();
         }
     }
+
+    /**
+     * The recorded path lookups and excerpts load, and every path lookup
+     * names a seeded path item of the manifest (or nothing).
+     *
+     * @dataProvider contentLabels
+     */
+    #[DataProvider('contentLabels')]
+    public function test_content_paths_and_excerpts_are_recorded(string $label): void
+    {
+        $content = $this->fixture($label)->manifest()['content'];
+        $this->assertIsArray($content);
+        $this->assertIsArray($content['path_ids'] ?? null, "{$label}: path_ids");
+        $pathIds = array_values($content['path_ids']);
+
+        $paths = $this->contentSamples('paths.json');
+        $this->assertGreaterThanOrEqual(14, count($paths), 'paths.json samples');
+
+        foreach ($paths as $sample) {
+            $this->assertIsString($sample['name']);
+            $this->assertIsString($sample['path'], "{$sample['name']}: path");
+            $this->assertIsString($sample['type'], "{$sample['name']}: type");
+            $this->assertArrayHasKey('expected_id', $sample, $sample['name']);
+
+            if ($sample['expected_id'] !== null) {
+                $this->assertContains($sample['expected_id'], $pathIds, "{$sample['name']}: a manifest path item");
+            }
+        }
+
+        $excerpts = $this->contentSamples('excerpts.json');
+        $this->assertGreaterThanOrEqual(11, count($excerpts), 'excerpts.json samples');
+
+        foreach ($excerpts as $sample) {
+            $this->assertIsString($sample['name']);
+            $this->assertIsString($sample['post_content'], "{$sample['name']}: post_content");
+            $this->assertIsString($sample['post_excerpt'], "{$sample['name']}: post_excerpt");
+            $this->assertIsInt($sample['length'], "{$sample['name']}: length");
+            $this->assertIsString($sample['output'], "{$sample['name']}: output");
+        }
+    }
+
+    /**
+     * The samples of a recorded file in tests/fixtures/content.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function contentSamples(string $file): array
+    {
+        $path = dirname(__DIR__).'/fixtures/content/'.$file;
+        $this->assertFileExists($path);
+        $text = (string) file_get_contents($path);
+        $this->assertStringNotContainsString("\r", $text, "{$file}: LF line endings");
+        $data = json_decode($text, true);
+        $this->assertIsArray($data, "{$file}: valid JSON");
+        $this->assertIsString($data['wordpress'] ?? null, "{$file}: WordPress version");
+        $this->assertIsArray($data['samples'] ?? null, "{$file}: samples");
+
+        /** @var list<array<string, mixed>> $samples */
+        $samples = $data['samples'];
+
+        return $samples;
+    }
 }

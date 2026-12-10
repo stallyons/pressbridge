@@ -1,0 +1,131 @@
+{
+    "wordpress": "7.1.5",
+    "samples": [
+        {
+            "name": "top-level",
+            "path": "pb-about",
+            "type": "page",
+            "expected_id": 46
+        },
+        {
+            "name": "child",
+            "path": "pb-about/pb-team",
+            "type": "page",
+            "expected_id": 47
+        },
+        {
+            "name": "child-extra-slashes",
+            "path": "/pb-about//pb-team/",
+            "type": "page",
+            "expected_id": null
+        },
+        {
+            "name": "child-outer-slashes",
+            "path": "/pb-about/pb-team/",
+            "type": "page",
+            "expected_id": 47
+        },
+        {
+            "name": "child-double-slash",
+            "path": "pb-about//pb-team",
+            "type": "page",
+            "expected_id": null
+        },
+        {
+            "name": "draft-child",
+            "path": "pb-about/pb-draft-child",
+            "type": "page",
+            "expected_id": 48
+        },
+        {
+            "name": "private",
+            "path": "pb-private",
+            "type": "page",
+            "expected_id": 49
+        },
+        {
+            "name": "trashed",
+            "path": "pb-trashed",
+            "type": "page",
+            "expected_id": 50
+        },
+        {
+            "name": "auto-draft",
+            "path": "pb-auto-draft",
+            "type": "page",
+            "expected_id": 51
+        },
+        {
+            "name": "duplicate-top-level",
+            "path": "pb-dup",
+            "type": "page",
+            "expected_id": 55
+        },
+        {
+            "name": "duplicate-under-about",
+            "path": "pb-about/pb-dup",
+            "type": "page",
+            "expected_id": 53
+        },
+        {
+            "name": "duplicate-under-other",
+            "path": "pb-other/pb-dup",
+            "type": "page",
+            "expected_id": 54
+        },
+        {
+            "name": "accented-slug",
+            "path": "café",
+            "type": "page",
+            "expected_id": null
+        },
+        {
+            "name": "accented-slug-stored",
+            "path": "cafe",
+            "type": "page",
+            "expected_id": 56
+        },
+        {
+            "name": "accented-slug-encoded",
+            "path": "caf%C3%A9",
+            "type": "page",
+            "expected_id": null
+        },
+        {
+            "name": "non-latin-slug",
+            "path": "صفحة",
+            "type": "page",
+            "expected_id": 57
+        },
+        {
+            "name": "non-latin-slug-encoded-upper",
+            "path": "%D8%B5%D9%81%D8%AD%D8%A9",
+            "type": "page",
+            "expected_id": 57
+        },
+        {
+            "name": "non-latin-slug-encoded-lower",
+            "path": "%d8%b5%d9%81%d8%ad%d8%a9",
+            "type": "page",
+            "expected_id": 57
+        },
+        {
+            "name": "missing-child",
+            "path": "pb-about/missing",
+            "type": "page",
+            "expected_id": null
+        },
+        {
+            "name": "empty",
+            "path": "",
+            "type": "page",
+            "expected_id": null
+        },
+        {
+            "name": "post-type",
+            "path": "pb-about",
+            "type": "post",
+            "expected_id": 58
+        }
+    ]
+}
