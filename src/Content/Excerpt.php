@@ -71,6 +71,15 @@ final class Excerpt
      */
     public static function make(string $content, int $words, string $more, Closure $removeShortcodes): string
     {
+        // "multi-page", "multi-page-blocks": only the first page is used,
+        // the page-break block's opening comment included (it is dropped
+        // with the other blocks not kept).
+        $break = strpos($content, '<!--nextpage-->');
+
+        if ($break !== false) {
+            $content = substr($content, 0, $break);
+        }
+
         // "more-tag": only the text before <!--more--> is used.
         if (preg_match('/<!--more(.*?)?-->/', $content, $match, PREG_OFFSET_CAPTURE) === 1) {
             $content = substr($content, 0, (int) $match[0][1]);
