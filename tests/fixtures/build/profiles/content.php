@@ -20,7 +20,9 @@
  * {"wordpress": <version>, "samples": [{"name", "input", "output"}]}:
  *
  *   blocks.json   parse_blocks($input)
- *   autop.json    wpautop($input), 20 samples
+ *   autop.json    wpautop($input), at least 20 samples; names listed in
+ *                 $pb_autop_without_br run wpautop($input, false) and carry
+ *                 "br": false
  *   render.json   render_block() of each top-level block, concatenated.
  *                 Only blocks WordPress leaves as saved: the build fails if
  *                 an output differs from the blocks' saved HTML.
@@ -359,7 +361,106 @@ $pb_autop_inputs = [
     'nested-lists' => "<ul>\n<li>Outer one\n<ul>\n<li>Inner one</li>\n<li>Inner two</li>\n</ul>\n</li>\n<li>Outer two</li>\n</ul>\n\n<ol>\n<li>Numbered</li>\n</ol>",
     'split-tag-attributes' => "Text with <a\nhref=\"https://example.com/\">a split tag</a>\nnext line.\n\n<img\nsrc=\"https://example.com/pb.png\" alt=\"\">",
     'empty' => '',
+    'text-after-heading-before-div-close' => "<div class=\"pb-x\">
+<h2>Title</h2>
+Body text
+</div>",
+    'div-blank-line' => "<div>Para A
+
+Para B</div>",
+    'section-blank-line' => "<section>Para A
+
+Para B</section>",
+    'list-item-blank-line' => "<ul>
+<li>Item A
+
+Item B</li>
+</ul>",
+    'cell-with-list' => "<table>
+<tr>
+<td>Cell text
+<ul><li>a</li></ul></td>
+</tr>
+</table>",
+    'div-with-list' => "<div>Intro text
+<ul><li>a</li></ul></div>",
+    'text-before-div-close' => "<div>
+Text line
+</div>",
+    'details' => "<details><summary>More</summary>
+Body text
+</details>",
+    'select' => "<form>
+<select>
+<option>a</option>
+<option>b</option>
+</select>
+</form>",
+    'inline-svg' => "Text with <svg>
+<circle r=\"1\"/>
+</svg> inline.
+Next line.",
+    'inline-math' => "Text with <math>
+<mi>x</mi>
+</math> inline.
+Next line.",
+    'trailing-spaces' => "Line with trailing spaces   
+Next line.",
+    'figcaption-then-newline' => "<figure><img src=\"https://example.com/pb.png\" alt=\"\" /><figcaption>A caption</figcaption>
+</figure>",
+    'blockquote-blank-lines' => "<blockquote>
+
+Quoted text
+
+</blockquote>",
+    'without-line-breaks' => "Line one
+Line two<br>
+Line three<br/>
+
+Second paragraph
+and its second line.",
+    'without-line-breaks-trailing-spaces' => "Line with trailing spaces   
+Next line.",
+    'trailing-spaces-next-to-tags' => "<div>   
+Text   
+</div>",
 ];
+$pb_autop_without_br = ['without-line-breaks', 'without-line-breaks-trailing-spaces'];
+
+// One sample per probe over many elements: whether an element starts its own
+// paragraph, and whether a newline next to its tags becomes <br />.
+$pb_autop_elements = ['address', 'article', 'aside', 'audio', 'canvas', 'caption', 'center', 'dd', 'details', 'dialog', 'dl', 'dt', 'embed', 'fieldset', 'figcaption', 'figure', 'footer', 'form', 'header', 'hgroup', 'iframe', 'legend', 'main', 'map', 'menu', 'nav', 'noscript', 'object', 'ol', 'output', 'p', 'section', 'select', 'source', 'summary', 'table', 'tbody', 'td', 'textarea', 'tfoot', 'th', 'thead', 'tr', 'track', 'ul', 'li', 'video'];
+$pb_autop_elements_more = ['h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'blockquote', 'colgroup', 'style', 'script', 'svg', 'math', 'picture', 'progress', 'optgroup', 'option', 'label', 'button', 'span', 'strong', 'ins', 'del', 'small', 'dfn', 'li', 'tt', 'tbody'];
+$pb_autop_inputs['more-elements-on-one-line'] = implode("
+
+", array_map(function ($tag) {
+    return "Before
+<{$tag}>Inside</{$tag}>
+After";
+}, $pb_autop_elements_more));
+$pb_autop_inputs['more-elements-on-own-lines'] = implode("
+
+", array_map(function ($tag) {
+    return "<p>Lead
+<{$tag}>
+Text
+</{$tag}>
+Tail</p>";
+}, $pb_autop_elements_more));
+$pb_autop_inputs['element-on-one-line'] = implode("
+
+", array_map(function ($tag) {
+    return "Before
+<{$tag}>Inside</{$tag}>
+After";
+}, $pb_autop_elements));
+$pb_autop_inputs['element-on-own-lines'] = implode("
+
+", array_map(function ($tag) {
+    return "<{$tag}>
+Text
+</{$tag}>";
+}, $pb_autop_elements));
 
 $pb_render_inputs = [
     'heading' => "<!-- wp:heading -->\n<h2 class=\"wp-block-heading\">Section title</h2>\n<!-- /wp:heading -->",
@@ -458,8 +559,8 @@ PB
     'classic-post-with-list' => "Intro paragraph.\n\n<ul>\n<li>First point</li>\n<li>Second point</li>\n</ul>\n\nClosing paragraph.",
 ];
 
-if (count($pb_autop_inputs) !== 20) {
-    WP_CLI::error('autop.json must have exactly 20 samples, not '.count($pb_autop_inputs).'.');
+if (count($pb_autop_inputs) < 20) {
+    WP_CLI::error('autop.json must have at least 20 samples, not '.count($pb_autop_inputs).'.');
 }
 
 // The %uXXXX% placeholders become JSON escapes: a backslash (chr 92), "u"
@@ -486,7 +587,7 @@ wp_mkdir_p($pb_dir);
 $pb_write = function ($file, $samples) use ($pb_version, $pb_dir) {
     $list = [];
     foreach ($samples as $name => $pair) {
-        $list[] = ['name' => $name, 'input' => $pair[0], 'output' => $pair[1]];
+        $list[] = ['name' => $name, 'input' => $pair[0], 'output' => $pair[1]] + (isset($pair[2]) ? $pair[2] : []);
     }
     $json = json_encode(
         ['wordpress' => $pb_version, 'samples' => $list],
@@ -507,7 +608,9 @@ $pb_write('blocks.json', $pb_samples);
 // autop.json
 $pb_samples = [];
 foreach ($pb_autop_inputs as $pb_name => $pb_input) {
-    $pb_samples[$pb_name] = [$pb_input, wpautop($pb_input)];
+    $pb_samples[$pb_name] = in_array($pb_name, $pb_autop_without_br, true)
+        ? [$pb_input, wpautop($pb_input, false), ['br' => false]]
+        : [$pb_input, wpautop($pb_input)];
 }
 $pb_write('autop.json', $pb_samples);
 
@@ -592,4 +695,4 @@ $pb_write('content.json', $pb_samples);
 // For the build log only: what WordPress shows for the cycle post.
 WP_CLI::log('the_content of pb-cycle: '.json_encode($pb_the_content(get_post_field('post_content', $pb_ids['pb-cycle'], 'raw')), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
 
-WP_CLI::success('Added the content manifest and wrote '.count($pb_blocks_inputs).' block, 20 autop, '.count($pb_render_inputs).' render and '.count($pb_content_inputs).' content samples.');
+WP_CLI::success('Added the content manifest and wrote '.count($pb_blocks_inputs).' block, '.count($pb_autop_inputs).' autop, '.count($pb_render_inputs).' render and '.count($pb_content_inputs).' content samples.');

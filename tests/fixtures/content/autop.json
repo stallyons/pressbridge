@@ -100,6 +100,113 @@
             "name": "empty",
             "input": "",
             "output": ""
+        },
+        {
+            "name": "text-after-heading-before-div-close",
+            "input": "<div class=\"pb-x\">\n<h2>Title</h2>\nBody text\n</div>",
+            "output": "<div class=\"pb-x\">\n<h2>Title</h2>\n<p>Body text\n</p></div>\n"
+        },
+        {
+            "name": "div-blank-line",
+            "input": "<div>Para A\n\nPara B</div>",
+            "output": "<div>Para A</p>\n<p>Para B</p></div>\n"
+        },
+        {
+            "name": "section-blank-line",
+            "input": "<section>Para A\n\nPara B</section>",
+            "output": "<section>Para A</p>\n<p>Para B</section>\n"
+        },
+        {
+            "name": "list-item-blank-line",
+            "input": "<ul>\n<li>Item A\n\nItem B</li>\n</ul>",
+            "output": "<ul>\n<li>Item A\n<p>Item B</li>\n</ul>\n"
+        },
+        {
+            "name": "cell-with-list",
+            "input": "<table>\n<tr>\n<td>Cell text\n<ul><li>a</li></ul></td>\n</tr>\n</table>",
+            "output": "<table>\n<tr>\n<td>Cell text</p>\n<ul>\n<li>a</li>\n</ul>\n</td>\n</tr>\n</table>\n"
+        },
+        {
+            "name": "div-with-list",
+            "input": "<div>Intro text\n<ul><li>a</li></ul></div>",
+            "output": "<div>Intro text</p>\n<ul>\n<li>a</li>\n</ul>\n</div>\n"
+        },
+        {
+            "name": "text-before-div-close",
+            "input": "<div>\nText line\n</div>",
+            "output": "<div>\nText line\n</div>\n"
+        },
+        {
+            "name": "details",
+            "input": "<details><summary>More</summary>\nBody text\n</details>",
+            "output": "<details>\n<summary>More</summary>\n<p>Body text<br />\n</details>\n"
+        },
+        {
+            "name": "select",
+            "input": "<form>\n<select>\n<option>a</option>\n<option>b</option>\n</select>\n</form>",
+            "output": "<form>\n<select><option>a</option><option>b</option></select><br />\n</form>\n"
+        },
+        {
+            "name": "inline-svg",
+            "input": "Text with <svg>\n<circle r=\"1\"/>\n</svg> inline.\nNext line.",
+            "output": "<p>Text with <svg>\n<circle r=\"1\"/>\n</svg> inline.<br />\nNext line.</p>\n"
+        },
+        {
+            "name": "inline-math",
+            "input": "Text with <math>\n<mi>x</mi>\n</math> inline.\nNext line.",
+            "output": "<p>Text with <math>\n<mi>x</mi>\n</math> inline.<br />\nNext line.</p>\n"
+        },
+        {
+            "name": "trailing-spaces",
+            "input": "Line with trailing spaces   \nNext line.",
+            "output": "<p>Line with trailing spaces<br />\nNext line.</p>\n"
+        },
+        {
+            "name": "figcaption-then-newline",
+            "input": "<figure><img src=\"https://example.com/pb.png\" alt=\"\" /><figcaption>A caption</figcaption>\n</figure>",
+            "output": "<figure><img src=\"https://example.com/pb.png\" alt=\"\" /><figcaption>A caption</figcaption></figure>\n"
+        },
+        {
+            "name": "blockquote-blank-lines",
+            "input": "<blockquote>\n\nQuoted text\n\n</blockquote>",
+            "output": "<blockquote>\n<p>Quoted text</p>\n</blockquote>\n"
+        },
+        {
+            "name": "without-line-breaks",
+            "input": "Line one\nLine two<br>\nLine three<br/>\n\nSecond paragraph\nand its second line.",
+            "output": "<p>Line one\nLine two<br>\nLine three<br/></p>\n<p>Second paragraph\nand its second line.</p>\n",
+            "br": false
+        },
+        {
+            "name": "without-line-breaks-trailing-spaces",
+            "input": "Line with trailing spaces   \nNext line.",
+            "output": "<p>Line with trailing spaces   \nNext line.</p>\n",
+            "br": false
+        },
+        {
+            "name": "trailing-spaces-next-to-tags",
+            "input": "<div>   \nText   \n</div>",
+            "output": "<div>\nText\n</div>\n"
+        },
+        {
+            "name": "more-elements-on-one-line",
+            "input": "Before\n<h1>Inside</h1>\nAfter\n\nBefore\n<h2>Inside</h2>\nAfter\n\nBefore\n<h3>Inside</h3>\nAfter\n\nBefore\n<h4>Inside</h4>\nAfter\n\nBefore\n<h5>Inside</h5>\nAfter\n\nBefore\n<h6>Inside</h6>\nAfter\n\nBefore\n<blockquote>Inside</blockquote>\nAfter\n\nBefore\n<colgroup>Inside</colgroup>\nAfter\n\nBefore\n<style>Inside</style>\nAfter\n\nBefore\n<script>Inside</script>\nAfter\n\nBefore\n<svg>Inside</svg>\nAfter\n\nBefore\n<math>Inside</math>\nAfter\n\nBefore\n<picture>Inside</picture>\nAfter\n\nBefore\n<progress>Inside</progress>\nAfter\n\nBefore\n<optgroup>Inside</optgroup>\nAfter\n\nBefore\n<option>Inside</option>\nAfter\n\nBefore\n<label>Inside</label>\nAfter\n\nBefore\n<button>Inside</button>\nAfter\n\nBefore\n<span>Inside</span>\nAfter\n\nBefore\n<strong>Inside</strong>\nAfter\n\nBefore\n<ins>Inside</ins>\nAfter\n\nBefore\n<del>Inside</del>\nAfter\n\nBefore\n<small>Inside</small>\nAfter\n\nBefore\n<dfn>Inside</dfn>\nAfter\n\nBefore\n<li>Inside</li>\nAfter\n\nBefore\n<tt>Inside</tt>\nAfter\n\nBefore\n<tbody>Inside</tbody>\nAfter",
+            "output": "<p>Before</p>\n<h1>Inside</h1>\n<p>After</p>\n<p>Before</p>\n<h2>Inside</h2>\n<p>After</p>\n<p>Before</p>\n<h3>Inside</h3>\n<p>After</p>\n<p>Before</p>\n<h4>Inside</h4>\n<p>After</p>\n<p>Before</p>\n<h5>Inside</h5>\n<p>After</p>\n<p>Before</p>\n<h6>Inside</h6>\n<p>After</p>\n<p>Before</p>\n<blockquote><p>Inside</p></blockquote>\n<p>After</p>\n<p>Before</p>\n<colgroup>Inside</colgroup>\n<p>After</p>\n<p>Before</p>\n<style>Inside</style>\n<p>After</p>\n<p>Before<br />\n<script>Inside</script><br />\nAfter</p>\n<p>Before<br />\n<svg>Inside</svg><br />\nAfter</p>\n<p>Before<br />\n<math>Inside</math><br />\nAfter</p>\n<p>Before\n<picture>Inside</picture>\nAfter</p>\n<p>Before\n<progress>Inside</progress>\nAfter</p>\n<p>Before<br />\n<optgroup>Inside</optgroup><br />\nAfter</p>\n<p>Before<option>Inside</option>After</p>\n<p>Before<br />\n<label>Inside</label><br />\nAfter</p>\n<p>Before<br />\n<button>Inside</button><br />\nAfter</p>\n<p>Before<br />\n<span>Inside</span><br />\nAfter</p>\n<p>Before<br />\n<strong>Inside</strong><br />\nAfter</p>\n<p>Before<br />\n<ins>Inside</ins><br />\nAfter</p>\n<p>Before<br />\n<del>Inside</del><br />\nAfter</p>\n<p>Before<br />\n<small>Inside</small><br />\nAfter</p>\n<p>Before<br />\n<dfn>Inside</dfn><br />\nAfter</p>\n<p>Before</p>\n<li>Inside</li>\n<p>After</p>\n<p>Before<br />\n<tt>Inside</tt><br />\nAfter</p>\n<p>Before</p>\n<tbody>Inside</tbody>\n<p>After</p>\n"
+        },
+        {
+            "name": "more-elements-on-own-lines",
+            "input": "<p>Lead\n<h1>\nText\n</h1>\nTail</p>\n\n<p>Lead\n<h2>\nText\n</h2>\nTail</p>\n\n<p>Lead\n<h3>\nText\n</h3>\nTail</p>\n\n<p>Lead\n<h4>\nText\n</h4>\nTail</p>\n\n<p>Lead\n<h5>\nText\n</h5>\nTail</p>\n\n<p>Lead\n<h6>\nText\n</h6>\nTail</p>\n\n<p>Lead\n<blockquote>\nText\n</blockquote>\nTail</p>\n\n<p>Lead\n<colgroup>\nText\n</colgroup>\nTail</p>\n\n<p>Lead\n<style>\nText\n</style>\nTail</p>\n\n<p>Lead\n<script>\nText\n</script>\nTail</p>\n\n<p>Lead\n<svg>\nText\n</svg>\nTail</p>\n\n<p>Lead\n<math>\nText\n</math>\nTail</p>\n\n<p>Lead\n<picture>\nText\n</picture>\nTail</p>\n\n<p>Lead\n<progress>\nText\n</progress>\nTail</p>\n\n<p>Lead\n<optgroup>\nText\n</optgroup>\nTail</p>\n\n<p>Lead\n<option>\nText\n</option>\nTail</p>\n\n<p>Lead\n<label>\nText\n</label>\nTail</p>\n\n<p>Lead\n<button>\nText\n</button>\nTail</p>\n\n<p>Lead\n<span>\nText\n</span>\nTail</p>\n\n<p>Lead\n<strong>\nText\n</strong>\nTail</p>\n\n<p>Lead\n<ins>\nText\n</ins>\nTail</p>\n\n<p>Lead\n<del>\nText\n</del>\nTail</p>\n\n<p>Lead\n<small>\nText\n</small>\nTail</p>\n\n<p>Lead\n<dfn>\nText\n</dfn>\nTail</p>\n\n<p>Lead\n<li>\nText\n</li>\nTail</p>\n\n<p>Lead\n<tt>\nText\n</tt>\nTail</p>\n\n<p>Lead\n<tbody>\nText\n</tbody>\nTail</p>",
+            "output": "<p>Lead</p>\n<h1>\nText<br />\n</h1>\n<p>Tail</p>\n<p>Lead</p>\n<h2>\nText<br />\n</h2>\n<p>Tail</p>\n<p>Lead</p>\n<h3>\nText<br />\n</h3>\n<p>Tail</p>\n<p>Lead</p>\n<h4>\nText<br />\n</h4>\n<p>Tail</p>\n<p>Lead</p>\n<h5>\nText<br />\n</h5>\n<p>Tail</p>\n<p>Lead</p>\n<h6>\nText<br />\n</h6>\n<p>Tail</p>\n<p>Lead</p>\n<blockquote><p>\nText\n</p></blockquote>\n<p>Tail</p>\n<p>Lead</p>\n<colgroup>\nText<br />\n</colgroup>\n<p>Tail</p>\n<p>Lead</p>\n<style>\nText\n</style>\n<p>Tail</p>\n<p>Lead<br />\n<script>\nText\n</script><br />\nTail</p>\n<p>Lead<br />\n<svg>\nText\n</svg><br />\nTail</p>\n<p>Lead<br />\n<math>\nText\n</math><br />\nTail</p>\n<p>Lead\n<picture>\nText\n</picture>\nTail</p>\n<p>Lead\n<progress>\nText\n</progress>\nTail</p>\n<p>Lead<br />\n<optgroup><br />\nText<br />\n</optgroup><br />\nTail</p>\n<p>Lead<option><br />\nText<br />\n</option>Tail</p>\n<p>Lead<br />\n<label><br />\nText<br />\n</label><br />\nTail</p>\n<p>Lead<br />\n<button><br />\nText<br />\n</button><br />\nTail</p>\n<p>Lead<br />\n<span><br />\nText<br />\n</span><br />\nTail</p>\n<p>Lead<br />\n<strong><br />\nText<br />\n</strong><br />\nTail</p>\n<p>Lead<br />\n<ins><br />\nText<br />\n</ins><br />\nTail</p>\n<p>Lead<br />\n<del><br />\nText<br />\n</del><br />\nTail</p>\n<p>Lead<br />\n<small><br />\nText<br />\n</small><br />\nTail</p>\n<p>Lead<br />\n<dfn><br />\nText<br />\n</dfn><br />\nTail</p>\n<p>Lead</p>\n<li>\nText\n</li>\n<p>Tail</p>\n<p>Lead<br />\n<tt><br />\nText<br />\n</tt><br />\nTail</p>\n<p>Lead</p>\n<tbody>\nText<br />\n</tbody>\n<p>Tail</p>\n"
+        },
+        {
+            "name": "element-on-one-line",
+            "input": "Before\n<address>Inside</address>\nAfter\n\nBefore\n<article>Inside</article>\nAfter\n\nBefore\n<aside>Inside</aside>\nAfter\n\nBefore\n<audio>Inside</audio>\nAfter\n\nBefore\n<canvas>Inside</canvas>\nAfter\n\nBefore\n<caption>Inside</caption>\nAfter\n\nBefore\n<center>Inside</center>\nAfter\n\nBefore\n<dd>Inside</dd>\nAfter\n\nBefore\n<details>Inside</details>\nAfter\n\nBefore\n<dialog>Inside</dialog>\nAfter\n\nBefore\n<dl>Inside</dl>\nAfter\n\nBefore\n<dt>Inside</dt>\nAfter\n\nBefore\n<embed>Inside</embed>\nAfter\n\nBefore\n<fieldset>Inside</fieldset>\nAfter\n\nBefore\n<figcaption>Inside</figcaption>\nAfter\n\nBefore\n<figure>Inside</figure>\nAfter\n\nBefore\n<footer>Inside</footer>\nAfter\n\nBefore\n<form>Inside</form>\nAfter\n\nBefore\n<header>Inside</header>\nAfter\n\nBefore\n<hgroup>Inside</hgroup>\nAfter\n\nBefore\n<iframe>Inside</iframe>\nAfter\n\nBefore\n<legend>Inside</legend>\nAfter\n\nBefore\n<main>Inside</main>\nAfter\n\nBefore\n<map>Inside</map>\nAfter\n\nBefore\n<menu>Inside</menu>\nAfter\n\nBefore\n<nav>Inside</nav>\nAfter\n\nBefore\n<noscript>Inside</noscript>\nAfter\n\nBefore\n<object>Inside</object>\nAfter\n\nBefore\n<ol>Inside</ol>\nAfter\n\nBefore\n<output>Inside</output>\nAfter\n\nBefore\n<p>Inside</p>\nAfter\n\nBefore\n<section>Inside</section>\nAfter\n\nBefore\n<select>Inside</select>\nAfter\n\nBefore\n<source>Inside</source>\nAfter\n\nBefore\n<summary>Inside</summary>\nAfter\n\nBefore\n<table>Inside</table>\nAfter\n\nBefore\n<tbody>Inside</tbody>\nAfter\n\nBefore\n<td>Inside</td>\nAfter\n\nBefore\n<textarea>Inside</textarea>\nAfter\n\nBefore\n<tfoot>Inside</tfoot>\nAfter\n\nBefore\n<th>Inside</th>\nAfter\n\nBefore\n<thead>Inside</thead>\nAfter\n\nBefore\n<tr>Inside</tr>\nAfter\n\nBefore\n<track>Inside</track>\nAfter\n\nBefore\n<ul>Inside</ul>\nAfter\n\nBefore\n<li>Inside</li>\nAfter\n\nBefore\n<video>Inside</video>\nAfter",
+            "output": "<p>Before</p>\n<address>Inside</address>\n<p>After</p>\n<p>Before</p>\n<article>Inside</article>\n<p>After</p>\n<p>Before</p>\n<aside>Inside</aside>\n<p>After</p>\n<p>Before<br />\n<audio>Inside</audio><br />\nAfter</p>\n<p>Before<br />\n<canvas>Inside</canvas><br />\nAfter</p>\n<p>Before</p>\n<caption>Inside</caption>\n<p>After</p>\n<p>Before<br />\n<center>Inside</center><br />\nAfter</p>\n<p>Before</p>\n<dd>Inside</dd>\n<p>After</p>\n<p>Before</p>\n<details>Inside</details>\n<p>After</p>\n<p>Before<br />\n<dialog>Inside</dialog><br />\nAfter</p>\n<p>Before</p>\n<dl>Inside</dl>\n<p>After</p>\n<p>Before</p>\n<dt>Inside</dt>\n<p>After</p>\n<p>Before<embed>Inside</embed>After</p>\n<p>Before</p>\n<fieldset>Inside</fieldset>\n<p>After</p>\n<p>Before<figcaption>Inside</figcaption>After</p>\n<p>Before</p>\n<figure>Inside</figure>\n<p>After</p>\n<p>Before</p>\n<footer>Inside</footer>\n<p>After</p>\n<p>Before</p>\n<form>Inside</form>\n<p>After</p>\n<p>Before</p>\n<header>Inside</header>\n<p>After</p>\n<p>Before</p>\n<hgroup>Inside</hgroup>\n<p>After</p>\n<p>Before<br />\n<iframe>Inside</iframe><br />\nAfter</p>\n<p>Before</p>\n<legend>Inside</legend>\n<p>After</p>\n<p>Before<br />\n<main>Inside</main><br />\nAfter</p>\n<p>Before</p>\n<map>Inside</map>\n<p>After</p>\n<p>Before</p>\n<menu>Inside</menu>\n<p>After</p>\n<p>Before</p>\n<nav>Inside</nav>\n<p>After</p>\n<p>Before<br />\n<noscript>Inside</noscript><br />\nAfter</p>\n<p>Before<br />\n<object>Inside</object><br />\nAfter</p>\n<p>Before</p>\n<ol>Inside</ol>\n<p>After</p>\n<p>Before<br />\n<output>Inside</output><br />\nAfter</p>\n<p>Before</p>\n<p>Inside</p>\n<p>After</p>\n<p>Before</p>\n<section>Inside</section>\n<p>After</p>\n<p>Before<br />\n<select>Inside</select><br />\nAfter</p>\n<p>Before<source>Inside</source><br />\nAfter</p>\n<p>Before</p>\n<summary>Inside</summary>\n<p>After</p>\n<p>Before</p>\n<table>Inside</table>\n<p>After</p>\n<p>Before</p>\n<tbody>Inside</tbody>\n<p>After</p>\n<p>Before</p>\n<td>Inside</td>\n<p>After</p>\n<p>Before<br />\n<textarea>Inside</textarea><br />\nAfter</p>\n<p>Before</p>\n<tfoot>Inside</tfoot>\n<p>After</p>\n<p>Before</p>\n<th>Inside</th>\n<p>After</p>\n<p>Before</p>\n<thead>Inside</thead>\n<p>After</p>\n<p>Before</p>\n<tr>Inside</tr>\n<p>After</p>\n<p>Before<track>Inside</track>\nAfter</p>\n<p>Before</p>\n<ul>Inside</ul>\n<p>After</p>\n<p>Before</p>\n<li>Inside</li>\n<p>After</p>\n<p>Before<br />\n<video>Inside</video><br />\nAfter</p>\n"
+        },
+        {
+            "name": "element-on-own-lines",
+            "input": "<address>\nText\n</address>\n\n<article>\nText\n</article>\n\n<aside>\nText\n</aside>\n\n<audio>\nText\n</audio>\n\n<canvas>\nText\n</canvas>\n\n<caption>\nText\n</caption>\n\n<center>\nText\n</center>\n\n<dd>\nText\n</dd>\n\n<details>\nText\n</details>\n\n<dialog>\nText\n</dialog>\n\n<dl>\nText\n</dl>\n\n<dt>\nText\n</dt>\n\n<embed>\nText\n</embed>\n\n<fieldset>\nText\n</fieldset>\n\n<figcaption>\nText\n</figcaption>\n\n<figure>\nText\n</figure>\n\n<footer>\nText\n</footer>\n\n<form>\nText\n</form>\n\n<header>\nText\n</header>\n\n<hgroup>\nText\n</hgroup>\n\n<iframe>\nText\n</iframe>\n\n<legend>\nText\n</legend>\n\n<main>\nText\n</main>\n\n<map>\nText\n</map>\n\n<menu>\nText\n</menu>\n\n<nav>\nText\n</nav>\n\n<noscript>\nText\n</noscript>\n\n<object>\nText\n</object>\n\n<ol>\nText\n</ol>\n\n<output>\nText\n</output>\n\n<p>\nText\n</p>\n\n<section>\nText\n</section>\n\n<select>\nText\n</select>\n\n<source>\nText\n</source>\n\n<summary>\nText\n</summary>\n\n<table>\nText\n</table>\n\n<tbody>\nText\n</tbody>\n\n<td>\nText\n</td>\n\n<textarea>\nText\n</textarea>\n\n<tfoot>\nText\n</tfoot>\n\n<th>\nText\n</th>\n\n<thead>\nText\n</thead>\n\n<tr>\nText\n</tr>\n\n<track>\nText\n</track>\n\n<ul>\nText\n</ul>\n\n<li>\nText\n</li>\n\n<video>\nText\n</video>",
+            "output": "<address>\nText<br />\n</address>\n<article>\nText<br />\n</article>\n<aside>\nText<br />\n</aside>\n<p><audio>Text</audio></p>\n<p><canvas><br />\nText<br />\n</canvas></p>\n<caption>\nText<br />\n</caption>\n<p><center><br />\nText<br />\n</center></p>\n<dd>\nText\n</dd>\n<details>\nText<br />\n</details>\n<p><dialog><br />\nText<br />\n</dialog></p>\n<dl>\nText\n</dl>\n<dt>\nText\n</dt><embed>Text</embed><fieldset>\nText<br />\n</fieldset><figcaption>\nText<br />\n</figcaption><figure>\nText<br />\n</figure>\n<footer>\nText<br />\n</footer>\n<form>\nText<br />\n</form>\n<header>\nText<br />\n</header>\n<hgroup>\nText<br />\n</hgroup>\n<p><iframe><br />\nText<br />\n</iframe></p>\n<legend>\nText<br />\n</legend>\n<p><main><br />\nText<br />\n</main></p>\n<map>\nText<br />\n</map>\n<menu>\nText<br />\n</menu>\n<nav>\nText<br />\n</nav>\n<p><noscript><br />\nText<br />\n</noscript></p>\n<p><object>Text</object></p>\n<ol>\nText\n</ol>\n<p><output><br />\nText<br />\n</output></p>\n<p>\nText\n</p>\n<section>\nText<br />\n</section>\n<p><select><br />\nText<br />\n</select><source>Text<br />\n</source></p>\n<summary>\nText<br />\n</summary>\n<table>\nText<br />\n</table>\n<tbody>\nText<br />\n</tbody>\n<td>\nText\n</td>\n<p><textarea><br />\nText<br />\n</textarea></p>\n<tfoot>\nText<br />\n</tfoot>\n<th>\nText\n</th>\n<thead>\nText\n</thead>\n<tr>\nText<br />\n</tr><track>Text<br />\n</track>\n<ul>\nText\n</ul>\n<li>\nText\n</li>\n<p><video>Text</video></p>\n"
         }
     ]
 }

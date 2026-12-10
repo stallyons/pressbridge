@@ -22,9 +22,9 @@ class AutopTest extends TestCase
      */
     #[Group('TC-084')]
     #[DataProvider('goldenSamples')]
-    public function test_matches_wordpress(string $input, string $expected): void
+    public function test_matches_wordpress(string $input, string $expected, bool $br): void
     {
-        $this->assertSame($expected, Autop::apply($input));
+        $this->assertSame($expected, Autop::apply($input, $br));
     }
 
     /**
@@ -34,12 +34,12 @@ class AutopTest extends TestCase
      */
     #[Group('TC-084')]
     #[DataProvider('goldenSamples')]
-    public function test_crlf_input_gives_the_lf_output(string $input, string $expected): void
+    public function test_crlf_input_gives_the_lf_output(string $input, string $expected, bool $br): void
     {
         // Only bare LFs become CRLF: an existing CRLF turned into CR CR LF would be two line breaks.
         $crlf = (string) preg_replace('/(?<!\r)\n/', "\r\n", $input);
 
-        $this->assertSame(Autop::apply($input), Autop::apply($crlf));
+        $this->assertSame(Autop::apply($input, $br), Autop::apply($crlf, $br));
     }
 
     /**
@@ -135,17 +135,19 @@ class AutopTest extends TestCase
     }
 
     /**
-     * @return array<string, array{string, string}>
+     * Samples recorded with line breaks off carry "br": false.
+     *
+     * @return array<string, array{string, string, bool}>
      */
     public static function goldenSamples(): array
     {
         $path = dirname(__DIR__, 2).'/fixtures/content/autop.json';
-        /** @var array{samples: list<array{name: string, input: string, output: string}>} $golden */
+        /** @var array{samples: list<array{name: string, input: string, output: string, br?: bool}>} $golden */
         $golden = json_decode((string) file_get_contents($path), true, 512, JSON_THROW_ON_ERROR);
 
         $cases = [];
         foreach ($golden['samples'] as $sample) {
-            $cases[$sample['name']] = [$sample['input'], $sample['output']];
+            $cases[$sample['name']] = [$sample['input'], $sample['output'], $sample['br'] ?? true];
         }
 
         return $cases;
