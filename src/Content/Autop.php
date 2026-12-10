@@ -17,10 +17,33 @@ namespace Stallyons\PressBridge\Content;
 final class Autop
 {
     /**
-     * Elements that are never wrapped in a paragraph. The HTML block-level
-     * elements, the table family and `<style>`.
+     * Elements that stand in a paragraph slot of their own (samples
+     * "element-on-one-line", "more-elements-on-one-line" and the earlier
+     * per-element samples). Matched by exact tag name.
      */
-    private const BLOCK_TAGS = 'address|article|aside|blockquote|caption|colgroup|col|dd|details|dialog|div|dl|dt|fieldset|figure|footer|form|h[1-6]|header|hgroup|hr|li|main|nav|ol|pre|p|section|style|table|tbody|td|tfoot|thead|th|tr|ul';
+    private const BLOCK_TAGS = 'address|article|aside|blockquote|caption|colgroup|dd|details|div|dl|dt|fieldset|figure|footer|form|h[1-6]|header|hgroup|hr|legend|li|map|menu|nav|ol|pre|p|section|style|summary|table|tbody|td|tfoot|thead|th|tr|ul';
+
+    /**
+     * A line ending in a tag whose name starts with one of these keeps its
+     * newline bare. The block tags plus `figcaption`; matched as a name
+     * prefix, so `</track>` counts as `tr` and `<picture>` as `p` (samples
+     * "element-on-one-line", "more-elements-on-own-lines").
+     */
+    private const LINE_END_TAGS = self::BLOCK_TAGS.'|figcaption';
+
+    /**
+     * A line starting with a tag whose name starts with one of these keeps
+     * the newline before it bare; `</thead>` counts as `th` and `<picture>`
+     * as `p` (samples "element-on-own-lines", "more-elements-on-own-lines",
+     * "details", "select").
+     */
+    private const LINE_START_TAGS = 'dd|div|dl|dt|li|ol|p|td|th|ul';
+
+    /**
+     * Elements whose single newlines are code, not line breaks (samples
+     * "script-and-style", "inline-svg", "inline-math").
+     */
+    private const RAW_TEXT_TAGS = 'script|style|svg|math';
 
     /** Characters a tag name may be followed by (whitespace, `/`, `>` or a placeholder). */
     private const NAME_END = '(?=[\s\/>\x00])';
@@ -58,16 +81,17 @@ final class Autop
         $autop = new self($text);
         $text = $autop->protectPreformattedText($text);
         $text = $autop->protectNewlinesInsideTagsAndComments($text);
-        $text = $autop->protectSingleNewlinesInScriptAndStyle($text);
-        $text = self::joinFigcaptionToItsNeighbours($text);
+        $text = $autop->protectSingleNewlinesInRawText($text);
         if ($br) {
             $text = self::normaliseBreakTags($text);
         }
         $text = self::separateBlockTags($text);
+        $text = self::removeWhitespaceAroundEmbeddedElements($text);
 
         $output = '';
         foreach (self::paragraphs($text) as $paragraph) {
-            $output .= self::wrapParagraph($paragraph, $br)."\n";
+            $paragraph = self::wrapParagraph($paragraph);
+            $output .= ($br ? self::addLineBreaks($paragraph) : $paragraph)."\n";
         }
 
         return $autop->restore($output);
@@ -87,12 +111,12 @@ final class Autop
      */
     private function protectPreformattedText(string $text): string
     {
-        return self::replace('#(<pre'.self::NAME_END.'[^>]*>)(.*?)(</pre\s*>)#is', function (array $m): string {
+        return self::mapElementContents($text, 'pre', function (string $content): string {
             $token = $this->mark.'s'.count($this->stash).$this->mark;
-            $this->stash[$token] = $m[2];
+            $this->stash[$token] = $content;
 
-            return $m[1].$token.$m[3];
-        }, $text);
+            return $token;
+        });
     }
 
     /**
@@ -101,39 +125,41 @@ final class Autop
      */
     private function protectNewlinesInsideTagsAndComments(string $text): string
     {
-        return self::replace('#<!--.*?-->|<[a-z\/!?][^<>]*>#is', function (array $m): string {
+        $output = '';
+        $offset = 0;
+        while (($start = strpos($text, '<!--', $offset)) !== false) {
+            $end = strpos($text, '-->', $start + 4);
+            if ($end === false) {
+                break;
+            }
+            $output .= substr($text, $offset, $start - $offset)
+                .str_replace("\n", $this->newline, substr($text, $start, $end + 3 - $start));
+            $offset = $end + 3;
+        }
+        $text = $output.substr($text, $offset);
+
+        return self::replace('#<[a-z\/!?][^<>]*>#i', function (array $m): string {
             return str_replace("\n", $this->newline, $m[0]);
         }, $text);
     }
 
     /**
-     * Single newlines inside `<script>` and `<style>` are code, not line
-     * breaks. Blank lines still split paragraphs there, as WordPress records
-     * (sample "script-and-style").
+     * Single newlines inside `<script>`, `<style>`, `<svg>` and `<math>` get
+     * no `<br />`. Blank lines still split paragraphs there, as WordPress
+     * records (samples "script-and-style", "inline-svg", "inline-math").
      */
-    private function protectSingleNewlinesInScriptAndStyle(string $text): string
+    private function protectSingleNewlinesInRawText(string $text): string
     {
-        return self::replace('#<(script|style)'.self::NAME_END.'[^>]*>.*?</\1\s*>#is', function (array $m): string {
+        return self::mapElementContents($text, self::RAW_TEXT_TAGS, function (string $content): string {
             return self::replace('#\n\s*\n|\n#', function (array $n): string {
                 return $n[0] === "\n" ? $this->newline : $n[0];
-            }, $m[0]);
-        }, $text);
+            }, $content);
+        });
     }
 
     /**
-     * Whitespace before `<figcaption>` and after `</figcaption>` is removed,
-     * so a caption never gets a `<br />` or a paragraph of its own (sample
-     * "figure").
-     */
-    private static function joinFigcaptionToItsNeighbours(string $text): string
-    {
-        $text = self::replace('#(?<!\s)\s+(?=<figcaption'.self::NAME_END.')#i', fn (): string => '', $text);
-
-        return self::replace('#(</figcaption\s*>)\s+#i', fn (array $m): string => $m[1], $text);
-    }
-
-    /**
-     * `<br>` and `<br/>` are written as `<br />` (sample "existing-paragraphs").
+     * `<br>` and `<br/>` are written as `<br />`, only when line breaks are
+     * on (samples "existing-paragraphs", "without-line-breaks").
      */
     private static function normaliseBreakTags(string $text): string
     {
@@ -144,12 +170,12 @@ final class Autop
      * A block-level element always stands in its own paragraph slot: a blank
      * line goes before each opening tag and after each closing tag, and after
      * `<hr>`, which has no closing tag (samples "list", "headings", "hr",
-     * "table", "div").
+     * "table", "div", "element-on-one-line").
      */
     private static function separateBlockTags(string $text): string
     {
         return self::replace(
-            '#<(?:'.self::BLOCK_TAGS.')'.self::NAME_END.'[^>]*>|</(?:'.self::BLOCK_TAGS.')\s*>#i',
+            '#<(?:'.self::BLOCK_TAGS.')'.self::NAME_END.'[^<>]*>|</(?:'.self::BLOCK_TAGS.')\s*>#i',
             function (array $m): string {
                 if (str_starts_with($m[0], '</')) {
                     return $m[0]."\n\n";
@@ -162,6 +188,29 @@ final class Autop
             },
             $text,
         );
+    }
+
+    /**
+     * Whitespace, blank lines included, is removed next to some inline
+     * elements; it runs after the block separation, so it also joins their
+     * neighbours' paragraph slots (sample "element-on-own-lines":
+     * `</dt><embed>`):
+     *  - before `<figcaption>`, `<option>`, `<embed>`, `<source>`, `<track>`
+     *    ("figure", "select", "element-on-one-line");
+     *  - after the opening tag of `<embed>`, `<source>`, `<track>`, `<audio>`,
+     *    `<video>`, `<object>` ("element-on-own-lines");
+     *  - before the closing tag of `<embed>`, `<audio>`, `<video>`,
+     *    `<object>` ("element-on-own-lines");
+     *  - after `</figcaption>`, `</option>`, `</embed>`
+     *    ("figcaption-then-newline", "select", "element-on-one-line").
+     */
+    private static function removeWhitespaceAroundEmbeddedElements(string $text): string
+    {
+        $text = self::replace('#(?<!\s)\s+(?=<(?:figcaption|option|embed|source|track)'.self::NAME_END.')#i', fn (): string => '', $text);
+        $text = self::replace('#(<(?:embed|source|track|audio|video|object)'.self::NAME_END.'[^<>]*>)\s+#i', fn (array $m): string => $m[1], $text);
+        $text = self::replace('#(?<!\s)\s+(?=</(?:embed|audio|video|object)\s*>)#i', fn (): string => '', $text);
+
+        return self::replace('#(</(?:figcaption|option|embed)\s*>)\s+#i', fn (array $m): string => $m[1], $text);
     }
 
     /**
@@ -212,68 +261,107 @@ final class Autop
 
     /**
      * Wraps one paragraph slot in `<p>`:
-     *  - a slot that starts with a block-level tag gets no `<p>`, and one that
-     *    ends with a block-level tag gets no `</p>` ("div", "table", "hr");
-     *    a slot that only starts with one keeps its `</p>`, as WordPress
-     *    records for a blank line inside `<style>` ("script-and-style");
-     *  - a slot that starts with `<li>` gets no `</p>` either, so text before
-     *    a nested list stays bare ("nested-lists");
-     *  - the paragraph goes inside `<blockquote>`, not around it
-     *    ("blockquote").
+     *  - the paragraph goes inside a leading `<blockquote>` ("blockquote",
+     *    "blockquote-blank-lines");
+     *  - a slot that starts with a block tag gets no `<p>` ("div", "table");
+     *  - an opened paragraph closes before a trailing `</blockquote>` or
+     *    `</div>` ("blockquote", "div-blank-line",
+     *    "text-after-heading-before-div-close"), and stays unclosed before
+     *    any other trailing block tag ("section-blank-line", "details");
+     *  - otherwise `</p>` is added unless the slot ends with a block tag
+     *    ("hr") or starts with `<li>` ("nested-lists"); a slot that only
+     *    starts with a block tag keeps it, as WordPress records
+     *    ("script-and-style", "div-blank-line", "cell-with-list").
      */
-    private static function wrapParagraph(string $slot, bool $br): string
+    private static function wrapParagraph(string $slot): string
     {
         $prefix = '';
-        while (preg_match('#^\s*<blockquote'.self::NAME_END.'[^>]*>#i', $slot, $m) === 1) {
+        while (preg_match('#^\s*<blockquote'.self::NAME_END.'[^<>]*>#i', $slot, $m) === 1) {
             $prefix .= $m[0];
             $slot = substr($slot, strlen($m[0]));
         }
 
-        $suffix = '';
-        while (preg_match('#</blockquote\s*>\s*$#i', $slot, $m, PREG_OFFSET_CAPTURE) === 1) {
-            $suffix = $m[0][0].$suffix;
-            $slot = substr($slot, 0, $m[0][1]);
-        }
-
         if (trim($slot) === '') {
-            return $prefix.$suffix;
+            return $prefix;
         }
 
-        $body = $br ? self::addLineBreaks($slot) : $slot;
-        $open = self::startsWithBlockTag($slot) ? '' : '<p>';
-        $close = self::endsWithBlockTag($slot) || self::startsWithListItem($slot) ? '' : '</p>';
+        if (self::startsWithTag($slot, self::BLOCK_TAGS)) {
+            $close = self::endsWithTag($slot, self::LINE_END_TAGS) || self::startsWithListItem($slot) ? '' : '</p>';
 
-        return $prefix.$open.$body.$close.$suffix;
+            return $prefix.$slot.$close;
+        }
+
+        $suffix = '';
+        while (($tag = self::trailingQuoteOrDivClose($slot)) !== null) {
+            $suffix = substr($slot, -strlen($tag)).$suffix;
+            $slot = substr($slot, 0, -strlen($tag));
+        }
+        $close = $suffix === '' && self::endsWithTag($slot, self::LINE_END_TAGS) ? '' : '</p>';
+
+        return $prefix.'<p>'.$slot.$close.$suffix;
+    }
+
+    /**
+     * The trailing `</blockquote>` or `</div>` of a slot, with any whitespace
+     * after it, or null.
+     */
+    private static function trailingQuoteOrDivClose(string $slot): ?string
+    {
+        $trimmed = rtrim($slot);
+        $start = strrpos($trimmed, '</');
+        if ($start === false || preg_match('#^</(?:blockquote|div)\s*>$#i', substr($trimmed, $start)) !== 1) {
+            return null;
+        }
+
+        return substr($slot, $start);
     }
 
     /**
      * Each newline inside a paragraph becomes `<br />` followed by the
-     * newline, except next to a block-level tag ("div", "table") or right
-     * after an existing `<br />` ("existing-paragraphs").
+     * newline, with the spaces before it removed ("trailing-spaces",
+     * "trailing-spaces-next-to-tags"), except:
+     *  - after a line ending in a block tag or `</figcaption>` ("div",
+     *    "element-on-own-lines");
+     *  - after an existing `<br />` ("existing-paragraphs");
+     *  - before a line starting with a list, `<div>`, `<p>` or table-cell
+     *    tag ("div", "element-on-own-lines").
      */
-    private static function addLineBreaks(string $slot): string
+    private static function addLineBreaks(string $paragraph): string
     {
-        $lines = explode("\n", $slot);
-        $output = $lines[0];
-        for ($i = 1, $count = count($lines); $i < $count; $i++) {
-            $previous = $lines[$i - 1];
-            $next = $lines[$i];
-            $keepBare = self::endsWithBlockTag($previous)
-                || str_ends_with(rtrim($previous), '<br />')
-                || self::startsWithBlockTag($next);
+        $lines = explode("\n", $paragraph);
+        $last = count($lines) - 1;
+        $output = '';
+        foreach ($lines as $i => $line) {
+            if ($i === $last) {
+                $output .= $line;
+                break;
+            }
 
-            $output .= ($keepBare ? '' : '<br />')."\n".$next;
+            $line = rtrim($line, " \t");
+            $keepBare = self::endsWithTag($line, self::LINE_END_TAGS)
+                || str_ends_with($line, '<br />')
+                || self::startsWithTag($lines[$i + 1], self::LINE_START_TAGS);
+
+            $output .= $line.($keepBare ? '' : '<br />')."\n";
         }
 
         return $output;
     }
 
-    private static function startsWithBlockTag(string $text): bool
+    /**
+     * True when the text, after leading whitespace, starts with an opening
+     * or closing tag whose name begins with one of `$names`.
+     */
+    private static function startsWithTag(string $text, string $names): bool
     {
-        return preg_match('#^\s*</?(?:'.self::BLOCK_TAGS.')'.self::NAME_END.'#i', $text) === 1;
+        return preg_match('#^\s*</?(?:'.$names.')#i', $text) === 1;
     }
 
-    private static function endsWithBlockTag(string $text): bool
+    /**
+     * True when the text, before trailing whitespace, ends with an opening
+     * or closing tag whose name begins with one of `$names`.
+     */
+    private static function endsWithTag(string $text, string $names): bool
     {
         $text = rtrim($text);
         if (! str_ends_with($text, '>')) {
@@ -282,12 +370,65 @@ final class Autop
         $start = strrpos($text, '<');
 
         return $start !== false
-            && preg_match('#^</?(?:'.self::BLOCK_TAGS.')'.self::NAME_END.'#i', substr($text, $start)) === 1;
+            && preg_match('#^</?(?:'.$names.')#i', substr($text, $start)) === 1;
     }
 
     private static function startsWithListItem(string $text): bool
     {
         return preg_match('#^\s*<li'.self::NAME_END.'#i', $text) === 1;
+    }
+
+    /**
+     * Replaces the contents of each `$names` element with `$map($contents)`.
+     * Scans forward only: an element with no closing tag is left alone, and
+     * once a name has no closing tag left its later openers are skipped, so
+     * unclosed elements cost linear time.
+     *
+     * @param  callable(string): string  $map
+     */
+    private static function mapElementContents(string $text, string $names, callable $map): string
+    {
+        $pattern = '#<('.$names.')'.self::NAME_END.'[^<>]*>#i';
+        $unclosed = [];
+        $output = '';
+        $offset = 0;
+        while (preg_match($pattern, $text, $m, PREG_OFFSET_CAPTURE, $offset) === 1) {
+            $name = strtolower($m[1][0]);
+            $contentStart = $m[0][1] + strlen($m[0][0]);
+            $close = isset($unclosed[$name]) ? null : self::findClosingTag($text, $name, $contentStart);
+            if ($close === null) {
+                $unclosed[$name] = true;
+                $output .= substr($text, $offset, $contentStart - $offset);
+                $offset = $contentStart;
+
+                continue;
+            }
+
+            [$closeStart, $closeEnd] = $close;
+            $output .= substr($text, $offset, $contentStart - $offset)
+                .$map(substr($text, $contentStart, $closeStart - $contentStart))
+                .substr($text, $closeStart, $closeEnd - $closeStart);
+            $offset = $closeEnd;
+        }
+
+        return $output.substr($text, $offset);
+    }
+
+    /**
+     * Start and end offsets of the first `</name>` at or after `$from`.
+     *
+     * @return array{int, int}|null
+     */
+    private static function findClosingTag(string $text, string $name, int $from): ?array
+    {
+        while (($start = stripos($text, '</'.$name, $from)) !== false) {
+            if (preg_match('#\G</'.$name.'\s*>#i', $text, $m, 0, $start) === 1) {
+                return [$start, $start + strlen($m[0])];
+            }
+            $from = $start + 1;
+        }
+
+        return null;
     }
 
     /**

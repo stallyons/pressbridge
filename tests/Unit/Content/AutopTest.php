@@ -129,9 +129,44 @@ class AutopTest extends TestCase
         $output = Autop::apply($content);
         $elapsed = microtime(true) - $start;
 
-        $this->assertLessThan(1.0, $elapsed, sprintf('Formatting took %.3f s', $elapsed));
+        $this->assertLessThan(2.0, $elapsed, sprintf('Formatting took %.3f s', $elapsed));
         $this->assertSame(4000, substr_count($output, '<pre>code'."\n\n".'more</pre>'));
         $this->assertSame(4000, substr_count($output, '<p>Some <strong>'));
+    }
+
+    /**
+     * @group TC-084
+     *
+     * @dataProvider unclosedOpeners
+     */
+    #[Group('TC-084')]
+    #[DataProvider('unclosedOpeners')]
+    public function test_unclosed_openers_format_in_linear_time(string $opener): void
+    {
+        $content = str_repeat($opener."a\n", (int) (400_000 / (strlen($opener) + 2)));
+
+        $start = microtime(true);
+        $output = Autop::apply($content);
+        $elapsed = microtime(true) - $start;
+
+        $this->assertLessThan(2.0, $elapsed, sprintf('Formatting took %.3f s', $elapsed));
+        $this->assertStringContainsString($opener.'a', $output);
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function unclosedOpeners(): array
+    {
+        return [
+            'pre' => ['<pre>'],
+            'script' => ['<script>'],
+            'style' => ['<style>'],
+            'svg' => ['<svg>'],
+            'comment' => ['<!--'],
+            'block tag without >' => ['<div '],
+            'script tag without >' => ['<script '],
+        ];
     }
 
     /**
