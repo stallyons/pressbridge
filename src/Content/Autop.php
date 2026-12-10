@@ -25,17 +25,20 @@ final class Autop
 
     /**
      * A line ending in a tag whose name starts with one of these keeps its
-     * newline bare. The block tags plus `figcaption`; matched as a name
-     * prefix, so `</track>` counts as `tr` and `<picture>` as `p` (samples
-     * "element-on-one-line", "more-elements-on-own-lines").
+     * newline bare. The block tags plus `figcaption`, `col` and `area`
+     * ("table-colgroup", "map-area"); matched as a name prefix, so
+     * `</track>` counts as `tr`, `<picture>` and `<param>` as `p`, `<link>`
+     * as `li` and `<menuitem>` as `menu` (samples "element-on-one-line",
+     * "more-elements-on-own-lines", "prefix-tags-mid-line").
      */
-    private const LINE_END_TAGS = self::BLOCK_TAGS.'|figcaption';
+    private const LINE_END_TAGS = self::BLOCK_TAGS.'|figcaption|col|area';
 
     /**
      * A line starting with a tag whose name starts with one of these keeps
-     * the newline before it bare; `</thead>` counts as `th` and `<picture>`
-     * as `p` (samples "element-on-own-lines", "more-elements-on-own-lines",
-     * "details", "select").
+     * the newline before it bare; `</thead>` counts as `th`, `<picture>` and
+     * `<param>` as `p` and `<link>` as `li` (samples "element-on-own-lines",
+     * "more-elements-on-own-lines", "details", "select",
+     * "prefix-tags-line-start").
      */
     private const LINE_START_TAGS = 'dd|div|dl|dt|li|ol|p|td|th|ul';
 
@@ -264,14 +267,20 @@ final class Autop
      *  - the paragraph goes inside a leading `<blockquote>` ("blockquote",
      *    "blockquote-blank-lines");
      *  - a slot that starts with a block tag gets no `<p>` ("div", "table");
-     *  - an opened paragraph closes before a trailing `</blockquote>` or
-     *    `</div>` ("blockquote", "div-blank-line",
-     *    "text-after-heading-before-div-close"), and stays unclosed before
-     *    any other trailing block tag ("section-blank-line", "details");
+     *  - an opened paragraph closes before a trailing `</blockquote>`
+     *    ("blockquote"); before a trailing `</div>`, `</address>` or
+     *    `</form>` only when the paragraph holds no tag ("div-blank-line",
+     *    "address-blank-line", "form-blank-line",
+     *    "text-after-heading-before-div-close"; not in
+     *    "div-blank-line-inline-markup"), and it stays unclosed before any
+     *    other trailing block tag ("section-blank-line", "details",
+     *    "cell-blank-line");
      *  - otherwise `</p>` is added unless the slot ends with a block tag
      *    ("hr") or starts with `<li>` ("nested-lists"); a slot that only
      *    starts with a block tag keeps it, as WordPress records
-     *    ("script-and-style", "div-blank-line", "cell-with-list").
+     *    ("script-and-style", "div-blank-line", "cell-with-list"). Block
+     *    tags match as a name prefix here too: `<link>`, `<param>` and
+     *    `<menuitem>` start such a slot ("prefix-tags-line-start").
      */
     private static function wrapParagraph(string $slot): string
     {
@@ -292,9 +301,13 @@ final class Autop
         }
 
         $suffix = '';
-        while (($tag = self::trailingQuoteOrDivClose($slot)) !== null) {
-            $suffix = substr($slot, -strlen($tag)).$suffix;
-            $slot = substr($slot, 0, -strlen($tag));
+        while (($tag = self::trailingClosingTag($slot)) !== null) {
+            $before = substr($slot, 0, -strlen($tag));
+            if (! self::isClosingTag($tag, 'blockquote') && str_contains($before, '<')) {
+                break;
+            }
+            $suffix = $tag.$suffix;
+            $slot = $before;
         }
         $close = $suffix === '' && self::endsWithTag($slot, self::LINE_END_TAGS) ? '' : '</p>';
 
@@ -302,18 +315,23 @@ final class Autop
     }
 
     /**
-     * The trailing `</blockquote>` or `</div>` of a slot, with any whitespace
-     * after it, or null.
+     * The trailing `</blockquote>`, `</div>`, `</address>` or `</form>` of a
+     * slot, with any whitespace after it, or null.
      */
-    private static function trailingQuoteOrDivClose(string $slot): ?string
+    private static function trailingClosingTag(string $slot): ?string
     {
         $trimmed = rtrim($slot);
         $start = strrpos($trimmed, '</');
-        if ($start === false || preg_match('#^</(?:blockquote|div)\s*>$#i', substr($trimmed, $start)) !== 1) {
+        if ($start === false || preg_match('#^</(?:blockquote|div|address|form)\s*>$#i', substr($trimmed, $start)) !== 1) {
             return null;
         }
 
         return substr($slot, $start);
+    }
+
+    private static function isClosingTag(string $tag, string $name): bool
+    {
+        return preg_match('#^</'.$name.'\s*>#i', $tag) === 1;
     }
 
     /**
