@@ -7,5 +7,9 @@
         "tests/fixtures/build/hashes.php",
         "tests/fixtures/build/mu-plugins",
         "tests/fixtures/build/profiles"
+    ],
+    "exclude": [
+        "tests/fixtures/corcel-app",
+        "tests/fixtures/corcel-app-expected"
     ]
 }

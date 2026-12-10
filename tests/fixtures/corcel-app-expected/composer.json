@@ -1,0 +1,9 @@
+{
+    "name": "example/corcel-app",
+    "type": "project",
+    "require": {
+        "php": "^8.2",
+        "jgrossi/corcel": "^8.0",
+        "laravel/framework": "^12.0"
+    }
+}

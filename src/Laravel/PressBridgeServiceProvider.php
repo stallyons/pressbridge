@@ -16,6 +16,7 @@ use Stallyons\PressBridge\Hashing\WordPressHasher;
 use Stallyons\PressBridge\Laravel\Auth\ApplicationPasswordGuard;
 use Stallyons\PressBridge\Laravel\Auth\AuthUserProvider;
 use Stallyons\PressBridge\Laravel\Console\DoctorCommand;
+use Stallyons\PressBridge\Laravel\Console\FromCorcelCommand;
 use Stallyons\PressBridge\Model\User;
 use Throwable;
 
@@ -25,8 +26,8 @@ use Throwable;
  * config/corcel.php when that is the only file), adds the "pressbridge" auth
  * provider driver, the "pressbridge-app-password" guard and the "wordpress"
  * hash driver, registers the Corcel aliases when compat.corcel_aliases is
- * on, and, in the console, the pressbridge:doctor command and the
- * pressbridge-config publish tag.
+ * on, and, in the console, the pressbridge:doctor and
+ * pressbridge:from-corcel commands and the pressbridge-config publish tag.
  */
 class PressBridgeServiceProvider extends ServiceProvider
 {
@@ -62,8 +63,8 @@ class PressBridgeServiceProvider extends ServiceProvider
     }
 
     /**
-     * In the console only: offers the config for publishing, adds the doctor
-     * command and logs the Corcel warnings.
+     * In the console only: offers the config for publishing, adds the commands
+     * and logs the Corcel warnings.
      */
     public function boot(): void
     {
@@ -76,7 +77,7 @@ class PressBridgeServiceProvider extends ServiceProvider
         ], 'pressbridge-config');
 
         if (class_exists(Command::class)) {
-            $this->commands([DoctorCommand::class]);
+            $this->commands([DoctorCommand::class, FromCorcelCommand::class]);
         }
 
         // Console only, so web requests don't log it each time.
