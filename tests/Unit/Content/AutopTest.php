@@ -187,4 +187,18 @@ class AutopTest extends TestCase
 
         return $cases;
     }
+
+    /**
+     * Leading comments are skipped one by one: text between them means the
+     * output does not start with a block-level tag.
+     *
+     * @group TC-084
+     */
+    #[Group('TC-084')]
+    public function test_block_tag_check_skips_only_leading_comments(): void
+    {
+        $this->assertTrue(Autop::startsWithBlockTag("<!-- view -->\n<!-- b --> <div>x</div>"));
+        $this->assertFalse(Autop::startsWithBlockTag('<!-- a -->Hello <!-- b --><div>x</div>'));
+        $this->assertFalse(Autop::startsWithBlockTag('<span>x</span>'));
+    }
 }

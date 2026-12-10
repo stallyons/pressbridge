@@ -236,6 +236,26 @@ class PipelineTest extends TestCase
     }
 
     /**
+     * A registered shortcode inside one without a handler (migrated
+     * page-builder content) is still protected: no registered ancestor
+     * transforms its output.
+     *
+     * @group TC-085
+     */
+    #[Group('TC-085')]
+    public function test_output_inside_an_unregistered_wrapper_is_protected(): void
+    {
+        $figure = "<figure>\n    <img src=\"https://example.com/pb.png\" alt=\"\">\n\n    <figcaption>Caption</figcaption>\n</figure>";
+        Post::addShortcode('pb_figure', fn (): string => $figure);
+
+        $html = (string) $this->postWith("[pb_unregistered][pb_figure][/pb_unregistered]\n\nAfter.")->rendered_content;
+
+        $this->assertStringContainsString($figure, $html);
+        $this->assertStringNotContainsStringIgnoringCase('pressbridge', $html);
+        $this->assertStringEndsWith("<p>After.</p>\n", $html);
+    }
+
+    /**
      * Output starting with an HTML comment (a view that opens with one) is
      * still block-level when a block-level tag follows.
      *

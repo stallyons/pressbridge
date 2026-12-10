@@ -68,9 +68,11 @@ trait Shortcodes
     }
 
     /**
-     * Runs $callback with the output of each top-level shortcode passed
-     * through $filter. Nested shortcodes are not filtered: their output is
-     * part of the content their parent's handler receives and transforms.
+     * Runs $callback with the output of each shortcode no handler encloses
+     * passed through $filter. A shortcode inside one that has a handler is
+     * not filtered: its output is part of the content that handler receives
+     * and transforms. One inside a shortcode without a handler (left as
+     * written) is filtered like a top-level one.
      *
      * @internal used by the content pipeline to keep shortcode output away
      *           from the paragraph step
@@ -117,18 +119,38 @@ trait Shortcodes
         $filter = $this->shortcodeOutputFilter;
 
         foreach ($handlers as $tag => $handler) {
-            $facade->addHandler($tag, $filter === null ? $handler : static function (ShortcodeInterface $shortcode) use ($handler, $filter): ?string {
+            $facade->addHandler($tag, $filter === null ? $handler : static function (ShortcodeInterface $shortcode) use ($handler, $filter, $handlers): ?string {
                 $output = $handler($shortcode);
 
-                if ($output === null || ($shortcode instanceof ProcessedShortcode && $shortcode->getParent() !== null)) {
-                    return $output === null ? null : (string) $output;
+                if ($output === null) {
+                    return null;
                 }
 
-                return $filter((string) $output);
+                return self::insideHandledShortcode($shortcode, $handlers) ? (string) $output : $filter((string) $output);
             });
         }
 
         return (string) $facade->process($content);
+    }
+
+    /**
+     * Whether any shortcode enclosing $shortcode has a handler.
+     *
+     * @param  array<string, callable>  $handlers
+     */
+    private static function insideHandledShortcode(ShortcodeInterface $shortcode, array $handlers): bool
+    {
+        $parent = $shortcode instanceof ProcessedShortcode ? $shortcode->getParent() : null;
+
+        while ($parent !== null) {
+            if (isset($handlers[$parent->getName()])) {
+                return true;
+            }
+
+            $parent = $parent->getParent();
+        }
+
+        return false;
     }
 
     /**

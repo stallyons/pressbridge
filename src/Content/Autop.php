@@ -108,7 +108,7 @@ final class Autop
      */
     public static function startsWithBlockTag(string $html): bool
     {
-        return preg_match('#^(?:\s*<!--.*?-->)*\s*<(?:'.self::BLOCK_TAGS.')'.self::NAME_END.'#is', $html) === 1;
+        return preg_match('#^(?:\s*<!--(?:(?!-->).)*-->)*\s*<(?:'.self::BLOCK_TAGS.')'.self::NAME_END.'#is', $html) === 1;
     }
 
     /**
