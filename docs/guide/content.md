@@ -40,11 +40,13 @@ The pipeline is a list of steps, run in order. Each step gets the HTML the step 
 
 | Step | What it does |
 |---|---|
-| `blocks` | Renders block markup with [`Blocks::render()`](#rendering-blocks). Skipped when the content has no blocks. |
+| `blocks` | Renders block markup with [`Blocks::render()`](#rendering-blocks). Content without blocks comes out unchanged. |
 | `shortcodes` | Processes shortcodes with the post's handlers, the same ones `$post->content` uses (see [Shortcodes](posts.md#shortcodes)). |
 | `autop` | Adds paragraphs and line breaks with [`Autop`](#paragraphs-for-classic-content). Skipped when the content has blocks. |
 
-Both skips look at the original `post_content`, so the order you choose doesn't change them. WordPress adds no paragraphs to block content either: text typed between blocks stays as it was saved.
+The `autop` skip looks at the original `post_content` (does it contain `<!-- wp:`?), so the order you choose doesn't change it. WordPress adds no paragraphs to block content either: text typed between blocks stays as it was saved.
+
+**Shortcode output is not formatted.** When `autop` runs after `shortcodes` (the default), each shortcode's output is kept out of the paragraph step and put back afterwards, as WordPress never adds paragraphs inside shortcode output. Output that starts with a block-level tag (`<div>`, `<figure>`, `<table>`...) stands in a paragraph slot of its own; inline output (`<span>`, a link, text) stays inside its paragraph. So a shortcode that renders a multi-line Blade view gets no `<br />` or `<p>` inside it. While the steps between `shortcodes` and `autop` run, the output is replaced by a placeholder, so put custom steps that need the shortcode output after `autop`.
 
 **Reordering.** In Laravel, set `pressbridge.content.pipeline` in `config/pressbridge.php`. Without Laravel (or to override the config at runtime), call `Pipeline::useSteps()`; `Pipeline::useSteps(null)` goes back to the config, or to the default without Laravel:
 
@@ -62,7 +64,7 @@ Pipeline::useSteps(['blocks', 'autop', 'shortcodes']);
 Pipeline::steps();   // the steps in use
 ```
 
-**WordPress's own order.** WordPress adds paragraphs *before* it runs shortcodes, then repairs the paragraphs around shortcodes that produced block-level HTML. PressBridge's default runs shortcodes first, so a shortcode that returns a `<div>` is seen by the paragraph step and left unwrapped. With `['blocks', 'autop', 'shortcodes']` you get WordPress's order, but without the repair: a shortcode alone on its line that returns a `<div>` ends up inside a `<p>`.
+**WordPress's own order.** WordPress adds paragraphs *before* it runs shortcodes, then repairs the paragraphs around shortcodes that produced block-level HTML. PressBridge's default runs shortcodes first and keeps their output away from the paragraph step, so a shortcode that returns a `<div>` is left unwrapped. With `['blocks', 'autop', 'shortcodes']` you get WordPress's order, but without its paragraph repair: a shortcode alone on its line that returns a `<div>` ends up inside a `<p>`.
 
 ```php
 Post::addShortcode('box', fn ($s) => '<div class="box">'.$s->getContent().'</div>');
@@ -100,6 +102,8 @@ Pipeline::useSteps([
 
 In `config/pressbridge.php`, prefer classes to closures: `php artisan config:cache` can't store closures.
 
+Steps set with `Pipeline::useSteps()` and renderers registered with `Blocks::registerRenderer()` are process-wide. Register them once at boot (in a service provider), not per request: under Octane or in queue workers the process serves many requests, and a step set for one would apply to the next.
+
 An unknown step name, a class that doesn't implement `ContentStep`, or a function name such as `'strtoupper'` throws `InvalidArgumentException` naming the step when a post is rendered. So does a `content.pipeline` config value that isn't an array.
 
 ## Parsing blocks
@@ -116,7 +120,7 @@ if (BlockParser::hasBlocks($post->post_content)) {
         $block->innerHTML;     // the block's own saved HTML
         $block->innerBlocks;   // nested Block objects
         $block->innerContent;  // HTML chunks, with null where each inner block goes
-        $block->isDynamic();   // true for blocks with a name and no saved HTML
+        $block->isDynamic();   // true for blocks with a name, no inner blocks and no saved HTML
         $block->toArray();     // the keys WordPress uses: blockName, attrs, innerBlocks, innerHTML, innerContent
     }
 }
@@ -126,8 +130,12 @@ if (BlockParser::hasBlocks($post->post_content)) {
 - Text and HTML between blocks become freeform blocks, with a `null` name.
 - `attrs` is `[]` when the comment has no attributes and `null` when its JSON is invalid, as WordPress records it.
 - `hasBlocks()` only looks for the text `<!-- wp:`. A comment written as `<!--wp:paragraph-->` doesn't count.
-- The attributes end at the first `} -->`. A plain `-->` inside an attribute string is fine, but a string that contains `} -->` cuts the JSON short (so `attrs` is `null`) and the rest of the comment becomes the block's HTML. The block editor escapes these characters when it saves (`--` becomes `--`), so this only happens in hand-written markup.
-- Malformed markup never throws: unclosed blocks end with the content, a closing comment without a matching opener stays in the HTML, and comments that are not block delimiters stay part of the HTML.
+- The attributes end at the first `} -->`. A plain `-->` inside an attribute string is fine, but a string that contains `} -->` cuts the JSON short (so `attrs` is `null`) and the rest of the comment becomes the block's HTML. When it saves, the block editor escapes `--` as `\u002d\u002d` inside attribute strings (and `<`, `>` and `&` the same way), so this only happens in hand-written markup.
+- Malformed markup never throws, and degrades as WordPress records it:
+  - unclosed blocks end with the content;
+  - a closing comment closes the innermost open block, whatever name it carries; attributes on a closing comment are ignored;
+  - a closing comment outside any block ends block parsing: from there on, the rest of the content is HTML, later block comments included;
+  - comments that are not block delimiters stay part of the HTML.
 
 ## Rendering blocks
 
@@ -145,16 +153,19 @@ For each block, in order:
 1. A [renderer](#renderers) you registered for its name renders it.
 2. A [reusable block](#reusable-blocks) renders the block it points to.
 3. HTML between blocks is kept as written.
-4. A [dynamic block](#dynamic-core-blocks) without a renderer renders nothing.
-5. Any other block renders its saved HTML, with its inner blocks rendered in place.
+4. A shortcode block (`core/shortcode`) renders its text with [paragraphs](#paragraphs-for-classic-content) added, as WordPress does. The shortcodes in it are left for the `shortcodes` pipeline step.
+5. A [dynamic block](#dynamic-core-blocks) without a renderer renders nothing.
+6. Any other block renders its saved HTML, with its inner blocks rendered in place.
 
 Static blocks (paragraphs, headings, lists, quotes, code, separators, HTML blocks) come out as the HTML the editor saved, byte for byte, without the block comments.
+
+Rendering goes 512 blocks deep. A block nested deeper renders its saved HTML (its inner blocks' saved HTML included, block comments removed) without renderers, so even absurdly deep markup renders quickly and safely.
 
 ### Renderers
 
 Register a renderer for one block name, or for a whole namespace with `namespace/*`. The exact name wins over the namespace, whatever the order you registered them in. Registering a name again replaces its renderer.
 
-A renderer is a closure (or any callable) taking `(Block $block, RenderContext $context)`, or the name of a class implementing `BlockRenderer`, built through the container in Laravel (so its constructor can ask for services):
+A renderer is a closure, an invokable object, an `[$object, 'method']` array or a `'Class::method'` string taking `(Block $block, RenderContext $context)`, or the name of a class implementing `BlockRenderer`, built through the container in Laravel (so its constructor can ask for services):
 
 ```php
 use Stallyons\PressBridge\Blocks\Block;
@@ -195,7 +206,7 @@ The `RenderContext` gives the renderer:
 ],
 ```
 
-A renderer that is neither a callable nor a `BlockRenderer` class throws `InvalidArgumentException` naming the block.
+Any other renderer throws `InvalidArgumentException` naming the block, a plain function name such as `'strtoupper'` included. In the config, prefer class names to closures: `php artisan config:cache` can't store closures. Register runtime renderers once at boot (see [the content pipeline](#the-content-pipeline)).
 
 ### ACF blocks
 
@@ -261,10 +272,10 @@ Fields defined only in local JSON or PHP have no `acf-field` post; read their de
 A reusable block (a synced pattern, `<!-- wp:block {"ref":37} /-->`) renders the content of the `wp_block` post it points to:
 
 - The `wp_block` post is read on the rendered post's connection and table prefix, or on the default connection when `Blocks::render()` got no post.
-- Its status is not checked, as with Corcel and ACF: a draft or trashed reusable block still renders.
+- Only a published `wp_block` without a password renders. A draft, private, trashed or password-protected one renders nothing, which is what WordPress shows a visitor. PressBridge has no logged-in user, so private reusable blocks never render; register your own `core/block` renderer if you need them.
 - Each referenced block is read once per render: a block used three times in a post costs one query. The next render reads it again, so edits show up at once.
 - A reference to a missing post, or to a post that isn't a `wp_block`, renders nothing.
-- A reusable block that includes itself, directly or through others, renders nothing at the repeat, and nesting stops after 10 levels. Rendering never loops.
+- A reusable block that includes itself, directly or through others, renders nothing at the repeat, and nesting stops after 10 levels. Rendering never loops. Rendering a `wp_block` post itself (`Blocks::render($block->post_content, $block)`) counts it as already being rendered.
 
 ### Dynamic core blocks
 
@@ -274,7 +285,7 @@ Some core blocks have no saved HTML because WordPress builds them on every page 
 PressBridge: no renderer for block core/latest-posts
 ```
 
-A block counts as dynamic when it has a name and no saved HTML (only whitespace). A block whose saved HTML WordPress replaces at render time (for example a group's layout wrapper) renders its saved HTML.
+A block counts as dynamic when it has a name, no inner blocks and no saved HTML (only whitespace). A block whose saved HTML WordPress replaces at render time (for example a group's layout wrapper) renders its saved HTML.
 
 ### Synced pattern overrides
 
@@ -306,7 +317,7 @@ Blocks::registerRenderer('core/paragraph', function (Block $block, RenderContext
 
 ## Paragraphs for classic content
 
-`Autop` formats classic (non-block) content the way WordPress does for display: a blank line starts a new paragraph, a single newline becomes `<br />`, block-level elements such as `<div>`, `<ul>` and `<table>` are not wrapped, and the contents of `<pre>`, `<script>` and `<style>` stay as written. It matches WordPress's output byte for byte on 41 recorded samples, Windows line endings included.
+`Autop` formats classic (non-block) content the way WordPress does for display: a blank line starts a new paragraph, a single newline becomes `<br />`, block-level elements such as `<div>`, `<ul>` and `<table>` are not wrapped, and the contents of `<pre>` stay as written. Inside `<script>`, `<style>`, `<svg>` and `<math>` single newlines stay as they are. It matches WordPress's output byte for byte on 49 recorded samples, Windows line endings included.
 
 ```php
 use Stallyons\PressBridge\Content\Autop;
@@ -317,7 +328,10 @@ Autop::apply("First line\nSecond line\n\nNew paragraph");
 Autop::apply($html, false); // paragraphs only, single newlines stay as they are
 ```
 
-The `autop` pipeline step uses it for classic posts only. It follows WordPress, limits included: a blank line *inside* an element such as `<section>`, `<li>` or `<td>` gives paragraphs that are not closed properly, exactly as WordPress prints them:
+The `autop` pipeline step uses it for classic posts only. It follows WordPress, limits included:
+
+- A blank line inside `<script>` or `<style>` still splits paragraphs, so the code gets `</p>` and `<p>` in it; WordPress does the same. Keep blank lines out of inline scripts and styles in classic content.
+- A blank line *inside* an element such as `<section>`, `<li>` or `<td>` gives paragraphs that are not closed properly, exactly as WordPress prints them:
 
 ```php
 Autop::apply("<section>Para A\n\nPara B</section>");
@@ -337,5 +351,5 @@ PressBridge reads the database only; it never loads WordPress. So:
 - No core dynamic blocks out of the box; they [render empty](#dynamic-core-blocks) until you register a renderer.
 - No [synced pattern overrides](#synced-pattern-overrides) and no `core/pattern` blocks (theme patterns are files, not database rows).
 - No [render-time classes](#render-time-classes), block supports CSS, block styles, layout or global styles.
-- No other display filters: no smart quotes, smilies, oEmbed, responsive image attributes, or the paragraph repair WordPress does around shortcodes.
+- No other display filters: no smart quotes, smilies, oEmbed or responsive image attributes. Instead of WordPress's paragraph repair around shortcodes, the default pipeline keeps shortcode output away from the paragraph step.
 - No block validation, deprecations or writing blocks back to markup.

@@ -97,20 +97,24 @@ return [
 
     'blocks' => [
         // Your own block renderers, by block name or namespace: a class
-        // implementing Stallyons\PressBridge\Blocks\BlockRenderer or a
-        // callable, for example 'core/latest-posts' => App\Blocks\LatestPosts::class
-        // or 'acf/*' => App\Blocks\AcfBlocks::class. Renderers registered with
+        // implementing Stallyons\PressBridge\Blocks\BlockRenderer, a
+        // 'Class::method' string or a closure, for example
+        // 'core/latest-posts' => App\Blocks\LatestPosts::class or
+        // 'acf/*' => App\Blocks\AcfBlocks::class. Use class names: closures
+        // break config:cache. Renderers registered with
         // Blocks::registerRenderer() win for the same name.
         'renderers' => [],
     ],
 
     'content' => [
-        // The steps that build $post->rendered_content, in order: 'blocks'
-        // (skipped for content without blocks), 'shortcodes', 'autop'
-        // (skipped for block content), a class implementing
+        // The steps that build $post->rendered_content, in order: 'blocks',
+        // 'shortcodes' (its output is kept away from a later 'autop'),
+        // 'autop' (skipped for block content), a class implementing
         // Stallyons\PressBridge\Content\ContentStep, or a closure taking
-        // (string $html, Model $post). WordPress adds paragraphs before it
-        // runs shortcodes: use ['blocks', 'autop', 'shortcodes'] for its order.
+        // (string $html, Model $post). Use class names: closures break
+        // config:cache. WordPress adds paragraphs before it runs shortcodes:
+        // ['blocks', 'autop', 'shortcodes'] runs its order, without its
+        // paragraph repair around shortcodes.
         'pipeline' => ['blocks', 'shortcodes', 'autop'],
     ],
 
