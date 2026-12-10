@@ -134,6 +134,38 @@ trait Shortcodes
     }
 
     /**
+     * Removes, without running anything, every shortcode that has a handler
+     * or is named in $tags, together with the text it encloses. Other
+     * shortcodes stay as written.
+     *
+     * @internal used by excerpt()
+     *
+     * @param  list<string>  $tags
+     */
+    public function removeShortcodes(string $content, array $tags = []): string
+    {
+        if (! str_contains($content, '[')) {
+            return $content;
+        }
+
+        $configured = ContainerConfig::repository()?->get('pressbridge.shortcodes');
+        $names = array_merge(
+            $tags,
+            is_array($configured) ? array_map('strval', array_keys($configured)) : [],
+            array_map('strval', array_keys(self::$shortcodes))
+        );
+
+        $facade = new ShortcodeFacade;
+        $facade->setParser($this->shortcodeParser ?? self::configShortcodeParser());
+
+        foreach (array_unique($names) as $name) {
+            $facade->addHandler($name, static fn (): string => '');
+        }
+
+        return (string) $facade->process($content);
+    }
+
+    /**
      * Whether any shortcode enclosing $shortcode has a handler.
      *
      * @param  array<string, callable>  $handlers

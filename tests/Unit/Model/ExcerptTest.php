@@ -1,0 +1,213 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Stallyons\PressBridge\Tests\Unit\Model;
+
+use Illuminate\Config\Repository;
+use Illuminate\Container\Container;
+use InvalidArgumentException;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
+use Stallyons\PressBridge\Content\Excerpt;
+use Stallyons\PressBridge\Model\Page;
+use Stallyons\PressBridge\Model\Post;
+use Stallyons\PressBridge\Tests\TestCase;
+
+/**
+ * Post::excerpt() against excerpts recorded from WordPress
+ * (tests/fixtures/content/excerpts.json).
+ */
+class ExcerptTest extends TestCase
+{
+    /** The recording's test-only shortcode; the rest of its list is built in. */
+    private const RECORDED_TAG = 'pb_excerpt_box';
+
+    private bool $configBound = false;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        // The recording registered this tag in WordPress: register it here too.
+        Post::addShortcode(self::RECORDED_TAG, static fn (): string => 'handler output');
+    }
+
+    protected function tearDown(): void
+    {
+        Post::removeShortcode(self::RECORDED_TAG);
+        Post::removeShortcode('pb_runtime');
+
+        if ($this->configBound) {
+            $container = Container::getInstance();
+            $container->forgetInstance('config');
+            unset($container['config']);
+        }
+
+        parent::tearDown();
+    }
+
+    /**
+     * @return array<string, array{array<string, mixed>}>
+     */
+    public static function samples(): array
+    {
+        $data = json_decode((string) file_get_contents(self::fixturePath()), true, 512, JSON_THROW_ON_ERROR);
+        $samples = [];
+
+        foreach ($data['samples'] as $sample) {
+            $samples[(string) $sample['name']] = [$sample];
+        }
+
+        return $samples;
+    }
+
+    private static function fixturePath(): string
+    {
+        return dirname(__DIR__, 2).'/fixtures/content/excerpts.json';
+    }
+
+    private static function post(string $content, string $excerpt = ''): Post
+    {
+        return new Post(['post_content' => $content, 'post_excerpt' => $excerpt]);
+    }
+
+    /**
+     * @group TC-025
+     *
+     * @dataProvider samples
+     *
+     * @param  array<string, mixed>  $sample
+     */
+    #[Group('TC-025')]
+    #[DataProvider('samples')]
+    public function test_matches_wordpress(array $sample): void
+    {
+        if (isset($sample['divergent'])) {
+            $this->markTestSkipped('Differs from WordPress: '.$sample['divergent']);
+        }
+
+        $post = self::post((string) $sample['post_content'], (string) $sample['post_excerpt']);
+
+        $this->assertSame($sample['output'], $post->excerpt((int) $sample['length']));
+    }
+
+    /**
+     * @group TC-025
+     */
+    #[Group('TC-025')]
+    public function test_recorded_shortcode_list_is_built_in_plus_test_tag(): void
+    {
+        $data = json_decode((string) file_get_contents(self::fixturePath()), true, 512, JSON_THROW_ON_ERROR);
+        $recorded = array_values(array_diff($data['registered_shortcodes'], [self::RECORDED_TAG]));
+
+        $this->assertSame($recorded, Excerpt::BUILT_IN_SHORTCODES);
+    }
+
+    /**
+     * @group TC-025
+     */
+    #[Group('TC-025')]
+    public function test_property_alias_unchanged(): void
+    {
+        $post = self::post('<p>Body text</p>', 'Manual text');
+
+        $this->assertSame('Manual text', $post->excerpt);
+        $this->assertSame($post->post_excerpt, $post->excerpt);
+        $this->assertSame('Manual text', $post->toArray()['excerpt']);
+
+        $post->excerpt = 'Written through the alias';
+        $this->assertSame('Written through the alias', $post->post_excerpt);
+    }
+
+    /**
+     * @group TC-025
+     */
+    #[Group('TC-025')]
+    public function test_invalid_word_count_throws(): void
+    {
+        foreach ([self::post('Some words'), self::post('Some words', 'Manual')] as $post) {
+            try {
+                $post->excerpt(0);
+                $this->fail('excerpt(0) did not throw.');
+            } catch (InvalidArgumentException $e) {
+                $this->assertStringContainsString('at least one word', $e->getMessage());
+            }
+        }
+    }
+
+    /**
+     * @group TC-025
+     */
+    #[Group('TC-025')]
+    public function test_empty_after_stripping_has_no_more_string(): void
+    {
+        $post = self::post('<!-- wp:image --><figure><img src="a.png" alt="x"/></figure><!-- /wp:image -->[caption]Only a caption[/caption]');
+
+        $this->assertSame('', $post->excerpt(1, ' MORE'));
+        $this->assertSame('', (new Post)->excerpt());
+    }
+
+    /**
+     * @group TC-025
+     */
+    #[Group('TC-025')]
+    public function test_multibyte_not_cut(): void
+    {
+        $post = self::post('<p>déjà vu نص تجريبي café</p>');
+
+        $excerpt = $post->excerpt(3, '…');
+
+        $this->assertSame('déjà vu نص…', $excerpt);
+        $this->assertTrue(mb_check_encoding($excerpt, 'UTF-8'));
+    }
+
+    /**
+     * @group TC-025
+     */
+    #[Group('TC-025')]
+    public function test_custom_more_string_only_when_cut(): void
+    {
+        $post = self::post('<p>one two three</p>');
+
+        $this->assertSame('one two&hellip;', $post->excerpt(2, '&hellip;'));
+        $this->assertSame('one two three', $post->excerpt(3, '&hellip;'));
+    }
+
+    /**
+     * @group TC-025
+     */
+    #[Group('TC-025')]
+    public function test_removes_shortcodes_the_app_registers_and_built_in_ones(): void
+    {
+        Container::getInstance()->instance('config', new Repository(['pressbridge' => ['shortcodes' => ['pb_config' => static fn (): string => 'x']]]));
+        $this->configBound = true;
+        Post::addShortcode('pb_runtime', static fn (): string => 'x');
+
+        $post = self::post('A [pb_config]one[/pb_config] B [pb_runtime/] C [gallery ids="1,2"] D [caption]cap[/caption] E [other]kept[/other]');
+
+        $this->assertSame('A B C D E [other]kept[/other]', $post->excerpt());
+    }
+
+    /**
+     * @group TC-025
+     */
+    #[Group('TC-025')]
+    public function test_ignores_script_and_style_contents(): void
+    {
+        $post = self::post("<p>Visible</p>\n<script>var hidden = 1;</script><style>.x { color: red; }</style>\n<p>text</p>");
+
+        $this->assertSame('Visible text', $post->excerpt());
+    }
+
+    /**
+     * @group TC-025
+     */
+    #[Group('TC-025')]
+    public function test_subclasses_have_it(): void
+    {
+        $page = new Page(['post_content' => '<!-- wp:paragraph --><p>A page body</p><!-- /wp:paragraph -->']);
+
+        $this->assertSame('A page [&hellip;]', $page->excerpt(2));
+    }
+}

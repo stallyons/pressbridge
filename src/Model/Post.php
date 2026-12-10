@@ -22,6 +22,7 @@ use Stallyons\PressBridge\Concerns\Aliases;
 use Stallyons\PressBridge\Concerns\MetaFields;
 use Stallyons\PressBridge\Concerns\OrderScopes;
 use Stallyons\PressBridge\Concerns\Shortcodes;
+use Stallyons\PressBridge\Content\Excerpt;
 use Stallyons\PressBridge\Content\Pipeline;
 use Stallyons\PressBridge\Exceptions\TermNotFound;
 use Stallyons\PressBridge\Model;
@@ -590,6 +591,38 @@ class Post extends Model
         $content = $this->getAttribute('post_content');
 
         return $content === null ? null : Pipeline::run((string) $content, $this);
+    }
+
+    /**
+     * The excerpt WordPress would show: post_excerpt unchanged when it is
+     * set; otherwise the text of post_content (before any <!--more--> tag)
+     * cut to $words words, with $more appended only when words were cut.
+     * Shortcodes with a handler, and WordPress's own (gallery, caption...),
+     * are removed with the text they enclose; other shortcodes stay. Blocks
+     * other than paragraphs, headings, groups and columns are dropped. Runs
+     * no content pipeline step, shortcode handler or block renderer. The
+     * $post->excerpt property still reads post_excerpt.
+     *
+     * @throws InvalidArgumentException when $words is below 1
+     */
+    public function excerpt(int $words = 55, string $more = ' [&hellip;]'): string
+    {
+        if ($words < 1) {
+            throw new InvalidArgumentException(sprintf('An excerpt needs at least one word; got %d.', $words));
+        }
+
+        $manual = (string) $this->getAttribute('post_excerpt');
+
+        if ($manual !== '') {
+            return $manual;
+        }
+
+        return Excerpt::make(
+            (string) $this->getAttribute('post_content'),
+            $words,
+            $more,
+            fn (string $content): string => $this->removeShortcodes($content, Excerpt::BUILT_IN_SHORTCODES)
+        );
     }
 
     /**

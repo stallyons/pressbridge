@@ -59,6 +59,27 @@ It follows what WordPress does with the same path:
 
 Scopes (your model's global scopes too) and columns chained before it apply to the page the path leads to, not to its parents; a limit or offset is ignored: `Page::published()->findByPath('shop/cart')` finds a published "cart" page under a draft "shop" page, and finds nothing when "cart" itself is a draft. It runs two queries (one to walk the path, one to load the page), on the model's connection and table prefix. If one path leads to several posts (data written outside WordPress), the lowest ID that passes the scopes wins.
 
+## Excerpts
+
+`$post->excerpt()` gives the excerpt WordPress shows for a post. `$post->excerpt` (the property) still reads the raw `post_excerpt` column, as in Corcel.
+
+```php
+$post->excerpt();                 // up to 55 words, then " [&hellip;]"
+$post->excerpt(20);               // up to 20 words
+$post->excerpt(20, '&hellip;');   // another "more" string
+$post->excerpt;                   // the post_excerpt column, unchanged
+```
+
+- A manual excerpt (a non-empty `post_excerpt`) is returned exactly as written: not cut, not stripped of HTML.
+- Otherwise the excerpt is made from `post_content`. Only the text before a `<!--more-->` tag is used. HTML tags are removed (the contents of `<script>` and `<style>` too), and entities such as `&amp;` and `&nbsp;` stay as written. The text is cut to the number of words you ask for, and the "more" string is added only when words were cut; content with no text left gives `''`.
+- Words are separated by spaces, tabs and line breaks, so a multibyte character is never cut in half and `&nbsp;` does not split a word. Languages written without spaces between words count a whole run of text as one word.
+- Blocks: the text of paragraphs and headings is kept, including inside groups and columns. Every other block is dropped with everything inside it: images, galleries, dynamic blocks such as Latest Posts, and Shortcode blocks (even when the shortcode is unknown). This list comes from excerpts recorded from WordPress for those blocks; a block not listed here (a list or a quote, for example) is dropped too.
+- Shortcodes are removed, never run, together with the text they enclose, when they are registered: the ones you have handlers for (see [Shortcodes](#shortcodes)), plus WordPress's own `audio`, `caption`, `embed`, `gallery`, `playlist`, `video` and `wp_caption`. A shortcode with no handler stays in the excerpt as written. **The catch:** a shortcode that only a WordPress plugin knows about (a form or slider plugin, for example) is removed by WordPress but stays in a PressBridge excerpt, unless you register a handler for it in PressBridge.
+- It is a fixed process: it ignores the `content.pipeline` config and the block renderers you register, so the same post always gives the same excerpt. It does not run WordPress filters, so a plugin that changes excerpts on the site is not reflected.
+- `$words` below 1 throws `InvalidArgumentException`.
+
+Every recorded sample matches WordPress 7.1.5 exactly; none is marked as differing.
+
 ## Post types
 
 `Page` reads pages and `Attachment` reads attachments. Give a custom post type its own class by setting `$postType`, and register it so that `Post` queries return it too:
