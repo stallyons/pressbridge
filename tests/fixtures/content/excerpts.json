@@ -1,5 +1,15 @@
 {
     "wordpress": "7.1.5",
+    "registered_shortcodes": [
+        "audio",
+        "caption",
+        "embed",
+        "gallery",
+        "pb_excerpt_box",
+        "playlist",
+        "video",
+        "wp_caption"
+    ],
     "samples": [
         {
             "name": "long",
@@ -49,6 +59,13 @@
             "post_excerpt": "",
             "length": 55,
             "output": ""
+        },
+        {
+            "name": "unregistered-shortcode-block",
+            "post_content": "<!-- wp:paragraph -->\n<p>A paragraph before the shortcode block.</p>\n<!-- /wp:paragraph -->\n\n<!-- wp:shortcode -->\n[pb_unregistered id=\"5\"]Text inside an unregistered shortcode[/pb_unregistered]\n<!-- /wp:shortcode -->\n\n<!-- wp:paragraph -->\n<p>A paragraph after it.</p>\n<!-- /wp:paragraph -->",
+            "post_excerpt": "",
+            "length": 55,
+            "output": "A paragraph before the shortcode block. A paragraph after it."
         },
         {
             "name": "dynamic-block-only",

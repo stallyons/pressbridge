@@ -20,12 +20,14 @@
             "pb-about/pb-draft-child": 48,
             "pb-about/pb-dup": 53,
             "pb-about/pb-team": 47,
+            "pb-about/pb-team/pb-lead": 59,
             "pb-auto-draft": 51,
             "pb-dup": 55,
             "pb-other": 52,
             "pb-other/pb-dup": 54,
             "pb-private": 49,
             "pb-trashed": 50,
+            "pb-trashed-wp": 60,
             "post:pb-about": 58,
             "صفحة": 57
         },
@@ -33,16 +35,17 @@
             "pb-blocks": 38,
             "pb-classic": 41,
             "pb-cycle": 40,
-            "pb-excerpt-dynamic": 66,
-            "pb-excerpt-html": 62,
-            "pb-excerpt-image": 65,
-            "pb-excerpt-long": 59,
-            "pb-excerpt-manual": 63,
-            "pb-excerpt-more": 68,
-            "pb-excerpt-multibyte": 67,
-            "pb-excerpt-nested": 64,
-            "pb-excerpt-short": 60,
-            "pb-excerpt-shortcodes": 61,
+            "pb-excerpt-dynamic": 70,
+            "pb-excerpt-html": 65,
+            "pb-excerpt-image": 68,
+            "pb-excerpt-long": 62,
+            "pb-excerpt-manual": 66,
+            "pb-excerpt-more": 72,
+            "pb-excerpt-multibyte": 71,
+            "pb-excerpt-nested": 67,
+            "pb-excerpt-short": 63,
+            "pb-excerpt-shortcode-block": 69,
+            "pb-excerpt-shortcodes": 64,
             "pb-reusable": 37,
             "pb-reusable-cycle": 39,
             "pb-reusable-draft": 42,
@@ -68,18 +71,18 @@
                 "auto-draft": 1,
                 "draft": 1,
                 "private": 1,
-                "publish": 10,
-                "trash": 2
+                "publish": 11,
+                "trash": 3
             },
             "post": {
                 "draft": 1,
                 "future": 1,
                 "private": 1,
-                "publish": 21,
+                "publish": 22,
                 "trash": 1
             },
             "revision": {
-                "inherit": 3
+                "inherit": 4
             },
             "wp_block": {
                 "draft": 1,
@@ -387,52 +390,57 @@
             "type": "page"
         },
         "pb-excerpt-dynamic": {
-            "id": 66,
+            "id": 70,
             "status": "publish",
             "type": "post"
         },
         "pb-excerpt-html": {
-            "id": 62,
-            "status": "publish",
-            "type": "post"
-        },
-        "pb-excerpt-image": {
             "id": 65,
             "status": "publish",
             "type": "post"
         },
-        "pb-excerpt-long": {
-            "id": 59,
-            "status": "publish",
-            "type": "post"
-        },
-        "pb-excerpt-manual": {
-            "id": 63,
-            "status": "publish",
-            "type": "post"
-        },
-        "pb-excerpt-more": {
+        "pb-excerpt-image": {
             "id": 68,
             "status": "publish",
             "type": "post"
         },
+        "pb-excerpt-long": {
+            "id": 62,
+            "status": "publish",
+            "type": "post"
+        },
+        "pb-excerpt-manual": {
+            "id": 66,
+            "status": "publish",
+            "type": "post"
+        },
+        "pb-excerpt-more": {
+            "id": 72,
+            "status": "publish",
+            "type": "post"
+        },
         "pb-excerpt-multibyte": {
-            "id": 67,
+            "id": 71,
             "status": "publish",
             "type": "post"
         },
         "pb-excerpt-nested": {
-            "id": 64,
+            "id": 67,
             "status": "publish",
             "type": "post"
         },
         "pb-excerpt-short": {
-            "id": 60,
+            "id": 63,
+            "status": "publish",
+            "type": "post"
+        },
+        "pb-excerpt-shortcode-block": {
+            "id": 69,
             "status": "publish",
             "type": "post"
         },
         "pb-excerpt-shortcodes": {
-            "id": 61,
+            "id": 64,
             "status": "publish",
             "type": "post"
         },
@@ -440,6 +448,11 @@
             "id": 12,
             "status": "future",
             "type": "post"
+        },
+        "pb-lead": {
+            "id": 59,
+            "status": "publish",
+            "type": "page"
         },
         "pb-menu-trashed-target__trashed": {
             "id": 34,
@@ -535,6 +548,11 @@
             "id": 14,
             "status": "trash",
             "type": "post"
+        },
+        "pb-trashed-wp__trashed": {
+            "id": 60,
+            "status": "trash",
+            "type": "page"
         }
     },
     "prefix": "wp_",

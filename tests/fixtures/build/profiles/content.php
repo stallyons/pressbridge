@@ -42,7 +42,9 @@
  *   excerpts.json {"name", "post_content", "post_excerpt", "length",
  *                 "output", "divergent"?}: get_the_excerpt() of an excerpt
  *                 post with only wp_trim_excerpt hooked (no display
- *                 filters); "length" is the word limit in force
+ *                 filters); "length" is the word limit in force. Also
+ *                 "registered_shortcodes": every shortcode registered
+ *                 while recording
  *
  * Only public WordPress functions are called. Every input is neutral
  * placeholder text written for these fixtures. PHP 7.0 syntax.
@@ -83,7 +85,8 @@ $pb_reusable_states = [
 ];
 
 // The path lookup tree, seeded in this order: label => [type, slug as
-// written, parent label or null, status]. The label is the item's key in
+// written, parent label or null, status ("trashed-by-wordpress": published,
+// then trashed with wp_trash_post)]. The label is the item's key in
 // the manifest's "path_ids". Duplicate slugs sit under different parents.
 $pb_path_items = [
     'pb-about' => ['page', 'pb-about', null, 'publish'],
@@ -99,11 +102,15 @@ $pb_path_items = [
     'café' => ['page', 'café', null, 'publish'],
     'صفحة' => ['page', 'صفحة', null, 'publish'],
     'post:pb-about' => ['post', 'pb-about', null, 'publish'],
+    'pb-about/pb-team/pb-lead' => ['page', 'pb-lead', 'pb-about/pb-team', 'publish'],
+    // Published, then trashed through WordPress (wp_trash_post, as
+    // "wp post delete" without --force), which renames the slug.
+    'pb-trashed-wp' => ['page', 'pb-trashed-wp', null, 'trashed-by-wordpress'],
 ];
 // The slug WordPress stores for a non-ASCII one: accents removed from Latin
 // letters, other letters lower-case percent-encoded (observed on 7.1).
 $pb_stored_slug = function ($slug) {
-    $stored = ['café' => 'cafe', 'صفحة' => '%d8%b5%d9%81%d8%ad%d8%a9'];
+    $stored = ['café' => 'cafe', 'صفحة' => '%d8%b5%d9%81%d8%ad%d8%a9', 'pb-trashed-wp' => 'pb-trashed-wp__trashed'];
 
     return isset($stored[$slug]) ? $stored[$slug] : $slug;
 };
@@ -144,6 +151,22 @@ $pb_excerpt_posts = [
         '',
     ],
     'pb-excerpt-image' => ["<!-- wp:image -->\n<figure class=\"wp-block-image\"><img src=\"https://example.com/pb.png\" alt=\"Placeholder image\"/><figcaption class=\"wp-element-caption\">An image caption</figcaption></figure>\n<!-- /wp:image -->", ''],
+    'pb-excerpt-shortcode-block' => [
+        "<!-- wp:paragraph -->
+<p>A paragraph before the shortcode block.</p>
+<!-- /wp:paragraph -->
+
+"
+        ."<!-- wp:shortcode -->
+[pb_unregistered id=\"5\"]Text inside an unregistered shortcode[/pb_unregistered]
+<!-- /wp:shortcode -->
+
+"
+        ."<!-- wp:paragraph -->
+<p>A paragraph after it.</p>
+<!-- /wp:paragraph -->",
+        '',
+    ],
     'pb-excerpt-dynamic' => ['<!-- wp:latest-posts {"postsToShow":3} /-->', ''],
     'pb-excerpt-multibyte' => ["<!-- wp:paragraph -->\n<p>".implode(' ', $pb_multibyte)."</p>\n<!-- /wp:paragraph -->", ''],
     'pb-excerpt-more' => ["Text before the more tag in a classic post.\n\n<!--more-->\n\nText after the more tag, which a reader sees on the full post only.", ''],
@@ -161,6 +184,7 @@ $pb_excerpt_samples = [
     'manual-excerpt' => ['pb-excerpt-manual', null],
     'nested-blocks' => ['pb-excerpt-nested', null],
     'image-only' => ['pb-excerpt-image', null],
+    'unregistered-shortcode-block' => ['pb-excerpt-shortcode-block', null],
     'dynamic-block-only' => ['pb-excerpt-dynamic', null],
     'multibyte' => ['pb-excerpt-multibyte', null],
     'more-tag' => ['pb-excerpt-more', null],
@@ -246,9 +270,13 @@ if ($pb_mode === 'seed') {
     foreach ($pb_path_items as $pb_label => $pb_item) {
         list($pb_type, $pb_slug, $pb_parent, $pb_status) = $pb_item;
         $pb_id = $pb_insert($pb_slug, $pb_type, 'PB Path '.$pb_label, 'Placeholder text of a page found by its path.', [
-            'post_status' => $pb_status,
+            'post_status' => $pb_status === 'trashed-by-wordpress' ? 'publish' : $pb_status,
             'post_parent' => $pb_parent === null ? 0 : $pb_path_ids[$pb_parent],
         ]);
+        if ($pb_status === 'trashed-by-wordpress') {
+            $pb_fail('trash '.$pb_label, wp_trash_post($pb_id));
+            clean_post_cache($pb_id);
+        }
         $pb_stored = get_post_field('post_name', $pb_id, 'raw');
         if ($pb_stored !== $pb_stored_slug($pb_slug)) {
             WP_CLI::error("The {$pb_type} {$pb_label} was stored with the slug {$pb_stored}, not ".$pb_stored_slug($pb_slug).'.');
@@ -882,9 +910,9 @@ foreach ($pb_content_inputs as $pb_name => $pb_input) {
 }
 $pb_write('content.json', $pb_samples);
 
-$pb_write_list = function ($file, $samples) use ($pb_version, $pb_dir) {
+$pb_write_list = function ($file, $samples, $extra = []) use ($pb_version, $pb_dir) {
     $json = json_encode(
-        ['wordpress' => $pb_version, 'samples' => $samples],
+        ['wordpress' => $pb_version] + $extra + ['samples' => $samples],
         JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRESERVE_ZERO_FRACTION
     );
     if ($json === false || file_put_contents($pb_dir.'/'.$file, $json."\n") === false) {
@@ -906,6 +934,12 @@ $pb_path_cases = [
     'private' => ['pb-private', 'page'],
     'trashed' => ['pb-trashed', 'page'],
     'auto-draft' => ['pb-auto-draft', 'page'],
+    'trashed-by-wordpress' => ['pb-trashed-wp', 'page'],
+    'trashed-by-wordpress-stored' => ['pb-trashed-wp__trashed', 'page'],
+    'child-slug-alone' => ['pb-team', 'page'],
+    'wrong-parent' => ['pb-other/pb-team', 'page'],
+    'grandchild' => ['pb-about/pb-team/pb-lead', 'page'],
+    'grandchild-slug-alone' => ['pb-lead', 'page'],
     'duplicate-top-level' => ['pb-dup', 'page'],
     'duplicate-under-about' => ['pb-about/pb-dup', 'page'],
     'duplicate-under-other' => ['pb-other/pb-dup', 'page'],
@@ -978,6 +1012,13 @@ foreach ($pb_excerpt_samples as $pb_name => $pb_sample) {
 if (count($pb_samples) < 11) {
     WP_CLI::error('excerpts.json must have at least 11 samples, not '.count($pb_samples).'.');
 }
-$pb_write_list('excerpts.json', $pb_samples);
+// Every shortcode registered while recording, WordPress's own included
+// (WordPress strips only registered ones), sorted.
+$pb_registered = array_keys($GLOBALS['shortcode_tags']);
+sort($pb_registered);
+if (! in_array('pb_excerpt_box', $pb_registered, true) || in_array('pb_unregistered', $pb_registered, true)) {
+    WP_CLI::error('Unexpected registered shortcodes: '.implode(', ', $pb_registered));
+}
+$pb_write_list('excerpts.json', $pb_samples, ['registered_shortcodes' => $pb_registered]);
 
 WP_CLI::success('Added the content manifest and wrote '.count($pb_blocks_inputs).' block, '.count($pb_autop_inputs).' autop, '.count($pb_render_inputs).' render, '.count($pb_content_inputs).' content, '.$pb_path_count.' path and '.count($pb_samples).' excerpt samples.');

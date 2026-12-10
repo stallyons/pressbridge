@@ -56,6 +56,42 @@
             "expected_id": 51
         },
         {
+            "name": "trashed-by-wordpress",
+            "path": "pb-trashed-wp",
+            "type": "page",
+            "expected_id": null
+        },
+        {
+            "name": "trashed-by-wordpress-stored",
+            "path": "pb-trashed-wp__trashed",
+            "type": "page",
+            "expected_id": 60
+        },
+        {
+            "name": "child-slug-alone",
+            "path": "pb-team",
+            "type": "page",
+            "expected_id": null
+        },
+        {
+            "name": "wrong-parent",
+            "path": "pb-other/pb-team",
+            "type": "page",
+            "expected_id": null
+        },
+        {
+            "name": "grandchild",
+            "path": "pb-about/pb-team/pb-lead",
+            "type": "page",
+            "expected_id": 59
+        },
+        {
+            "name": "grandchild-slug-alone",
+            "path": "pb-lead",
+            "type": "page",
+            "expected_id": null
+        },
+        {
             "name": "duplicate-top-level",
             "path": "pb-dup",
             "type": "page",

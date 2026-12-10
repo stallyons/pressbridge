@@ -805,6 +805,7 @@ class ProfileFixturesTest extends IntegrationTestCase
 
         $paths = $this->contentSamples('paths.json');
         $this->assertGreaterThanOrEqual(14, count($paths), 'paths.json samples');
+        $this->assertSameSize($paths, array_unique(array_column($paths, 'name')), 'paths.json sample names are unique');
 
         foreach ($paths as $sample) {
             $this->assertIsString($sample['name']);
@@ -819,6 +820,14 @@ class ProfileFixturesTest extends IntegrationTestCase
 
         $excerpts = $this->contentSamples('excerpts.json');
         $this->assertGreaterThanOrEqual(11, count($excerpts), 'excerpts.json samples');
+        $this->assertSameSize($excerpts, array_unique(array_column($excerpts, 'name')), 'excerpts.json sample names are unique');
+        $registered = $this->contentData('excerpts.json')['registered_shortcodes'] ?? null;
+        $this->assertIsArray($registered, 'excerpts.json registered_shortcodes');
+        $this->assertContains('pb_excerpt_box', $registered, 'excerpts.json registered_shortcodes');
+
+        foreach ($registered as $tag) {
+            $this->assertIsString($tag, 'excerpts.json registered shortcode');
+        }
 
         foreach ($excerpts as $sample) {
             $this->assertIsString($sample['name']);
@@ -826,6 +835,10 @@ class ProfileFixturesTest extends IntegrationTestCase
             $this->assertIsString($sample['post_excerpt'], "{$sample['name']}: post_excerpt");
             $this->assertIsInt($sample['length'], "{$sample['name']}: length");
             $this->assertIsString($sample['output'], "{$sample['name']}: output");
+
+            if (array_key_exists('divergent', $sample)) {
+                $this->assertIsString($sample['divergent'], "{$sample['name']}: divergent reason");
+            }
         }
     }
 
@@ -836,6 +849,22 @@ class ProfileFixturesTest extends IntegrationTestCase
      */
     private function contentSamples(string $file): array
     {
+        $data = $this->contentData($file);
+        $this->assertIsArray($data['samples'] ?? null, "{$file}: samples");
+
+        /** @var list<array<string, mixed>> $samples */
+        $samples = $data['samples'];
+
+        return $samples;
+    }
+
+    /**
+     * A recorded file in tests/fixtures/content, decoded.
+     *
+     * @return array<string, mixed>
+     */
+    private function contentData(string $file): array
+    {
         $path = dirname(__DIR__).'/fixtures/content/'.$file;
         $this->assertFileExists($path);
         $text = (string) file_get_contents($path);
@@ -843,11 +872,8 @@ class ProfileFixturesTest extends IntegrationTestCase
         $data = json_decode($text, true);
         $this->assertIsArray($data, "{$file}: valid JSON");
         $this->assertIsString($data['wordpress'] ?? null, "{$file}: WordPress version");
-        $this->assertIsArray($data['samples'] ?? null, "{$file}: samples");
 
-        /** @var list<array<string, mixed>> $samples */
-        $samples = $data['samples'];
-
-        return $samples;
+        /** @var array<string, mixed> $data */
+        return $data;
     }
 }
