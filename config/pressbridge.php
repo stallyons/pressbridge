@@ -95,10 +95,12 @@ return [
         'order_storage' => 'auto',
     ],
 
-    // Reserved for 2.1 (block rendering); not read yet.
     'blocks' => [
-        // From 2.1: your own block renderers, for example
-        // 'core/latest-posts' => App\Blocks\LatestPosts::class.
+        // Your own block renderers, by block name or namespace: a class
+        // implementing Stallyons\PressBridge\Blocks\BlockRenderer or a
+        // callable, for example 'core/latest-posts' => App\Blocks\LatestPosts::class
+        // or 'acf/*' => App\Blocks\AcfBlocks::class. Renderers registered with
+        // Blocks::registerRenderer() win for the same name.
         'renderers' => [],
     ],
 
