@@ -19,3 +19,16 @@ if (BlockParser::hasBlocks($post->post_content)) {
 ```
 
 Malformed markup never throws: unclosed blocks end with the content, and comments that are not block delimiters stay part of the HTML.
+
+## Paragraphs for classic content
+
+`Autop` formats classic (non-block) content the way WordPress does for display: a blank line starts a new paragraph, a single newline becomes `<br />`, block-level elements such as `<div>`, `<ul>` and `<table>` are not wrapped, and the contents of `<pre>` stay as written.
+
+```php
+use Stallyons\PressBridge\Content\Autop;
+
+Autop::apply("First line\nSecond line\n\nNew paragraph");
+// "<p>First line<br />\nSecond line</p>\n<p>New paragraph</p>\n"
+
+Autop::apply($html, false); // paragraphs only, single newlines stay as they are
+```
