@@ -32,7 +32,9 @@ class PipelineTest extends TestCase
     {
         Pipeline::useSteps(null);
         Blocks::forgetRenderers();
-        Post::removeShortcode('pb_box');
+        foreach (['pb_box', 'pb_figure', 'pb_inline'] as $tag) {
+            Post::removeShortcode($tag);
+        }
         parent::tearDown();
     }
 
@@ -136,6 +138,63 @@ class PipelineTest extends TestCase
         // Autop decides on the original content, even when an earlier step removed the markers.
         Pipeline::useSteps(['blocks', 'autop']);
         $this->assertSame("\n<div>Saved.</div>\n\n\nLoose text.", $this->postWith($blocks)->rendered_content);
+    }
+
+    /**
+     * Shortcode output is not formatted by autop: a block-level output (a
+     * view rendering a multi-line figure) gets no <br /> or <p> inside and
+     * stands in its own paragraph slot; inline output stays in its
+     * paragraph.
+     *
+     * @group TC-085
+     */
+    #[Group('TC-085')]
+    public function test_autop_does_not_format_shortcode_output(): void
+    {
+        $figure = "<figure class=\"pb-figure\">\n    <img src=\"https://example.com/pb.png\" alt=\"\">\n\n    <figcaption>A caption\n    on two lines</figcaption>\n</figure>";
+        Post::addShortcode('pb_figure', fn (): string => $figure);
+        Post::addShortcode('pb_inline', fn (): string => "<span class=\"pb-inline\">inline\ntext</span>");
+        $content = "Intro text.\n\n[pb_figure]\n\nText with [pb_inline] inside.\nSecond line.";
+        $post = $this->postWith($content);
+
+        $this->assertSame(
+            "<p>Intro text.</p>\n".$figure."\n<p>Text with <span class=\"pb-inline\">inline\ntext</span> inside.<br />\nSecond line.</p>\n",
+            $post->rendered_content
+        );
+
+        // $post->content (Corcel) is unchanged: shortcodes only.
+        $this->assertSame("Intro text.\n\n{$figure}\n\nText with <span class=\"pb-inline\">inline\ntext</span> inside.\nSecond line.", $post->content);
+    }
+
+    /**
+     * A shortcode inside another one's output is restored too.
+     *
+     * @group TC-085
+     */
+    #[Group('TC-085')]
+    public function test_nested_shortcode_output_is_restored(): void
+    {
+        Post::addShortcode('pb_box', fn (ShortcodeInterface $s): string => "<div class=\"box\">\n".$s->getContent()."\n</div>");
+        Post::addShortcode('pb_inline', fn (): string => '<span>in</span>');
+
+        $html = (string) $this->postWith("[pb_box]Text [pb_inline][/pb_box]\n\nAfter.")->rendered_content;
+
+        $this->assertStringNotContainsString('pressbridge', $html);
+        $this->assertStringContainsString('<span>in</span>', $html);
+        $this->assertStringEndsWith("<p>After.</p>\n", $html);
+    }
+
+    /**
+     * The blocks step runs on every post: block delimiters hasBlocks() does
+     * not spot (a tab after "<!--") are still rendered, and autop then
+     * formats the result as classic content.
+     *
+     * @group TC-085
+     */
+    #[Group('TC-085')]
+    public function test_blocks_step_runs_without_the_block_marker(): void
+    {
+        $this->assertSame("<p>A</p>\n", $this->postWith("<!--\twp:paragraph --><p>A</p><!-- /wp:paragraph -->")->rendered_content);
     }
 
     /**

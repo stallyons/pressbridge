@@ -15,9 +15,14 @@ use Stallyons\PressBridge\Support\ContainerConfig;
  * Builds rendered post content ($post->rendered_content) by running the
  * content through a list of steps, in order.
  *
- * Named steps: `blocks` renders block markup (skipped for content without
- * blocks), `shortcodes` processes shortcodes with the post's handlers, and
- * `autop` adds paragraphs (skipped for block content, as WordPress does).
+ * Named steps: `blocks` renders block markup (content without blocks comes
+ * out unchanged), `shortcodes` processes shortcodes with the post's
+ * handlers, and `autop` adds paragraphs (skipped for content holding
+ * `<!-- wp:`, as WordPress does). When `autop` runs after `shortcodes`, the
+ * shortcode output is kept out of its way: each output stands in for a
+ * placeholder until the paragraphs are added, output starting with a
+ * block-level tag in a paragraph slot of its own and inline output inside
+ * its paragraph, so a multi-line view gets no `<br />` or `<p>` inside.
  * A step can also be a class implementing ContentStep, resolved through the
  * container, an instance of one, or a closure or other non-string callable
  * taking (string $html, Model $post).
@@ -83,10 +88,80 @@ final class Pipeline
         }
 
         $hasBlocks = BlockParser::hasBlocks($content);
+        $steps = self::steps();
         $html = $content;
+        /** @var array<string, string> $kept placeholder => shortcode output */
+        $kept = [];
 
-        foreach (self::steps() as $step) {
+        foreach ($steps as $index => $step) {
+            if ($step === 'shortcodes' && ! $hasBlocks && self::autopAfter($steps, $index)) {
+                $html = self::shortcodesKept($html, $post, $kept);
+
+                continue;
+            }
+
             $html = self::apply($step, $html, $post, $hasBlocks);
+
+            if ($step === 'autop' && $kept !== []) {
+                $html = self::restore($html, $kept);
+                $kept = [];
+            }
+        }
+
+        return self::restore($html, $kept);
+    }
+
+    /**
+     * @param  list<mixed>  $steps
+     */
+    private static function autopAfter(array $steps, int $index): bool
+    {
+        return in_array('autop', array_slice($steps, $index + 1), true);
+    }
+
+    /**
+     * The shortcodes step, with each output replaced by a placeholder kept
+     * in $kept: an empty `<div>` for output starting with a block-level tag
+     * (autop gives it a slot of its own), plain text otherwise.
+     *
+     * @param  array<string, string>  $kept
+     */
+    private static function shortcodesKept(string $html, Model $post, array &$kept): string
+    {
+        $nonce = bin2hex(random_bytes(8));
+        $filter = function (string $output) use (&$kept, $nonce): string {
+            $id = $nonce.'-'.count($kept);
+            $placeholder = Autop::startsWithBlockTag($output)
+                ? '<div data-pressbridge-shortcode="'.$id.'"></div>'
+                : 'pressbridge-shortcode-'.$id.'-';
+            $kept[$placeholder] = $output;
+
+            return $placeholder;
+        };
+
+        if (! method_exists($post, 'withShortcodeOutputFilter')) {
+            return self::apply('shortcodes', $html, $post, false);
+        }
+
+        return (string) $post->withShortcodeOutputFilter($filter, fn () => self::apply('shortcodes', $html, $post, false));
+    }
+
+    /**
+     * Puts the kept shortcode output back; output holding another
+     * shortcode's placeholder is resolved in the next round.
+     *
+     * @param  array<string, string>  $kept
+     */
+    private static function restore(string $html, array $kept): string
+    {
+        for ($round = 0; $kept !== [] && $round <= count($kept); $round++) {
+            $restored = strtr($html, $kept);
+
+            if ($restored === $html) {
+                break;
+            }
+
+            $html = $restored;
         }
 
         return $html;
@@ -95,7 +170,7 @@ final class Pipeline
     private static function apply(mixed $step, string $html, Model $post, bool $hasBlocks): string
     {
         if ($step === 'blocks') {
-            return $hasBlocks ? Blocks::render($html, $post) : $html;
+            return Blocks::render($html, $post);
         }
 
         if ($step === 'shortcodes') {

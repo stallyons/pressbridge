@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace Stallyons\PressBridge\Concerns;
 
+use Closure;
 use Illuminate\Container\Container;
 use InvalidArgumentException;
 use Stallyons\PressBridge\Shortcode;
 use Stallyons\PressBridge\Support\ContainerConfig;
 use Thunder\Shortcode\Parser\ParserInterface;
 use Thunder\Shortcode\Parser\RegularParser;
+use Thunder\Shortcode\Shortcode\ShortcodeInterface;
 use Thunder\Shortcode\ShortcodeFacade;
 
 /**
@@ -32,6 +34,9 @@ trait Shortcodes
     protected static $shortcodes = [];
 
     private ?ParserInterface $shortcodeParser = null;
+
+    /** @var (Closure(string): string)|null passed each handler's output while set */
+    private ?Closure $shortcodeOutputFilter = null;
 
     /**
      * Registers a handler for a shortcode tag. It receives the parsed
@@ -62,6 +67,30 @@ trait Shortcodes
     }
 
     /**
+     * Runs $callback with each handler's output passed through $filter.
+     *
+     * @internal used by the content pipeline to keep shortcode output away
+     *           from the paragraph step
+     *
+     * @template T
+     *
+     * @param  Closure(string): string  $filter
+     * @param  callable(): T  $callback
+     * @return T
+     */
+    public function withShortcodeOutputFilter(Closure $filter, callable $callback): mixed
+    {
+        $previous = $this->shortcodeOutputFilter;
+        $this->shortcodeOutputFilter = $filter;
+
+        try {
+            return $callback();
+        } finally {
+            $this->shortcodeOutputFilter = $previous;
+        }
+    }
+
+    /**
      * Replaces every shortcode that has a handler with the handler's output.
      * Despite the name (kept from Corcel), it processes shortcodes rather
      * than removing them.
@@ -82,8 +111,14 @@ trait Shortcodes
         $facade = new ShortcodeFacade;
         $facade->setParser($this->shortcodeParser ?? self::configShortcodeParser());
 
+        $filter = $this->shortcodeOutputFilter;
+
         foreach ($handlers as $tag => $handler) {
-            $facade->addHandler($tag, $handler);
+            $facade->addHandler($tag, $filter === null ? $handler : static function (ShortcodeInterface $shortcode) use ($handler, $filter): ?string {
+                $output = $handler($shortcode);
+
+                return $output === null ? null : $filter((string) $output);
+            });
         }
 
         return (string) $facade->process($content);

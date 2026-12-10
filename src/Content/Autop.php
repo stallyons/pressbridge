@@ -101,6 +101,17 @@ final class Autop
     }
 
     /**
+     * Whether the HTML starts, after whitespace, with the opening tag of an
+     * element that stands in its own paragraph slot.
+     *
+     * @internal used by the content pipeline to place shortcode output
+     */
+    public static function startsWithBlockTag(string $html): bool
+    {
+        return preg_match('#^\s*<(?:'.self::BLOCK_TAGS.')'.self::NAME_END.'#i', $html) === 1;
+    }
+
+    /**
      * CRLF and lone CR become LF (sample "mixed-line-endings").
      */
     private static function normaliseLineEndings(string $text): string
