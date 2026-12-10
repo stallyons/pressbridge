@@ -53,6 +53,20 @@ final class CorcelReferenceScanner
      */
     private array $imports = [];
 
+    /**
+     * Every class import in the file, so a rewrite that would import a name
+     * twice can be held back.
+     *
+     * @var list<array{scope: int, alias: string, target: string, token: ?int, original: string, finding: ?int}>
+     */
+    private array $importRecords = [];
+
+    /** The namespace block being read; imports are per block. */
+    private int $scope = 0;
+
+    /** Whether a non-Corcel import is aliased as Corcel in this block. */
+    private bool $corcelShadowed = false;
+
     public function scan(string $contents, string $relativePath): FileScan
     {
         $path = str_replace('\\', '/', $relativePath);
@@ -146,6 +160,9 @@ final class CorcelReferenceScanner
         $this->texts = [];
         $this->lines = [];
         $this->imports = [];
+        $this->importRecords = [];
+        $this->scope = 0;
+        $this->corcelShadowed = false;
 
         $line = 1;
         foreach ($tokens as $token) {
@@ -189,12 +206,17 @@ final class CorcelReferenceScanner
                     $quote = $this->texts[$i][0];
                     $this->texts[$i] = $quote.'pressbridge'.$quote;
                     $this->add(Finding::REWRITE, $i, 0, $quote.'corcel'.$quote, $this->texts[$i], 'auth driver renamed');
+                } elseif ($authConfig && $this->isOtherCorcelWord($i, $prev, $prev2)) {
+                    $quote = $this->texts[$i][0];
+                    $this->add(Finding::MANUAL, $i, 0, $this->texts[$i], $quote.'pressbridge'.$quote, "if this is the auth driver, use 'pressbridge'; a value in .env is never read, so check it there too");
                 } else {
                     $this->stringNotices($i);
                 }
             } elseif ($id === T_NAMESPACE) {
                 $next = $this->nextSignificant($i);
                 $this->imports = [];
+                $this->scope++;
+                $this->corcelShadowed = false;
 
                 if ($next < $count && ($this->ids[$next] === T_STRING || $this->ids[$next] === T_NAME_QUALIFIED)) {
                     $namespace = $this->texts[$next];
@@ -236,7 +258,8 @@ final class CorcelReferenceScanner
                 if (! $closure && $top === 'namespace') {
                     $i = $this->import($i);
                 }
-            } elseif ($id === T_NAME_FULLY_QUALIFIED || ($id === T_NAME_QUALIFIED && $namespace === '' && self::isCorcel($this->texts[$i]))) {
+            } elseif ($id === T_NAME_FULLY_QUALIFIED || ($id === T_NAME_QUALIFIED && $namespace === '' && ! $this->corcelShadowed && self::isCorcel($this->texts[$i]))) {
+                // With `use X as Corcel;`, Corcel\... is relative to X.
                 $this->codeName($i);
             } elseif ($id === T_NAME_QUALIFIED) {
                 // In a namespace, a qualified name such as Corcel\Model\Post
@@ -248,6 +271,8 @@ final class CorcelReferenceScanner
             $prev2 = $prev;
             $prev = $i;
         }
+
+        $this->holdBackDuplicateImports();
 
         $findings = $this->findings;
         $rewrites = array_filter($findings, static fn (Finding $f): bool => $f->kind() === Finding::REWRITE);
@@ -337,8 +362,13 @@ final class CorcelReferenceScanner
     {
         $text = $this->texts[$i];
         $name = ltrim($text, '\\');
+        $aliasKey = strtolower($alias ?? self::lastSegment($name));
 
         if (! self::isCorcel($name)) {
+            if ($classImport) {
+                $this->recordForeignImport($aliasKey, $name);
+            }
+
             return;
         }
 
@@ -353,19 +383,21 @@ final class CorcelReferenceScanner
             : $this->resolve($name);
 
         if ($kind !== Finding::REWRITE) {
+            $this->recordImport($aliasKey, $name);
             $this->add($kind, $i, 0, $text, null, $reason);
 
             return;
         }
 
         $target = (string) $target;
-        $this->imports[strtolower($alias ?? self::lastSegment($name))] = [$name, $target];
+        $this->imports[$aliasKey] = [$name, $target];
 
         $new = self::keepSlash($text, $target);
         if ($alias === null && strcasecmp(self::lastSegment((string) $target), self::lastSegment($name)) !== 0) {
             $new .= ' as '.self::lastSegment($name);
         }
 
+        $this->recordImport($aliasKey, $target, $i, $text);
         $this->texts[$i] = $new;
         $this->add(Finding::REWRITE, $i, 0, $text, $new, $reason);
     }
@@ -415,6 +447,12 @@ final class CorcelReferenceScanner
         $prefix = ltrim($text, '\\');
 
         if (! self::isCorcel($prefix)) {
+            foreach ($members as [$member, $keyword, $alias]) {
+                if ($classImport && ! $keyword) {
+                    $this->recordForeignImport(strtolower($alias ?? self::lastSegment($member)), $prefix.'\\'.$member);
+                }
+            }
+
             return;
         }
 
@@ -467,10 +505,19 @@ final class CorcelReferenceScanner
                 : 'split this group import and change it by hand; '.$failure[0].': '.$failure[1];
             $this->add(Finding::MANUAL, $i, 0, $found, null, $reason);
 
+            foreach ($members as [$member, $keyword, $alias]) {
+                if (! $keyword && $classImport) {
+                    $this->recordImport(strtolower($alias ?? self::lastSegment($member)), $prefix.'\\'.$member);
+                }
+            }
+
             return;
         }
 
         $this->imports = array_merge($this->imports, $imports);
+        foreach ($imports as $aliasKey => [, $target]) {
+            $this->recordImport((string) $aliasKey, $target, $i, $text);
+        }
         $this->texts[$i] = self::keepSlash($text, $newPrefix);
         $replacement = implode('', array_slice($this->texts, $i, $close - $i + 1));
         $this->add(Finding::REWRITE, $i, 0, $found, $replacement, 'maps to the PressBridge classes');
@@ -509,6 +556,12 @@ final class CorcelReferenceScanner
     {
         $this->texts[$i] = (string) preg_replace_callback(self::CLASS_NAME, function (array $match) use ($i): string {
             [$found, $offset] = $match[0];
+
+            // Relative to a non-Corcel import aliased as Corcel.
+            if ($this->corcelShadowed && $found[0] !== '\\') {
+                return $found;
+            }
+
             [$kind, $target, $reason] = $this->resolve(ltrim($found, '\\'));
 
             if ($kind === Finding::REWRITE) {
@@ -526,9 +579,19 @@ final class CorcelReferenceScanner
         }, $this->texts[$i], -1, $count, PREG_OFFSET_CAPTURE);
     }
 
+    /**
+     * A string naming a Corcel class is a notice only as an array key (a
+     * morph-map key, which must keep matching stored rows); anywhere else,
+     * such as a config value or a class_exists() argument, it stops working
+     * once Corcel is removed, so it is changed by hand.
+     */
     private function stringNotices(int $i): void
     {
         preg_match_all(self::STRING_NAME, $this->texts[$i], $matches, PREG_OFFSET_CAPTURE);
+
+        $next = $this->nextSignificant($i);
+        $key = $this->ids[$i] === T_CONSTANT_ENCAPSED_STRING
+            && $next < count($this->ids) && $this->ids[$next] === T_DOUBLE_ARROW;
 
         foreach ($matches[0] as [$found, $offset]) {
             $name = (string) preg_replace('/\\\\+/', '\\', ltrim($found, '\\'));
@@ -539,15 +602,113 @@ final class CorcelReferenceScanner
                 continue;
             }
 
-            $this->add(
-                Finding::NOTICE,
-                $i,
-                $offset,
-                $found,
-                CorcelAliases::map($name),
-                'a string, left as it is; if rows store this class name (a morph type), map it with Relation::morphMap()',
-            );
+            $target = CorcelAliases::map($name);
+
+            if ($key) {
+                $this->add(Finding::NOTICE, $i, $offset, $found, $target, 'a string, left as it is; if rows store this class name (a morph type), map it with Relation::morphMap()');
+
+                continue;
+            }
+
+            $reason = $target === null
+                ? self::unmappedReason($name).'; keep the string only if database rows store it'
+                : 'use \\'.$target.'::class; keep the string only if database rows store it';
+
+            $this->add(Finding::MANUAL, $i, $offset, $found, $target, $reason);
         }
+    }
+
+    /**
+     * A 'corcel' string in config/auth.php other than 'driver' => 'corcel'
+     * (for example env('AUTH_DRIVER', 'corcel')), leaving out array keys and
+     * the values of other keys ('connection' => 'corcel').
+     */
+    private function isOtherCorcelWord(int $i, ?int $prev, ?int $prev2): bool
+    {
+        if (strtolower(trim($this->texts[$i], '\'"')) !== 'corcel' || $this->ids[$i] !== T_CONSTANT_ENCAPSED_STRING) {
+            return false;
+        }
+
+        $next = $this->nextSignificant($i);
+        if ($next < count($this->ids) && $this->ids[$next] === T_DOUBLE_ARROW) {
+            return false;
+        }
+
+        return ! ($prev !== null && $this->ids[$prev] === T_DOUBLE_ARROW
+            && $prev2 !== null && $this->ids[$prev2] === T_CONSTANT_ENCAPSED_STRING);
+    }
+
+    /**
+     * Records a class import that is not a Corcel name; one aliased as
+     * Corcel makes later Corcel\... names relative to it.
+     */
+    private function recordForeignImport(string $aliasKey, string $name): void
+    {
+        if ($aliasKey === 'corcel') {
+            $this->corcelShadowed = true;
+        }
+
+        $this->recordImport($aliasKey, $name);
+    }
+
+    /**
+     * @param  ?int  $token  the rewritten name token, for a rewritten import
+     */
+    private function recordImport(string $aliasKey, string $target, ?int $token = null, string $original = ''): void
+    {
+        $this->importRecords[] = [
+            'scope' => $this->scope,
+            'alias' => $aliasKey,
+            'target' => strtolower(ltrim($target, '\\')),
+            'token' => $token,
+            'original' => $original,
+            'finding' => $token === null ? null : count($this->findings),
+        ];
+    }
+
+    /**
+     * A rewritten import whose name another import in the same block
+     * already uses is put back as it was and left to change by hand.
+     */
+    private function holdBackDuplicateImports(): void
+    {
+        $groups = [];
+        $findings = $this->findings;
+        foreach ($this->importRecords as $n => $record) {
+            $groups[$record['scope'].' '.$record['alias']][] = $n;
+        }
+
+        foreach ($groups as $members) {
+            if (count($members) < 2) {
+                continue;
+            }
+
+            foreach ($members as $n) {
+                $record = $this->importRecords[$n];
+
+                if ($record['token'] === null || $record['finding'] === null) {
+                    continue;
+                }
+
+                $same = false;
+                foreach ($members as $other) {
+                    $same = $same || ($other !== $n && $this->importRecords[$other]['target'] === $record['target']);
+                }
+
+                $this->texts[$record['token']] = $record['original'];
+                $finding = $findings[$record['finding']];
+                $findings[$record['finding']] = new Finding(
+                    Finding::MANUAL,
+                    $finding->file(),
+                    $finding->line(),
+                    $finding->found(),
+                    null,
+                    $same ? 'already imported; delete this line' : 'another import already uses the name '.$record['alias'].'; change it by hand',
+                );
+            }
+        }
+
+        $this->findings = array_values($findings);
     }
 
     private function isCorcelDriver(int $i, ?int $prev, ?int $prev2): bool

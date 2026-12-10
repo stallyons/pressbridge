@@ -37,7 +37,7 @@
     },
     "suggest": {
         "ext-sodium": "Needed to verify WordPress 6.8+ application passwords ($generic$ BLAKE2b hashes).",
-        "illuminate/console": "Needed for the pressbridge:doctor Artisan command (included with Laravel).",
+        "illuminate/console": "Needed for the pressbridge:doctor and pressbridge:from-corcel Artisan commands (included with Laravel).",
         "paragonie/sodium_compat": "Pure-PHP fallback when ext-sodium is not installed."
     },
     "autoload": {

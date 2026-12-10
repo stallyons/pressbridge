@@ -4,17 +4,11 @@ declare(strict_types=1);
 
 namespace Stallyons\PressBridge\Laravel\Console;
 
-use FilesystemIterator;
 use Illuminate\Console\Command;
-use RecursiveCallbackFilterIterator;
-use RecursiveDirectoryIterator;
-use RecursiveIteratorIterator;
-use SplFileInfo;
 use Stallyons\PressBridge\Compat\Migration\CorcelReferenceScanner;
 use Stallyons\PressBridge\Compat\Migration\FileScan;
 use Stallyons\PressBridge\Compat\Migration\Finding;
 use Throwable;
-use UnexpectedValueException;
 
 /**
  * php artisan pressbridge:from-corcel: lists the Corcel references in the
@@ -173,24 +167,30 @@ class FromCorcelCommand extends Command
         $option = $this->option('path');
         $given = is_array($option) && $option !== [];
         $roots = [];
+        $refused = [];
 
         foreach ($given ? array_map('strval', $option) : self::DEFAULT_PATHS as $path) {
             $relative = self::relativePath($base, $path);
             $full = $relative === '' ? $base : $base.'/'.$relative;
             $shown = $relative === '' ? '.' : (string) $relative;
 
-            if ($relative === null || (file_exists($full) && ! self::inside($base, $full))) {
-                $this->errors[$path] = "is outside the app's base path";
+            if (! $given && (is_link($full) || (file_exists($full) && ! self::inside($base, $full)))) {
+                // A default folder is checked by hand instead; the rest is read.
+                $this->errors[$shown] = 'is a link; it was not read, check it by hand';
+            } elseif ($relative === null || (file_exists($full) && ! self::inside($base, $full))) {
+                $refused[$path] = "is outside the app's base path";
             } elseif (! file_exists($full) && ! is_link($full)) {
                 if ($given) {
-                    $this->errors[$shown] = 'no such file or folder';
+                    $refused[$shown] = 'no such file or folder';
                 }
             } else {
                 $roots[$relative] = $full;
             }
         }
 
-        if ($this->errors !== []) {
+        if ($refused !== []) {
+            $this->errors = $refused;
+
             return null;
         }
 
@@ -288,44 +288,53 @@ class FromCorcelCommand extends Command
      */
     private function walk(string $full, string $relative): array
     {
-        $prefix = $relative === '' ? '' : $relative.'/';
         $files = [];
-
-        try {
-            $directory = new RecursiveDirectoryIterator($full, FilesystemIterator::SKIP_DOTS | FilesystemIterator::CURRENT_AS_FILEINFO);
-            $filter = new RecursiveCallbackFilterIterator($directory, function (SplFileInfo $file) use ($full, $prefix): bool {
-                if ($file->isLink()) {
-                    return false;
-                }
-
-                $path = $prefix.str_replace('\\', '/', substr($file->getPathname(), strlen($full) + 1));
-
-                if (self::skipped($path)) {
-                    return false;
-                }
-
-                if ($file->isDir() && ! $file->isReadable()) {
-                    $this->errors[$path] = 'could not be read';
-
-                    return false;
-                }
-
-                return true;
-            });
-
-            foreach (new RecursiveIteratorIterator($filter, RecursiveIteratorIterator::LEAVES_ONLY, RecursiveIteratorIterator::CATCH_GET_CHILD) as $file) {
-                /** @var SplFileInfo $file */
-                $path = $prefix.str_replace('\\', '/', substr($file->getPathname(), strlen($full) + 1));
-
-                if ($file->isFile() && self::wanted($path)) {
-                    $files[] = $path;
-                }
-            }
-        } catch (UnexpectedValueException $e) {
-            $this->errors[$relative === '' ? '.' : $relative] = 'could not be read';
-        }
+        $this->walkFolder($full, $relative, $files);
 
         return $files;
+    }
+
+    /**
+     * Lists one folder and its subfolders, never following links. A folder
+     * that cannot be listed, or an entry that cannot be read, is an error;
+     * the rest is still read.
+     *
+     * @param  list<string>  $files
+     */
+    private function walkFolder(string $full, string $relative, array &$files): void
+    {
+        $entries = @scandir($full);
+
+        if ($entries === false) {
+            $this->errors[$relative === '' ? '.' : $relative] = 'could not be read';
+
+            return;
+        }
+
+        foreach ($entries as $name) {
+            if ($name === '.' || $name === '..') {
+                continue;
+            }
+
+            $path = $full.'/'.$name;
+            $child = $relative === '' ? $name : $relative.'/'.$name;
+
+            if (@lstat($path) === false) {
+                $this->errors[$child] = 'could not be read';
+
+                continue;
+            }
+
+            if (is_link($path) || self::skipped($child)) {
+                continue;
+            }
+
+            if (is_dir($path)) {
+                $this->walkFolder($path, $child, $files);
+            } elseif (is_file($path) && self::wanted($child)) {
+                $files[] = $child;
+            }
+        }
     }
 
     private static function wanted(string $relative): bool
@@ -387,17 +396,27 @@ class FromCorcelCommand extends Command
             return null;
         }
 
-        $scan = (new CorcelReferenceScanner)->scan($contents, $relative);
+        $scan = $this->scanContents($contents, $relative);
 
         if ($scan->error() !== null) {
             if (stripos($contents, 'corcel') !== false) {
                 $this->errors[$relative] = $scan->error();
             }
 
-            return null;
+            // A file that would not parse after the rewrite still lists its
+            // references, all to change by hand; nothing is written.
+            return $scan->findings() === [] ? null : new FileScan($scan->findings());
         }
 
         return $scan;
+    }
+
+    /**
+     * Scans one file's contents.
+     */
+    protected function scanContents(string $contents, string $relativePath): FileScan
+    {
+        return (new CorcelReferenceScanner)->scan($contents, $relativePath);
     }
 
     /**
@@ -415,6 +434,8 @@ class FromCorcelCommand extends Command
         }
 
         $permissions = @fileperms($path);
+        $owner = @fileowner($path);
+        $group = @filegroup($path);
         $temporary = dirname($path).'/.'.basename($path).'.'.bin2hex(random_bytes(4)).'.tmp';
 
         if (@file_put_contents($temporary, $contents) !== strlen($contents)) {
@@ -433,6 +454,16 @@ class FromCorcelCommand extends Command
         // temporary file that cannot be deleted.
         if ($permissions !== false) {
             @chmod($path, $permissions & 0777);
+        }
+
+        // The renamed file belongs to the user running the command; give it
+        // back to its owner where this user may (for example as root).
+        clearstatcache(true, $path);
+        if ($owner !== false && function_exists('chown') && @fileowner($path) !== $owner) {
+            @chown($path, $owner);
+        }
+        if ($group !== false && function_exists('chgrp') && @filegroup($path) !== $group) {
+            @chgrp($path, $group);
         }
 
         return null;
@@ -483,6 +514,7 @@ class FromCorcelCommand extends Command
             self::count($findings, Finding::MANUAL),
             self::plural(self::count($findings, Finding::NOTICE), 'notice')
         ));
+        $this->line('Database rows that store Corcel class names (morph types such as tokenable_type) are not in your code; see "Morph maps" in the Moving from Corcel guide.');
     }
 
     private function printErrors(): void

@@ -11,6 +11,7 @@ class AppServiceProvider extends ServiceProvider
     {
         Relation::morphMap([
             'post' => 'Corcel\Model\Post',
+            'Corcel\Model\Post' => \App\Models\Event::class,
         ]);
     }
 }

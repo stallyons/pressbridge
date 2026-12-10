@@ -5,11 +5,15 @@ declare(strict_types=1);
 namespace Stallyons\PressBridge\Tests\Laravel;
 
 use FilesystemIterator;
+use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Support\Facades\Artisan;
 use PHPUnit\Framework\Attributes\Group;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 use SplFileInfo;
+use Stallyons\PressBridge\Compat\Migration\FileScan;
+use Stallyons\PressBridge\Compat\Migration\Finding;
+use Stallyons\PressBridge\Laravel\Console\FromCorcelCommand;
 use Stallyons\PressBridge\Laravel\PressBridgeServiceProvider;
 
 /**
@@ -35,7 +39,8 @@ class FromCorcelCommandTest extends TestCase
         ['app/Http/Controllers/PostController.php', 22, 'rewrite'],
         ['app/Models/Event.php', 5, 'rewrite'],
         ['app/Models/Event.php', 10, 'rewrite'],
-        ['app/Providers/AppServiceProvider.php', 13, 'notice'],
+        ['app/Providers/AppServiceProvider.php', 13, 'manual'],
+        ['app/Providers/AppServiceProvider.php', 14, 'notice'],
         ['bootstrap/providers.php', 5, 'manual'],
         ['config/auth.php', 18, 'rewrite'],
         ['config/auth.php', 19, 'rewrite'],
@@ -85,7 +90,9 @@ class FromCorcelCommandTest extends TestCase
             );
         }
 
-        $this->assertStringContainsString('14 references in 8 files; 5 to change by hand; 1 notice', $output);
+        $this->assertStringContainsString('15 references in 8 files; 6 to change by hand; 1 notice', $output);
+        $this->assertStringContainsString('tokenable_type', $output);
+        $this->assertStringContainsString('"Morph maps"', $output);
         $this->assertStringNotContainsString('\\', $this->fileColumn($output));
         $this->assertStringNotContainsString('Draft.php', $output);
         $this->assertSame($before, $this->hashes());
@@ -121,7 +128,7 @@ class FromCorcelCommandTest extends TestCase
 
         $this->assertSame(1, $code);
         $this->assertDoesNotMatchRegularExpression('/\|\s*rewrite\s*\|/', $output);
-        $this->assertStringContainsString('6 references in 6 files; 5 to change by hand; 1 notice', $output);
+        $this->assertStringContainsString('7 references in 6 files; 6 to change by hand; 1 notice', $output);
         $this->assertStringNotContainsString('Rewrote', $output);
 
         foreach (self::FINDINGS as [$file, $line, $kind]) {
@@ -372,7 +379,7 @@ class FromCorcelCommandTest extends TestCase
         $this->assertSame(1, $code);
         $this->assertStringContainsString('config/auth.php: left unchanged', $output);
         $this->assertStringContainsString('Rewrote 6 references in 2 files', $output);
-        $this->assertStringContainsString('7 references still to change by hand', $output);
+        $this->assertStringContainsString('8 references still to change by hand', $output);
         $this->assertSame($before['config/auth.php'], $this->hashes()['config/auth.php']);
         $this->assertSame([], array_filter(array_keys(self::filesIn($this->base)), static fn (string $file): bool => substr($file, -4) === '.tmp'));
     }
@@ -395,6 +402,105 @@ class FromCorcelCommandTest extends TestCase
                 $this->assertSame($past, filemtime($path), $relative.' was not written');
             }
         }
+    }
+
+    public function test_a_folder_that_cannot_be_listed_is_an_error(): void
+    {
+        if (DIRECTORY_SEPARATOR === '\\') {
+            $this->markTestSkipped('Folder permissions cannot be set with chmod on Windows.');
+        }
+
+        $locked = $this->base.'/app/Listed';
+        mkdir($locked);
+        file_put_contents($locked.'/L.php', "<?php\n\nuse Corcel\\Model\\Post;\n");
+        chmod($locked, 0444);
+
+        try {
+            if (@file_get_contents($locked.'/L.php') !== false) {
+                $this->markTestSkipped('This user can read any folder (root).');
+            }
+
+            [$code, $output] = $this->fromCorcel('--dry-run --path=app');
+
+            $this->assertSame(1, $code);
+            $this->assertStringContainsString('app/Listed', $output);
+            $this->assertStringContainsString('could not be read', $output);
+        } finally {
+            chmod($locked, 0777);
+        }
+    }
+
+    public function test_rewritten_files_keep_their_owner_and_group(): void
+    {
+        $files = ['app/Http/Controllers/PostController.php', 'app/Models/Event.php', 'config/auth.php'];
+        $before = array_map(fn (string $file): array => [fileowner($this->base.'/'.$file), filegroup($this->base.'/'.$file)], $files);
+
+        $this->fromCorcel('--force');
+        clearstatcache();
+
+        $after = array_map(fn (string $file): array => [fileowner($this->base.'/'.$file), filegroup($this->base.'/'.$file)], $files);
+        $this->assertSame($before, $after);
+        $this->assertStringContainsString('pressbridge', (string) file_get_contents($this->base.'/config/auth.php'));
+    }
+
+    public function test_a_default_folder_that_is_a_link_is_not_read_and_fails_the_run(): void
+    {
+        $outside = $this->base.'-outside';
+        mkdir($outside);
+        file_put_contents($outside.'/x.php', "<?php\n\nuse Corcel\\Model\\Post;\n");
+        self::removeDirectory($this->base.'/routes');
+
+        try {
+            if (! @symlink($outside, $this->base.'/routes') || ! @symlink($this->base.'/app', $this->base.'/database')) {
+                $this->markTestSkipped('This system cannot create symbolic links to folders.');
+            }
+
+            [$code, $output] = $this->fromCorcel('--dry-run');
+
+            $this->assertSame(1, $code);
+            $this->assertStringContainsString('routes: is a link; it was not read, check it by hand', $output);
+            $this->assertStringContainsString('database: is a link; it was not read, check it by hand', $output);
+            $this->assertStringNotContainsString('x.php', $output);
+            $this->assertStringNotContainsString('database/', $output);
+            $this->assertMatchesRegularExpression('/config\/auth\.php\s*\|\s*18\s*\|/', $output, 'the rest is still read');
+        } finally {
+            foreach (['routes', 'database'] as $link) {
+                if (is_link($this->base.'/'.$link)) {
+                    @unlink($this->base.'/'.$link) || @rmdir($this->base.'/'.$link);
+                }
+            }
+            unlink($outside.'/x.php');
+            rmdir($outside);
+        }
+    }
+
+    public function test_a_file_that_would_not_parse_after_the_rewrite_lists_its_findings(): void
+    {
+        $command = new class extends FromCorcelCommand
+        {
+            protected function scanContents(string $contents, string $relativePath): FileScan
+            {
+                $scan = parent::scanContents($contents, $relativePath);
+
+                if ($relativePath !== 'config/auth.php') {
+                    return $scan;
+                }
+
+                return new FileScan(array_map(
+                    static fn (Finding $f): Finding => new Finding(Finding::MANUAL, $f->file(), $f->line(), $f->found(), $f->replacement(), 'the rewritten file would not parse; change it by hand'),
+                    $scan->findings()
+                ), null, 'would not parse after the change: test');
+            }
+        };
+        $command->setLaravel($this->app);
+        $this->app->make(Kernel::class)->registerCommand($command);
+
+        [$code, $output] = $this->fromCorcel('--dry-run --path=config');
+
+        $this->assertSame(1, $code);
+        $this->assertStringContainsString('config/auth.php: would not parse after the change', $output);
+        $this->assertMatchesRegularExpression('/config\/auth\.php\s*\|\s*18\s*\|\s*manual\s*\|/', $output);
+        $this->assertMatchesRegularExpression('/config\/auth\.php\s*\|\s*19\s*\|\s*manual\s*\|/', $output);
     }
 
     public function test_the_command_is_described(): void

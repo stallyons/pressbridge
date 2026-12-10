@@ -140,11 +140,47 @@ class CorcelReferenceScannerTest extends TestCase
                 "<?php\n/** @var \\Stallyons\\PressBridge\\Model\\Post \$p */\n// Corcel\\Model\\Post\n/* \\Corcel\\Model\\Post */\n",
                 [$r],
             ],
-            'string literals are notices' => [
+            'string values are manual' => [
                 'app/A.php',
                 "<?php\n\$a = 'Corcel\\Model\\Post';\n\$b = \"Corcel\\\\Model\\\\Post\";\n",
                 null,
-                [$n, $n],
+                [$m, $m],
+            ],
+            'string array keys are notices, values manual' => [
+                'app/Providers/AppServiceProvider.php',
+                "<?php\nRelation::morphMap([\n    'Corcel\\Model\\Post' /* stored */ => \\App\\Models\\Event::class,\n    'post' => 'Corcel\\Model\\Post',\n]);\n",
+                null,
+                [$n, $m],
+            ],
+            'strings passed to functions are manual' => [
+                'config/auth.php',
+                "<?php\nreturn ['model' => env('AUTH_MODEL', 'Corcel\\Model\\User'), 'ok' => class_exists('Corcel\\X')];\n",
+                null,
+                [$m, $m],
+            ],
+            'auth driver from env() in config/auth.php is manual' => [
+                'config/auth.php',
+                "<?php\nreturn ['providers' => ['wp' => ['driver' => env('AUTH_DRIVER', 'corcel'), 'model' => 'App\\User']], 'name' => 'corcel'];\n",
+                null,
+                [$m],
+            ],
+            'a duplicate import is manual' => [
+                'app/A.php',
+                "<?php\nnamespace App;\nuse Stallyons\\PressBridge\\Model\\Post;\nuse Corcel\\Model\\Post;\nuse Corcel\\Model\\Page;\n",
+                "<?php\nnamespace App;\nuse Stallyons\\PressBridge\\Model\\Post;\nuse Corcel\\Model\\Post;\nuse Stallyons\\PressBridge\\Model\\Page;\n",
+                [$m, $r],
+            ],
+            'a duplicate in another namespace block is fine' => [
+                'app/A.php',
+                "<?php\nnamespace A {\nuse Stallyons\\PressBridge\\Model\\Post;\n}\nnamespace B {\nuse Corcel\\Model\\Post;\n}\n",
+                "<?php\nnamespace A {\nuse Stallyons\\PressBridge\\Model\\Post;\n}\nnamespace B {\nuse Stallyons\\PressBridge\\Model\\Post;\n}\n",
+                [$r],
+            ],
+            'names under a non-Corcel import aliased as Corcel are relative to it' => [
+                'app/A.php',
+                "<?php\nuse App\\Legacy as Corcel;\n\$p = new Corcel\\Model\\Post;\n/** @var Corcel\\Model\\Post \$q */\n\$r = new \\Corcel\\Model\\Page;\n",
+                "<?php\nuse App\\Legacy as Corcel;\n\$p = new Corcel\\Model\\Post;\n/** @var Corcel\\Model\\Post \$q */\n\$r = new \\Stallyons\\PressBridge\\Model\\Page;\n",
+                [$r],
             ],
             'auth driver in config/auth.php' => [
                 'config/auth.php',
@@ -233,7 +269,7 @@ class CorcelReferenceScannerTest extends TestCase
                 [Finding::REWRITE, 3, 'Corcel\\Model\\Post', 'Stallyons\\PressBridge\\Model\\Post'],
                 [Finding::REWRITE, 4, 'Corcel\\Corcel', 'Stallyons\\PressBridge\\PressBridge as Corcel'],
                 [Finding::REWRITE, 7, '\\Corcel\\Model\\Page', '\\Stallyons\\PressBridge\\Model\\Page'],
-                [Finding::NOTICE, 9, 'Corcel\\Model\\Page', 'Stallyons\\PressBridge\\Model\\Page'],
+                [Finding::MANUAL, 9, 'Corcel\\Model\\Page', 'Stallyons\\PressBridge\\Model\\Page'],
             ],
             array_map(static fn (Finding $f): array => [$f->kind(), $f->line(), $f->found(), $f->replacement()], $findings),
         );
@@ -305,6 +341,32 @@ class CorcelReferenceScannerTest extends TestCase
             [[4, 'jgrossi/corcel', 'composer remove jgrossi/corcel'], [7, 'corcel/woocommerce', 'composer remove corcel/woocommerce']],
             array_map(static fn (Finding $f): array => [$f->line(), $f->found(), $f->reason()], $composer),
         );
+    }
+
+    public function test_string_reasons_name_the_class_to_use(): void
+    {
+        $findings = (new CorcelReferenceScanner)->scan(
+            "<?php\n\$a = 'Corcel\\Model\\Post';\n\$b = ['Corcel\\Model\\Post' => 1];\n\$c = 'Corcel\\Nope';\n",
+            'app/A.php'
+        )->findings();
+
+        $this->assertSame('use \\Stallyons\\PressBridge\\Model\\Post::class; keep the string only if database rows store it', $findings[0]->reason());
+        $this->assertSame(Finding::NOTICE, $findings[1]->kind());
+        $this->assertStringContainsString('Relation::morphMap()', $findings[1]->reason());
+        $this->assertSame(Finding::MANUAL, $findings[2]->kind());
+        $this->assertNull($findings[2]->replacement());
+        $this->assertStringContainsString('keep the string only if database rows store it', $findings[2]->reason());
+    }
+
+    public function test_a_duplicate_import_says_to_delete_the_line(): void
+    {
+        $findings = (new CorcelReferenceScanner)->scan(
+            "<?php\nuse Corcel\\Model\\Post;\nuse Stallyons\\PressBridge\\Model\\Post;\n",
+            'app/A.php'
+        )->findings();
+
+        $this->assertCount(1, $findings);
+        $this->assertSame([Finding::MANUAL, 2, 'already imported; delete this line'], [$findings[0]->kind(), $findings[0]->line(), $findings[0]->reason()]);
     }
 
     public function test_crlf_and_bom_are_kept(): void
