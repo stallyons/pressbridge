@@ -202,8 +202,10 @@ class Post extends Model
     /**
      * The post type every instance of this class has, or null for a class
      * that reads any type (Post itself).
+     *
+     * @internal
      */
-    public function getPostType(): ?string
+    public function fixedPostType(): ?string
     {
         return $this->postType === null ? null : (string) $this->postType;
     }

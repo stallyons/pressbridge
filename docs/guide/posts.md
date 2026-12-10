@@ -52,12 +52,12 @@ $post = Post::findByPath('hello-world', 'post');  // another post type: pass it 
 It follows what WordPress does with the same path:
 
 - The walk starts at a top-level page, and each segment must be a child of the page before it. `team` on its own, or `other/team`, finds nothing when "team" lives under "about". Pages that share a slug are told apart by their parents.
-- Slashes at the start and end are ignored (`/about/team/`), but an empty segment in the middle (`about//team`) finds nothing.
-- Slugs are compared as stored. Non-Latin slugs are stored percent-encoded, and the raw form (`صفحة`) and the upper- and lowercase encoded forms all find the page. Accents are not folded: WordPress stores `café` as `cafe`, so only `cafe` finds it.
-- There is no status filter: drafts, private, trashed and auto-draft pages are found. Chain `published()` (or another scope) first to narrow; the scope applies to every page on the path, parents included. A page trashed in the WordPress admin has its slug renamed to `<slug>__trashed`, so its old path no longer finds it.
-- The post type is the second argument when given (a string or a list), otherwise the class's own type (`Page`: `page`), otherwise `page`. `type()` called earlier is not read. A class with a fixed type keeps it, so use `Post::findByPath($path, 'post')` rather than `Page::findByPath($path, 'post')`.
+- Slashes at the start and end are ignored (`/about/team/`), but an empty segment in the middle (`about//team`) finds nothing. Neither does a path of more than 64 segments.
+- Letters match in any case (`About/TEAM` finds `about/team`). Non-Latin slugs are stored percent-encoded, and the raw form (`صفحة`) and the upper- and lowercase encoded forms all find the page. Accents are not folded: WordPress stores `café` as `cafe`, so only `cafe` finds it.
+- There is no status filter: drafts, private, trashed and auto-draft pages are found. A page trashed in the WordPress admin has its slug renamed to `<slug>__trashed`, so its old path no longer finds it.
+- The post type is the second argument when given (a string or a list), otherwise the class's own type (`Page`: `page`), otherwise `page`. `type()` called earlier is not read. On a class with a fixed type, asking for another type throws `InvalidArgumentException`: use `Post::findByPath($path, 'post')`, not `Page::findByPath($path, 'post')`.
 
-It runs one query, on the model's connection and table prefix. If one path still leads to several posts (data written outside WordPress), the lowest ID wins.
+Scopes, columns and limits chained before it apply to the page the path leads to, not to its parents: `Page::published()->findByPath('shop/cart')` finds a published "cart" page under a draft "shop" page, and finds nothing when "cart" itself is a draft. It runs two queries (one to walk the path, one to load the page), on the model's connection and table prefix. If one path leads to several posts (data written outside WordPress), the lowest ID that passes the scopes wins.
 
 ## Post types
 

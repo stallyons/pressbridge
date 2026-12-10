@@ -88,16 +88,28 @@ class FindByPathTest extends IntegrationTestCase
      * @group TC-024
      */
     #[Group('TC-024')]
-    public function test_runs_one_query(): void
+    public function test_select_and_limit_do_not_hide_the_page(): void
+    {
+        $page = Page::select('ID', 'post_title')->findByPath('pb-about/pb-team');
+        $this->assertSame(47, (int) $page?->ID);
+
+        $this->assertSame(59, (int) Page::limit(1)->findByPath('pb-about/pb-team/pb-lead')?->ID);
+    }
+
+    /**
+     * @group TC-024
+     */
+    #[Group('TC-024')]
+    public function test_runs_two_queries(): void
     {
         $connection = (new Page)->getConnection();
         $connection->flushQueryLog();
         $connection->enableQueryLog();
 
-        $page = Page::findByPath('pb-about/pb-team/pb-lead');
+        $page = Page::published()->findByPath('pb-about/pb-team/pb-lead');
 
         $this->assertSame(59, (int) $page?->ID);
-        $this->assertCount(1, $connection->getQueryLog());
+        $this->assertCount(2, $connection->getQueryLog());
         $connection->disableQueryLog();
     }
 
