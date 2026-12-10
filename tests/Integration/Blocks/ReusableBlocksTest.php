@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Stallyons\PressBridge\Tests\Integration\Blocks;
 
 use Illuminate\Database\Connection;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use Stallyons\PressBridge\Blocks\Blocks;
 use Stallyons\PressBridge\Database;
@@ -69,18 +70,75 @@ class ReusableBlocksTest extends IntegrationTestCase
     }
 
     /**
+     * The reusable block that refers to itself renders once, as WordPress
+     * shows the pb-cycle post.
+     *
      * @group TC-083
      */
     #[Group('TC-083')]
     public function test_reusable_cycle_renders_empty(): void
     {
         $post = $this->post('pb-cycle');
+        $sample = self::contentSample('cycle-post');
+        $this->assertSame($sample['input'], $post->post_content);
+
+        $this->assertSame($sample['output'], Blocks::render($post->post_content, $post));
+        $this->assertSame(1, substr_count($sample['output'], 'pb-cycle-block'));
+    }
+
+    /**
+     * Rendering the self-referring wp_block post itself: its own ID counts as
+     * being rendered, so the reference inside renders nothing.
+     *
+     * @group TC-083
+     */
+    #[Group('TC-083')]
+    public function test_rendering_a_reusable_block_post_skips_its_own_reference(): void
+    {
+        $block = $this->post('pb-reusable-cycle');
 
         $this->assertSame(
-            "\n<h2 class=\"wp-block-heading\">Heading before the cycle</h2>\n\n\n"
-            ."\n<div class=\"pb-cycle-block\">HTML from the block that includes itself.</div>\n\n\n",
-            Blocks::render($post->post_content, $post)
+            "\n<div class=\"pb-cycle-block\">HTML from the block that includes itself.</div>\n\n\n",
+            Blocks::render($block->post_content, $block)
         );
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function reusableStates(): array
+    {
+        return [
+            'draft' => ['draft'],
+            'private' => ['private'],
+            'trash' => ['trash'],
+            'password' => ['password'],
+        ];
+    }
+
+    /**
+     * A reusable block that is not published, or has a password, renders
+     * nothing, as WordPress shows it to a visitor.
+     *
+     * @group TC-083
+     *
+     * @dataProvider reusableStates
+     */
+    #[Group('TC-083')]
+    #[DataProvider('reusableStates')]
+    public function test_reusable_block_in_another_state_renders_as_recorded(string $state): void
+    {
+        $id = $this->manifest['content']['post_ids']['pb-reusable-'.$state] ?? null;
+        $this->assertIsInt($id);
+        $sample = self::contentSample('reusable-'.$state.'-post');
+        $this->assertStringContainsString('<!-- wp:block {"ref":'.$id.'} /-->', $sample['input']);
+
+        $source = Post::query()->find($id);
+        $this->assertInstanceOf(Post::class, $source);
+        $this->assertStringContainsString('pb-reused-'.$state, (string) $source->post_content);
+
+        $this->assertSame($sample['output'], Blocks::render($sample['input'], $this->post('pb-blocks')));
+        $this->assertStringNotContainsString('pb-reused-'.$state, Blocks::render($sample['input']));
     }
 
     /**

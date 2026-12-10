@@ -46,8 +46,8 @@ class PipelineTest extends TestCase
 
     /**
      * Whole posts as WordPress 7.1 renders them with only blocks and
-     * paragraphs hooked to the content. The reusable-block post needs the
-     * database: see the integration test.
+     * paragraphs hooked to the content. The posts with reusable blocks need
+     * the database: see the integration tests.
      *
      * @return array<string, array{string, string}>
      */
@@ -59,7 +59,7 @@ class PipelineTest extends TestCase
 
         $samples = [];
         foreach ($golden['samples'] as $sample) {
-            if ($sample['name'] !== 'reusable-block-post') {
+            if (! str_contains($sample['input'], '<!-- wp:block {"ref":')) {
                 $samples[$sample['name']] = [$sample['input'], $sample['output']];
             }
         }

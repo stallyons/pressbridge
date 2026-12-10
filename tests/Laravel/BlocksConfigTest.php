@@ -89,6 +89,22 @@ class BlocksConfigTest extends TestCase
     }
 
     /**
+     * A plain function name in the config is refused, as at runtime.
+     *
+     * @group TC-083
+     */
+    #[Group('TC-083')]
+    public function test_function_name_config_renderer_throws(): void
+    {
+        config(['pressbridge.blocks.renderers' => ['core/paragraph' => 'strtoupper']]);
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Unknown renderer for block "core/paragraph", "strtoupper"');
+
+        Blocks::render("<!-- wp:paragraph -->\n<p>Saved.</p>\n<!-- /wp:paragraph -->");
+    }
+
+    /**
      * @group TC-083
      */
     #[Group('TC-083')]

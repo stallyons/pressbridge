@@ -14,9 +14,12 @@ use Stallyons\PressBridge\Support\ContainerConfig;
  *
  * For each block, in order: a registered renderer (exact name, then
  * `namespace/*`); a reusable block (`core/block` with a `ref`) renders the
- * referenced `wp_block` post's content; HTML between blocks is kept as is;
- * a dynamic block without a renderer renders nothing; any other block
- * renders its saved HTML with its inner blocks rendered.
+ * referenced `wp_block` post's content when that post is published and has
+ * no password, and nothing otherwise; HTML between blocks is kept as is; a
+ * shortcode block (`core/shortcode`) renders its text with paragraphs
+ * added; a dynamic block without a renderer renders nothing; any other
+ * block renders its saved HTML with its inner blocks rendered. Blocks
+ * nested deeper than 512 levels render their saved HTML.
  */
 final class Blocks
 {
@@ -26,10 +29,15 @@ final class Blocks
     /**
      * Registers the renderer for a block name (`core/latest-posts`) or a
      * whole namespace (`acf/*`), replacing any earlier one. A renderer is a
-     * callable taking (Block $block, RenderContext $context), or the name of
-     * a class implementing BlockRenderer, resolved through the container.
+     * closure, invokable object, `[object, 'method']` array or
+     * `"Class::method"` string taking (Block $block, RenderContext $context),
+     * or the name of a class implementing BlockRenderer, resolved through the
+     * container. Plain function names are refused.
      *
-     * @throws InvalidArgumentException when the name is empty or the renderer is neither
+     * Renderers are process-wide: register them once at boot (in a service
+     * provider), not per request, so long-running workers stay predictable.
+     *
+     * @throws InvalidArgumentException when the name is empty or the renderer is none of these
      */
     public static function registerRenderer(string $name, callable|string $renderer): void
     {
@@ -93,10 +101,10 @@ final class Blocks
 
             if (! is_callable($renderer) && ! is_string($renderer)) {
                 throw new InvalidArgumentException(sprintf(
-                    'The renderer for block "%s" must be a callable or a class implementing %s; got %s.',
+                    'Unknown renderer for block "%s", %s: use a class implementing %s, a "Class::method" string or a closure.',
                     $name,
-                    BlockRenderer::class,
-                    get_debug_type($renderer)
+                    get_debug_type($renderer),
+                    BlockRenderer::class
                 ));
             }
 
@@ -115,17 +123,24 @@ final class Blocks
         return $name;
     }
 
+    /**
+     * A string renderer must name a BlockRenderer class or a static method
+     * (`Class::method`); a plain function name is refused, as in the content
+     * pipeline.
+     */
     private static function checkRenderer(string $name, callable|string $renderer): callable|string
     {
-        if (is_string($renderer) && ! is_subclass_of($renderer, BlockRenderer::class) && ! is_callable($renderer)) {
-            throw new InvalidArgumentException(sprintf(
-                'The renderer for block "%s" must be a callable or a class implementing %s; got "%s".',
-                $name,
-                BlockRenderer::class,
-                $renderer
-            ));
+        if (! is_string($renderer)
+            || is_subclass_of($renderer, BlockRenderer::class)
+            || (str_contains($renderer, '::') && is_callable($renderer))) {
+            return $renderer;
         }
 
-        return $renderer;
+        throw new InvalidArgumentException(sprintf(
+            'Unknown renderer for block "%s", "%s": use a class implementing %s, a "Class::method" string or a closure.',
+            $name,
+            $renderer,
+            BlockRenderer::class
+        ));
     }
 }

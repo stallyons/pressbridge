@@ -16,4 +16,9 @@ class WrapRenderer implements BlockRenderer
     {
         return '<'.$this->tag.'>'.trim($context->renderInner($block)).'</'.$this->tag.'>';
     }
+
+    public static function shout(Block $block, RenderContext $context): string
+    {
+        return 'SHOUT';
+    }
 }

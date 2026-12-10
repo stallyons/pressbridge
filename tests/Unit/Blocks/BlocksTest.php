@@ -150,6 +150,135 @@ class BlocksTest extends TestCase
     }
 
     /**
+     * A plain function name is refused: only "Class::method" strings,
+     * closures, invokable objects and BlockRenderer classes are renderers.
+     *
+     * @group TC-083
+     */
+    #[Group('TC-083')]
+    public function test_function_name_renderer_is_refused(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('"strtoupper"');
+
+        Blocks::registerRenderer('core/paragraph', 'strtoupper');
+    }
+
+    /**
+     * @group TC-083
+     */
+    #[Group('TC-083')]
+    public function test_static_method_string_renderer_is_accepted(): void
+    {
+        Blocks::registerRenderer('core/paragraph', WrapRenderer::class.'::shout');
+
+        $this->assertSame('SHOUT', Blocks::render("<!-- wp:paragraph -->\n<p>Saved.</p>\n<!-- /wp:paragraph -->"));
+    }
+
+    /**
+     * Blocks nested deeper than 512 levels render their saved HTML: no
+     * renderer runs for them, and any depth renders quickly.
+     *
+     * @group TC-083
+     */
+    #[Group('TC-083')]
+    public function test_deep_nesting_is_capped(): void
+    {
+        $calls = 0;
+        Blocks::registerRenderer('core/group', function (Block $block, RenderContext $context) use (&$calls): string {
+            $calls++;
+
+            return $context->renderInner($block);
+        });
+
+        $depth = 1000;
+        $content = str_repeat('<!-- wp:group --><div>', $depth).'Innermost text'.str_repeat('</div><!-- /wp:group -->', $depth);
+
+        $start = microtime(true);
+        $html = Blocks::render($content);
+        $elapsed = microtime(true) - $start;
+
+        $this->assertSame(str_repeat('<div>', $depth).'Innermost text'.str_repeat('</div>', $depth), $html);
+        $this->assertSame(512, $calls);
+        $this->assertLessThan(1.0, $elapsed);
+    }
+
+    /**
+     * A shortcode block's text gets paragraphs, as WordPress renders it; the
+     * shortcode itself is left for the shortcodes step.
+     *
+     * @group TC-083
+     */
+    #[Group('TC-083')]
+    public function test_shortcode_block_gets_paragraphs(): void
+    {
+        $this->assertSame(
+            "<p>[pb_unknown]<br />\nSecond line.</p>\n",
+            Blocks::render("<!-- wp:shortcode -->\n[pb_unknown]\nSecond line.\n<!-- /wp:shortcode -->")
+        );
+    }
+
+    /**
+     * Reusable blocks are read on the rendered post's connection, not the
+     * default one.
+     *
+     * @group TC-083
+     */
+    #[Group('TC-083')]
+    public function test_reusable_block_is_read_on_the_post_connection(): void
+    {
+        foreach (['wordpress' => 'Default database', 'pb_other' => 'Other database'] as $name => $text) {
+            $capsule = Database::connect(['driver' => 'sqlite', 'database' => ':memory:'], $name);
+            WordPressSchema::create($capsule->getConnection($name)->getPdo());
+            $capsule->getConnection($name)->table('posts')->insert([
+                'ID' => 7,
+                'post_type' => 'wp_block',
+                'post_status' => 'publish',
+                'post_content' => "<!-- wp:html -->\n<p>{$text}</p>\n<!-- /wp:html -->",
+            ]);
+        }
+
+        $html = '<!-- wp:block {"ref":7} /-->';
+
+        $this->assertSame("\n<p>Other database</p>\n", Blocks::render($html, (new Post)->setConnection('pb_other')));
+        $this->assertSame("\n<p>Default database</p>\n", Blocks::render($html, new Post));
+        $this->assertSame("\n<p>Default database</p>\n", Blocks::render($html));
+    }
+
+    /**
+     * Only a published reusable block without a password renders.
+     *
+     * @group TC-083
+     */
+    #[Group('TC-083')]
+    public function test_unpublished_or_protected_reusable_blocks_render_empty(): void
+    {
+        $capsule = Database::connect(['driver' => 'sqlite', 'database' => ':memory:']);
+        WordPressSchema::create($capsule->getConnection('wordpress')->getPdo());
+        $rows = [
+            7 => ['post_status' => 'publish', 'post_password' => ''],
+            8 => ['post_status' => 'draft', 'post_password' => ''],
+            9 => ['post_status' => 'private', 'post_password' => ''],
+            10 => ['post_status' => 'trash', 'post_password' => ''],
+            11 => ['post_status' => 'future', 'post_password' => ''],
+            12 => ['post_status' => 'publish', 'post_password' => 'secret'],
+        ];
+        foreach ($rows as $id => $row) {
+            $capsule->getConnection('wordpress')->table('posts')->insert($row + [
+                'ID' => $id,
+                'post_type' => 'wp_block',
+                'post_content' => "<!-- wp:html -->\n<p>Block {$id}</p>\n<!-- /wp:html -->",
+            ]);
+        }
+
+        $this->assertSame("\n<p>Block 7</p>\n", Blocks::render('<!-- wp:block {"ref":7} /-->'));
+
+        foreach ([8, 9, 10, 11, 12] as $id) {
+            $this->assertSame('', Blocks::render('<!-- wp:block {"ref":'.$id.'} /-->'), "ref {$id}");
+        }
+    }
+
+    /**
      * @return array<string, array{string, string}>
      */
     public static function renderSamples(): array

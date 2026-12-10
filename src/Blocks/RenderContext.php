@@ -8,6 +8,7 @@ use Illuminate\Container\Container;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Log;
 use InvalidArgumentException;
+use Stallyons\PressBridge\Content\Autop;
 use Stallyons\PressBridge\Model as PressBridgeModel;
 use Stallyons\PressBridge\Model\Post;
 use Throwable;
@@ -20,6 +21,12 @@ final class RenderContext
 {
     /** How deep reusable blocks may nest inside each other. */
     private const MAX_REUSABLE_DEPTH = 10;
+
+    /** How deep blocks render; deeper ones give their saved HTML. */
+    private const MAX_DEPTH = 512;
+
+    /** How many blocks deep the current render is. */
+    private int $depth = 0;
 
     /** @var array<string, callable|string> */
     private array $renderers;
@@ -41,6 +48,15 @@ final class RenderContext
     public function __construct(private ?Model $post, array $renderers)
     {
         $this->renderers = $renderers;
+
+        // Rendering a wp_block post itself: a reference to it inside is a cycle.
+        if ($post !== null && $post->getAttribute('post_type') === 'wp_block') {
+            $id = self::ref($post->getAttribute('ID'));
+
+            if ($id !== null) {
+                $this->reusable[] = $id;
+            }
+        }
     }
 
     /**
@@ -56,6 +72,21 @@ final class RenderContext
      * (registered renderers included).
      */
     public function render(Block $block): string
+    {
+        if ($this->depth >= self::MAX_DEPTH) {
+            return self::savedHtml($block);
+        }
+
+        $this->depth++;
+
+        try {
+            return $this->renderBlock($block);
+        } finally {
+            $this->depth--;
+        }
+    }
+
+    private function renderBlock(Block $block): string
     {
         $renderer = $this->renderer($block->name);
 
@@ -73,6 +104,13 @@ final class RenderContext
 
         if ($block->name === null) {
             return $block->innerHTML;
+        }
+
+        if ($block->name === 'core/shortcode') {
+            // WordPress adds paragraphs to a shortcode block's text (sample
+            // "shortcode-block"); the shortcodes themselves are left for the
+            // pipeline's shortcodes step.
+            return Autop::apply($block->innerHTML);
         }
 
         if ($block->isDynamic()) {
@@ -104,6 +142,45 @@ final class RenderContext
 
             if ($inner !== null) {
                 $html .= $this->render($inner);
+            }
+        }
+
+        return $html;
+    }
+
+    /**
+     * The block's saved HTML with its inner blocks' saved HTML in place,
+     * built without recursion, so any depth is safe.
+     */
+    private static function savedHtml(Block $block): string
+    {
+        $html = '';
+        /** @var list<array{Block, int, int}> $stack block, next chunk, next inner block */
+        $stack = [[$block, 0, 0]];
+
+        while ($stack !== []) {
+            $level = count($stack) - 1;
+            [$current, $chunk, $inner] = $stack[$level];
+
+            if ($chunk >= count($current->innerContent)) {
+                array_pop($stack);
+
+                continue;
+            }
+
+            $stack[$level][1] = $chunk + 1;
+            $piece = $current->innerContent[$chunk];
+
+            if ($piece !== null) {
+                $html .= $piece;
+
+                continue;
+            }
+
+            $stack[$level][2] = $inner + 1;
+
+            if (isset($current->innerBlocks[$inner])) {
+                $stack[] = [$current->innerBlocks[$inner], 0, 0];
             }
         }
 
@@ -149,7 +226,8 @@ final class RenderContext
 
     /**
      * The referenced wp_block post's content, rendered; '' when the post is
-     * missing or the reference repeats one being rendered or nests too deep.
+     * missing, not published or password-protected, or the reference
+     * repeats one being rendered or nests too deep.
      */
     private function reusable(Block $block, int $ref): string
     {
@@ -184,8 +262,12 @@ final class RenderContext
 
     /**
      * The wp_block post, read on the rendered post's connection and table
-     * prefix (the default connection without a post), whatever its status.
-     * Each reference is read once per render call, missing ones included.
+     * prefix (the default connection without a post). Only a published
+     * block without a password counts: WordPress shows a visitor nothing
+     * for a draft, private, trashed or password-protected one (samples
+     * "reusable-draft-post", "reusable-private-post", "reusable-trash-post",
+     * "reusable-password-post"). Each reference is read once per render
+     * call, missing ones included.
      */
     private function reusablePost(int $ref): ?Post
     {
@@ -206,6 +288,8 @@ final class RenderContext
         $found = $query->newQuery()
             ->where('ID', $ref)
             ->where('post_type', 'wp_block')
+            ->where('post_status', 'publish')
+            ->where('post_password', '')
             ->first();
 
         return $this->loaded[$ref] = $found instanceof Post ? $found : null;
