@@ -57,7 +57,7 @@ It follows what WordPress does with the same path:
 - There is no status filter: drafts, private, trashed and auto-draft pages are found. A page trashed in the WordPress admin has its slug renamed to `<slug>__trashed`, so its old path no longer finds it.
 - The post type is the second argument when given (a string or a list), otherwise the class's own type (`Page`: `page`), otherwise `page`. `type()` called earlier is not read. On a class with a fixed type, asking for another type throws `InvalidArgumentException`: use `Post::findByPath($path, 'post')`, not `Page::findByPath($path, 'post')`.
 
-Scopes, columns and limits chained before it apply to the page the path leads to, not to its parents: `Page::published()->findByPath('shop/cart')` finds a published "cart" page under a draft "shop" page, and finds nothing when "cart" itself is a draft. It runs two queries (one to walk the path, one to load the page), on the model's connection and table prefix. If one path leads to several posts (data written outside WordPress), the lowest ID that passes the scopes wins.
+Scopes (your model's global scopes too) and columns chained before it apply to the page the path leads to, not to its parents; a limit or offset is ignored: `Page::published()->findByPath('shop/cart')` finds a published "cart" page under a draft "shop" page, and finds nothing when "cart" itself is a draft. It runs two queries (one to walk the path, one to load the page), on the model's connection and table prefix. If one path leads to several posts (data written outside WordPress), the lowest ID that passes the scopes wins.
 
 ## Post types
 

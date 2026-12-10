@@ -11,6 +11,7 @@ use Stallyons\PressBridge\Database;
 use Stallyons\PressBridge\Model\Builder\PostBuilder;
 use Stallyons\PressBridge\Model\Page;
 use Stallyons\PressBridge\Model\Post;
+use Stallyons\PressBridge\Tests\Support\Models\PublishedPage;
 use Stallyons\PressBridge\Tests\Support\WordPressSchema;
 use Stallyons\PressBridge\Tests\TestCase;
 
@@ -100,10 +101,34 @@ class FindByPathTest extends TestCase
     #[Group('TC-024')]
     public function test_columns_limit_offset_and_order_do_not_hide_the_page(): void
     {
+        $this->assertSame(21, (int) $this->siteTwo()->offset(1)->findByPath('about/team')?->ID);
+        $this->assertSame(21, (int) $this->siteTwo()->limit(1)->offset(5)->findByPath('about/team')?->ID);
         $page = $this->siteTwo()->select('ID', 'post_title')->findByPath('about/team');
         $this->assertSame(21, (int) $page?->ID);
         $this->assertSame(21, (int) $this->siteTwo()->limit(1)->findByPath('about/team')?->ID);
         $this->assertSame(21, (int) $this->siteTwo()->orderBy('post_title')->findByPath('about/team')?->ID);
+    }
+
+    /**
+     * @group TC-024
+     */
+    #[Group('TC-024')]
+    public function test_global_scopes_apply_to_the_found_page_only(): void
+    {
+        $this->assertSame(31, (int) $this->publishedPages()->findByPath('shop/cart')?->ID);
+        $this->assertInstanceOf(PublishedPage::class, $this->publishedPages()->findByPath('shop/cart'));
+        $this->assertNull($this->publishedPages()->findByPath('about/team/about'));
+        $this->assertNull($this->publishedPages()->findByPath('cart'));
+    }
+
+    /**
+     * @group TC-024
+     */
+    #[Group('TC-024')]
+    public function test_removed_global_scopes_stay_removed(): void
+    {
+        $this->assertSame(22, (int) $this->publishedPages()->withoutGlobalScope('pub')->findByPath('about/team/about')?->ID);
+        $this->assertSame(32, (int) $this->publishedPages()->withoutGlobalScopes()->findByPath('cart')?->ID);
     }
 
     /**
@@ -162,6 +187,14 @@ class FindByPathTest extends TestCase
     private function siteTwo()
     {
         return (new Page)->setConnection('second')->setTablePrefix('wp_2_')->newQuery();
+    }
+
+    /**
+     * @return PostBuilder<PublishedPage>
+     */
+    private function publishedPages()
+    {
+        return (new PublishedPage)->setConnection('second')->setTablePrefix('wp_2_')->newQuery();
     }
 
     /**

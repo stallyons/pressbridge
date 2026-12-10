@@ -140,12 +140,17 @@ class PostBuilder extends Builder
      *   InvalidArgumentException: Page::findByPath($path, 'post') could never
      *   find anything; use Post::findByPath($path, 'post').
      *
-     * The path is walked on a fresh query of the model (its connection, table
-     * prefix and fixed post type, without the scopes, columns, limit, offset
-     * or order chained before this call). Those are then applied to the posts
-     * the path leads to, ordered by ID after any order of their own, so
-     * Page::published()->findByPath('a/b') finds a published "b" under a
-     * draft "a", and not a draft "b". Two queries in all. When the path leads
+     * The path is walked on a bare query: this builder's connection and
+     * table prefix (the query's own, so on() and a per-instance prefix are
+     * kept), the post type above, and nothing else: no global or local
+     * scopes, columns, limit, offset or order. The scopes and columns of this
+     * builder (global scopes included, minus any removed with
+     * withoutGlobalScope()) then apply to the posts the path leads to, by ID
+     * after any order of their own; its limit and offset are dropped there,
+     * as the posts are already known. So Page::published()->findByPath('a/b')
+     * finds a published "b" under a draft "a", and not a draft "b", and a
+     * global status scope behaves the same way. Both queries run on the same
+     * connection. Two queries in all. When the path leads
      * to several posts (not possible through WordPress's own editor), the
      * first by ID that passes the scopes wins.
      *
@@ -183,7 +188,10 @@ class PostBuilder extends Builder
         }
 
         $key = $model->getKeyName();
-        $candidates = $model->newQuery()
+        // A bare builder on this query's connection and grammar (so its table
+        // prefix): no global or local scopes, columns, limit, offset or order.
+        $candidates = $model->newEloquentBuilder($this->getQuery()->newQuery())
+            ->setModel($model)
             ->whereIn($model->qualifyColumn('post_name'), array_keys($queried))
             ->whereIn($model->qualifyColumn('post_type'), $types)
             ->toBase()
@@ -208,8 +216,14 @@ class PostBuilder extends Builder
             $parents = array_values(array_unique($found));
         }
 
+        // The posts the path leads to are known, so a limit or offset chained
+        // before this call has nothing to page through.
+        $final = (clone $this)->whereKey($parents)->orderBy($model->qualifyColumn($key));
+        $final->getQuery()->limit = null;
+        $final->getQuery()->offset = null;
+
         /** @var TModel|null $post */
-        $post = (clone $this)->whereKey($parents)->orderBy($model->qualifyColumn($key))->first();
+        $post = $final->first();
 
         return $post;
     }
