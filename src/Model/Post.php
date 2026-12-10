@@ -594,22 +594,31 @@ class Post extends Model
     }
 
     /**
-     * The excerpt WordPress would show: post_excerpt unchanged when it is
-     * set; otherwise the text of post_content (before any <!--more--> tag)
+     * The excerpt WordPress would show: '' for a password-protected post
+     * (see hasPassword(); WordPress shows a translated placeholder
+     * sentence), post_excerpt unchanged when it is set; otherwise the text
+     * of post_content (its first page only, before any <!--more--> tag)
      * cut to $words words, with $more appended only when words were cut.
      * Shortcodes with a handler, and WordPress's own (gallery, caption...),
      * are removed with the text they enclose; other shortcodes stay. Only
      * the blocks WordPress keeps in excerpts (paragraphs, headings, quotes,
-     * tables...) give text. Runs
-     * no content pipeline step, shortcode handler or block renderer. The
-     * $post->excerpt property still reads post_excerpt.
+     * tables...) give text. Runs no content pipeline step, shortcode
+     * handler or block renderer. The $post->excerpt property still reads
+     * post_excerpt.
      *
      * @throws InvalidArgumentException when $words is below 1
+     * @throws LogicException for a saved post loaded without post_password
      */
     public function excerpt(int $words = 55, string $more = ' [&hellip;]'): string
     {
         if ($words < 1) {
             throw new InvalidArgumentException(sprintf('An excerpt needs at least one word; got %d.', $words));
+        }
+
+        // A protected post shows no text: '' where WordPress shows its
+        // translated placeholder sentence.
+        if ($this->hasPassword()) {
+            return '';
         }
 
         $manual = (string) $this->getAttribute('post_excerpt');

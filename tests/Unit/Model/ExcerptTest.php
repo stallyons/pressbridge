@@ -7,6 +7,7 @@ namespace Stallyons\PressBridge\Tests\Unit\Model;
 use Illuminate\Config\Repository;
 use Illuminate\Container\Container;
 use InvalidArgumentException;
+use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use Stallyons\PressBridge\Content\Excerpt;
@@ -67,9 +68,13 @@ class ExcerptTest extends TestCase
         return dirname(__DIR__, 2).'/fixtures/content/excerpts.json';
     }
 
-    private static function post(string $content, string $excerpt = ''): Post
+    private static function post(string $content, string $excerpt = '', string $password = ''): Post
     {
-        return new Post(['post_content' => $content, 'post_excerpt' => $excerpt]);
+        $post = new Post(['post_content' => $content, 'post_excerpt' => $excerpt]);
+        // Not fillable: set directly.
+        $post->setAttribute('post_password', $password);
+
+        return $post;
     }
 
     /**
@@ -87,7 +92,7 @@ class ExcerptTest extends TestCase
             $this->markTestSkipped('Differs from WordPress: '.$sample['divergent']);
         }
 
-        $post = self::post((string) $sample['post_content'], (string) $sample['post_excerpt']);
+        $post = self::post((string) $sample['post_content'], (string) $sample['post_excerpt'], (string) ($sample['post_password'] ?? ''));
 
         $this->assertSame($sample['output'], $post->excerpt((int) $sample['length']));
     }
@@ -275,5 +280,62 @@ class ExcerptTest extends TestCase
         $this->assertSame("a \xFF [zz] b", self::post("a \xFF [zz] b")->excerpt());
         // Names match case-sensitively, as the parser always did.
         $this->assertSame('a [Gallery ids="1"] b c', self::post('a [Gallery ids="1"] b [ gallery ] c')->excerpt());
+    }
+
+    /**
+     * A protected post gives '' (WordPress gives its translated placeholder
+     * sentence instead), with or without a manual excerpt; a stored "0" is
+     * no password.
+     *
+     * @group TC-025
+     */
+    #[Group('TC-025')]
+    public function test_protected_post_gives_empty_excerpt(): void
+    {
+        $this->assertSame('', self::post('Some body words', '', 'abc')->excerpt());
+        $this->assertSame('', self::post('Some body words', 'Manual text', 'abc')->excerpt());
+        $this->assertSame('Some body words', self::post('Some body words', '', '0')->excerpt());
+        $this->assertSame('Manual text', self::post('Some body words', 'Manual text', '0')->excerpt());
+    }
+
+    /**
+     * The recorded protected samples hold WordPress's placeholder; PressBridge
+     * gives '' for both.
+     *
+     * @group TC-025
+     */
+    #[Group('TC-025')]
+    public function test_recorded_protected_samples_give_empty_excerpt(): void
+    {
+        $found = 0;
+
+        foreach (self::samples() as [$sample]) {
+            if (($sample['post_password'] ?? '') === '') {
+                continue;
+            }
+
+            $found++;
+            $this->assertArrayHasKey('divergent', $sample);
+            $post = self::post((string) $sample['post_content'], (string) $sample['post_excerpt'], (string) $sample['post_password']);
+            $this->assertSame('', $post->excerpt((int) $sample['length']));
+        }
+
+        $this->assertSame(2, $found);
+    }
+
+    /**
+     * @group TC-025
+     */
+    #[Group('TC-025')]
+    public function test_saved_post_without_password_column_throws(): void
+    {
+        $post = new Post;
+        $post->setRawAttributes(['ID' => 7, 'post_content' => 'Body', 'post_excerpt' => '']);
+        $post->exists = true;
+
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessage('Post 7 has no post_password attribute');
+
+        $post->excerpt();
     }
 }
