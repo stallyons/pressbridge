@@ -162,6 +162,18 @@
             "path": "pb-about",
             "type": "post",
             "expected_id": 58
+        },
+        {
+            "name": "mixed-case-child",
+            "path": "PB-ABOUT/PB-TEAM",
+            "type": "page",
+            "expected_id": 47
+        },
+        {
+            "name": "mixed-case-top-level",
+            "path": "Pb-About",
+            "type": "page",
+            "expected_id": 46
         }
     ]
 }

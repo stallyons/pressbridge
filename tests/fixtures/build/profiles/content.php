@@ -952,6 +952,8 @@ $pb_path_cases = [
     'missing-child' => ['pb-about/missing', 'page'],
     'empty' => ['', 'page'],
     'post-type' => ['pb-about', 'post'],
+    'mixed-case-child' => ['PB-ABOUT/PB-TEAM', 'page'],
+    'mixed-case-top-level' => ['Pb-About', 'page'],
 ];
 $pb_path_labels = array_flip($pb_path_ids);
 $pb_samples = [];
