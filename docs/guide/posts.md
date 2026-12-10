@@ -77,6 +77,10 @@ $post->excerpt;                   // the post_excerpt column, unchanged
 - Shortcodes are removed, never run, together with the text they enclose, when they are registered: the ones you have handlers for (see [Shortcodes](#shortcodes)), plus WordPress's own `audio`, `caption`, `embed`, `gallery`, `playlist`, `video` and `wp_caption`. A shortcode with no handler stays in the excerpt as written. **The catch:** a shortcode that only a WordPress plugin knows about (a form or slider plugin, for example) is removed by WordPress but stays in a PressBridge excerpt, unless you register a handler for it in PressBridge.
 - It is a fixed process: it ignores the `content.pipeline` config and the block renderers you register, so the same post always gives the same excerpt. It does not run WordPress filters, so a plugin that changes excerpts on the site is not reflected.
 - `$words` below 1 throws `InvalidArgumentException`.
+- Limits:
+  - A kept block that holds a dropped one keeps only its own text: an image inside a quote, for example, gives the quote's text and no caption. WordPress was not recorded for this case.
+  - A shortcode escaped with double brackets (`[[gallery]]`) is not unescaped: it is treated like any other bracketed text. `$post->content` behaves the same way.
+  - Content that mentions none of the registered shortcode names is never parsed for shortcodes, so it stays fast however many brackets it has. Content packed with registered shortcodes is slower, because parsing time grows with the square of their number: about 0.6 s for 16 KB of back-to-back registered shortcodes and about 8 s for 64 KB. `$post->content` has the same cost.
 
 Every recorded sample matches WordPress 7.1.5 exactly; none is marked as differing.
 

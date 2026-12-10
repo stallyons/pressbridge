@@ -210,4 +210,62 @@ class ExcerptTest extends TestCase
 
         $this->assertSame('A page [&hellip;]', $page->excerpt(2));
     }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function heavyContent(): array
+    {
+        return [
+            'unregistered shortcodes' => [str_repeat('[zz]x ', 43691)],
+            'footnotes' => [str_repeat('[1] cite ', 29128)],
+            'unclosed style tags' => [str_repeat('<style>', 37450)],
+            'unclosed script tags without a bracket' => [str_repeat('<script', 37450)],
+        ];
+    }
+
+    /**
+     * 256 KB of bracket-heavy or unclosed-tag content takes well under a
+     * second: no step is quadratic on it.
+     *
+     * @group TC-025
+     *
+     * @dataProvider heavyContent
+     */
+    #[Group('TC-025')]
+    #[DataProvider('heavyContent')]
+    public function test_heavy_content_is_fast(string $content): void
+    {
+        $this->assertGreaterThanOrEqual(256 * 1024 - 8, strlen($content));
+        $post = self::post($content);
+
+        $started = microtime(true);
+        $post->excerpt();
+        $elapsed = microtime(true) - $started;
+
+        $this->assertLessThan(1.0, $elapsed, sprintf('excerpt() took %.2f s', $elapsed));
+    }
+
+    /**
+     * @group TC-025
+     */
+    #[Group('TC-025')]
+    public function test_unclosed_script_or_style_drops_the_rest(): void
+    {
+        $this->assertSame('Before', self::post('<p>Before</p><style>.x { color: red; } <p>never shown</p>')->excerpt());
+        $this->assertSame('Before', self::post('<p>Before</p><SCRIPT type="x">var a = 1;')->excerpt());
+        $this->assertSame('A B C', self::post("A<script>1</script > B<Style>x</STYLE>\nC")->excerpt());
+        $this->assertSame('A text B', self::post('A <scripts>text</scripts> B')->excerpt());
+    }
+
+    /**
+     * @group TC-025
+     */
+    #[Group('TC-025')]
+    public function test_registered_names_are_found_with_spaces_and_by_exact_case(): void
+    {
+        $this->assertSame('a b', self::post('a [ pb_excerpt_box ]x[ / pb_excerpt_box ] b')->excerpt());
+        // Names match case-sensitively, as the parser always did.
+        $this->assertSame('a [Gallery ids="1"] b c', self::post('a [Gallery ids="1"] b [ gallery ] c')->excerpt());
+    }
 }

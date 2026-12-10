@@ -338,4 +338,24 @@ class ShortcodesTest extends TestCase
 
         $this->post('[x]')->content;
     }
+
+    /**
+     * Content full of brackets but none of the registered names is returned
+     * as written without being parsed, so it stays fast.
+     *
+     * @group TC-080
+     */
+    #[Group('TC-080')]
+    public function test_content_without_a_registered_name_skips_parsing(): void
+    {
+        Post::addShortcode('upper', fn (ShortcodeInterface $s): string => self::upper($s));
+        $content = str_repeat('[zz]x [1] cite ', 17477);
+
+        $started = microtime(true);
+        $this->assertSame($content, $this->post($content)->content);
+        $this->assertLessThan(1.0, microtime(true) - $started);
+
+        // A registered name written with spaces is still found and processed.
+        $this->assertSame('[zz] A [ / up', $this->post('[zz] [ upper ]a[ / upper ] [ / up')->content);
+    }
 }

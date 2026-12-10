@@ -86,7 +86,7 @@ final class Excerpt
 
         // "html-and-entities": tags go, entities stay as written.
         // "script-and-style": script and style contents go too.
-        $content = (string) preg_replace('@<(script|style)[^>]*?>.*?</\1\s*>@si', '', $content);
+        $content = self::removeScriptsAndStyles($content);
         $content = strip_tags($content);
 
         // "html-and-entities", "multibyte": words are split on ASCII
@@ -100,6 +100,36 @@ final class Excerpt
 
         // "long", "long-length-20": the first $words words, then $more.
         return implode(' ', array_slice($list, 0, $words)).$more;
+    }
+
+    /**
+     * Removes each script and style element with its contents, in one
+     * forward pass. An element that is never closed takes the rest of the
+     * content with it.
+     */
+    private static function removeScriptsAndStyles(string $content): string
+    {
+        if (stripos($content, '<script') === false && stripos($content, '<style') === false) {
+            return $content;
+        }
+
+        $kept = '';
+        $position = 0;
+
+        while (preg_match('/<(script|style)(?=[\s\/>]|$)/i', $content, $match, PREG_OFFSET_CAPTURE, $position) === 1) {
+            $start = (int) $match[0][1];
+            $kept .= substr($content, $position, $start - $position);
+            $close = stripos($content, '</'.$match[1][0], $start + strlen($match[0][0]));
+            $end = $close === false ? false : strpos($content, '>', $close);
+
+            if ($end === false) {
+                return $kept;
+            }
+
+            $position = $end + 1;
+        }
+
+        return $kept.substr($content, $position);
     }
 
     /**

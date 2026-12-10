@@ -109,7 +109,7 @@ trait Shortcodes
 
         $handlers = array_merge(self::configShortcodes(), self::$shortcodes);
 
-        if ($handlers === []) {
+        if ($handlers === [] || ! self::mentionsShortcode($content, array_map('strval', array_keys($handlers)))) {
             return $content;
         }
 
@@ -155,6 +155,10 @@ trait Shortcodes
             array_map('strval', array_keys(self::$shortcodes))
         );
 
+        if (! self::mentionsShortcode($content, $names)) {
+            return $content;
+        }
+
         $facade = new ShortcodeFacade;
         $facade->setParser($this->shortcodeParser ?? self::configShortcodeParser());
 
@@ -163,6 +167,28 @@ trait Shortcodes
         }
 
         return (string) $facade->process($content);
+    }
+
+    /**
+     * Whether $content may hold one of the named shortcodes: an opening or
+     * closing bracket followed by one of the names, allowing spaces and any
+     * case. A cheap check that never misses one the parser would find; when
+     * it fails the parser, whose time grows fast with the number of
+     * brackets, is skipped.
+     *
+     * @param  list<string>  $names
+     */
+    private static function mentionsShortcode(string $content, array $names): bool
+    {
+        $names = array_values(array_filter(array_unique($names), static fn (string $name): bool => $name !== ''));
+
+        if ($names === []) {
+            return false;
+        }
+
+        $alternatives = implode('|', array_map(static fn (string $name): string => preg_quote($name, '/'), $names));
+
+        return preg_match('/\[\s*\/?\s*(?:'.$alternatives.')/i', $content) === 1;
     }
 
     /**
