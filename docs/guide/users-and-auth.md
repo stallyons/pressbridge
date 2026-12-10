@@ -117,6 +117,21 @@ WordPress 6.8 and later upgrade phpass hashes to `$wp$2y$` at the user's next lo
 - The `$options` argument of `make()` is ignored. The bcrypt cost is PHP's default, as in WordPress.
 - Two formats are also available on their own, in `Stallyons\PressBridge\Hashing`, each with static `hash()` and `check()` methods: `Phpass` for portable phpass (`$P$`, `$H$`), and `FastHash` for the `$generic$` hash WordPress 6.8+ uses for application passwords (meant for long random secrets, never for passwords people choose; it needs sodium, see below).
 
+## Laravel Hash driver
+
+In Laravel, the service provider adds a `wordpress` driver to the `Hash` facade. It is a `WordPressHasher`, so it checks every WordPress format and `make()` writes phpass:
+
+```php
+use Illuminate\Support\Facades\Hash;
+
+$hash = Hash::driver('wordpress')->make('secret');      // a phpass hash every WordPress version reads
+Hash::driver('wordpress')->check('secret', $wpHash);    // any WordPress format, $wp$2y$ included
+Hash::driver('wordpress')->needsRehash($wpHash);        // true when the hash is not phpass
+Hash::driver('wordpress')->info($wpHash);               // ['algo' => 'wp-bcrypt', ...]
+```
+
+Your app's default driver (`hashing.driver`) is not changed, so `Hash::make()` keeps hashing your Laravel users with bcrypt or Argon2. To write `$wp$2y$` hashes for a WordPress 6.8+ site, use `new WordPressHasher(WordPressHasher::FORMAT_WP_BCRYPT)` directly. Outside Laravel, use `WordPressHasher` directly as shown above.
+
 ## Logging in Laravel users
 
 Point an auth provider at the PressBridge driver (`corcel` is accepted too when `pressbridge.compat.corcel_aliases` is on):

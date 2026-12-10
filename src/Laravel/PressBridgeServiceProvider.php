@@ -10,6 +10,7 @@ use Illuminate\Contracts\Container\Container;
 use Illuminate\Contracts\Foundation\CachesConfiguration;
 use Illuminate\Support\ServiceProvider;
 use Stallyons\PressBridge\Compat\CorcelAliases;
+use Stallyons\PressBridge\Hashing\WordPressHasher;
 use Stallyons\PressBridge\Laravel\Auth\ApplicationPasswordGuard;
 use Stallyons\PressBridge\Laravel\Auth\AuthUserProvider;
 use Stallyons\PressBridge\Laravel\Console\DoctorCommand;
@@ -18,9 +19,10 @@ use Stallyons\PressBridge\Laravel\Console\DoctorCommand;
  * Wires PressBridge into Laravel; auto-discovered, so apps never list it.
  * It merges config/pressbridge.php over the package defaults (or reads
  * config/corcel.php when that is the only file), adds the "pressbridge" auth
- * provider driver and the "pressbridge-app-password" guard, registers the
- * Corcel aliases when compat.corcel_aliases is on, and, in the console, the
- * pressbridge:doctor command and the pressbridge-config publish tag.
+ * provider driver, the "pressbridge-app-password" guard and the "wordpress"
+ * hash driver, registers the Corcel aliases when compat.corcel_aliases is
+ * on, and, in the console, the pressbridge:doctor command and the
+ * pressbridge-config publish tag.
  */
 class PressBridgeServiceProvider extends ServiceProvider
 {
@@ -39,6 +41,7 @@ class PressBridgeServiceProvider extends ServiceProvider
         // Before the cached-config return: the aliases are needed either way.
         $this->registerCorcelAliases();
         $this->registerAuthDrivers();
+        $this->registerHashDriver();
 
         if ($this->app instanceof CachesConfiguration && $this->app->configurationIsCached()) {
             return;
@@ -132,6 +135,22 @@ class PressBridgeServiceProvider extends ServiceProvider
             if (method_exists($auth, 'extend') && method_exists($auth, 'createUserProvider')) {
                 $auth->extend('pressbridge-app-password', static fn ($app, string $name, array $config): ApplicationPasswordGuard => ApplicationPasswordGuard::fromAuthManager($auth, $app, $config));
             }
+        });
+    }
+
+    /**
+     * Adds the "wordpress" driver to the app's hash manager once it is
+     * resolved. The hash manager is never resolved or bound here, and the
+     * app's default driver is left as it is.
+     */
+    private function registerHashDriver(): void
+    {
+        $this->callAfterResolving('hash', static function ($hash): void {
+            if (! is_object($hash) || ! method_exists($hash, 'extend')) {
+                return;
+            }
+
+            $hash->extend('wordpress', static fn (): WordPressHasher => new WordPressHasher);
         });
     }
 

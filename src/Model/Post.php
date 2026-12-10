@@ -627,6 +627,31 @@ class Post extends Model
     }
 
     /**
+     * Whether the post is password-protected: post_password is a non-empty
+     * string ("0" counts).
+     */
+    public function hasPassword(): bool
+    {
+        $stored = $this->getAttribute('post_password');
+
+        return is_string($stored) && $stored !== '';
+    }
+
+    /**
+     * Whether $plain is the post's password, compared in constant time with
+     * the plain-text post_password column. Always false for a post without
+     * a password. The wp-postpass_ cookie is not read or written.
+     */
+    public function checkPassword(#[\SensitiveParameter] string $plain): bool
+    {
+        if (! $this->hasPassword()) {
+            return false;
+        }
+
+        return hash_equals((string) $this->getAttribute('post_password'), $plain);
+    }
+
+    /**
      * Writing $post->content sets the raw post_content column.
      *
      * @param  mixed  $value

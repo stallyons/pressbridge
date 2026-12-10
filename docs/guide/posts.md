@@ -84,6 +84,21 @@ $post->excerpt;                   // the post_excerpt column, unchanged
 
 Every recorded sample matches WordPress 7.1.5 exactly; none is marked as differing.
 
+## Password-protected posts
+
+WordPress stores a post's password in plain text in `post_password`. Check what a visitor typed against it:
+
+```php
+if ($post->hasPassword() && ! $post->checkPassword((string) $request->input('password'))) {
+    abort(403);
+}
+```
+
+- `hasPassword()` is true when `post_password` is a non-empty string (`"0"` counts).
+- `checkPassword($plain)` compares in constant time and is case-sensitive, with no trimming. It returns `false` for a post without a password, whatever you pass, so call `hasPassword()` first to decide whether to ask at all.
+- `post_password` is not mass assignable, as in Corcel: set it with `$post->post_password = '...'`.
+- WordPress's `wp-postpass_` cookie is neither read nor set: remembering a visitor who entered the password (in your session, for example) is up to your app.
+
 ## Post types
 
 `Page` reads pages and `Attachment` reads attachments. Give a custom post type its own class by setting `$postType`, and register it so that `Post` queries return it too:
