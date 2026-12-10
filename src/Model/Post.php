@@ -657,9 +657,9 @@ class Post extends Model
     }
 
     /**
-     * The post_password attribute. A saved post loaded without the column
-     * (a select() that left it out) throws instead of passing as
-     * unprotected.
+     * The post_password attribute. A saved post without it (loaded by a
+     * select() that left it out, or saved without setting it) throws instead
+     * of passing as unprotected.
      *
      * @throws LogicException
      */
@@ -667,7 +667,7 @@ class Post extends Model
     {
         if ($this->exists && ! array_key_exists('post_password', $this->getAttributes())) {
             throw new LogicException(sprintf(
-                'Post %s was loaded without the post_password column: select post_password to check its password.',
+                'Post %s has no post_password attribute (select it, or refresh the model).',
                 (string) $this->getKey()
             ));
         }

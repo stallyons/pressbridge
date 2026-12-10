@@ -8,6 +8,7 @@ use Illuminate\Console\Command;
 use Illuminate\Contracts\Config\Repository;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Contracts\Foundation\CachesConfiguration;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\ServiceProvider;
 use Stallyons\PressBridge\Compat\CorcelAliases;
 use Stallyons\PressBridge\Hashing\HashFormat;
@@ -173,10 +174,33 @@ class PressBridgeServiceProvider extends ServiceProvider
                 $format = HashFormat::for($user);
             } catch (Throwable $e) {
                 $format = WordPressHasher::FORMAT_PHPASS;
+                self::warnPhpassFallback($e);
             }
         }
 
         return new WordPressHasher($format);
+    }
+
+    /**
+     * Logs that the driver fell back to phpass. Only the exception class and
+     * code are written: a database error message can name the host, the user
+     * or the query.
+     */
+    private static function warnPhpassFallback(Throwable $e): void
+    {
+        try {
+            if (Log::getFacadeRoot() === null) {
+                return;
+            }
+
+            Log::warning(sprintf(
+                'PressBridge: the wordpress hash driver could not read the users table (%s, code %s), so it writes phpass hashes for the rest of this process.',
+                get_class($e),
+                (string) $e->getCode()
+            ));
+        } catch (Throwable $logFailure) {
+            // No usable logger: the driver works without the line.
+        }
     }
 
     private function configPath(): string

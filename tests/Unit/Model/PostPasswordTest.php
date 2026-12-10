@@ -166,7 +166,7 @@ class PostPasswordTest extends TestCase
             $partial->hasPassword();
             $this->fail('hasPassword() on a post loaded without post_password must throw.');
         } catch (LogicException $e) {
-            $this->assertStringContainsString('post_password', $e->getMessage());
+            $this->assertSame('Post 5 has no post_password attribute (select it, or refresh the model).', $e->getMessage());
         }
 
         $this->expectException(LogicException::class);

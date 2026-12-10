@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace Stallyons\PressBridge\Tests\Laravel;
 
+use Illuminate\Database\QueryException;
 use Illuminate\Hashing\HashManager;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use Stallyons\PressBridge\Hashing\HashFormat;
@@ -158,6 +160,44 @@ class HashDriverTest extends TestCase
 
         $this->assertStringStartsWith('$P$', $hasher->make('secret'));
         $this->assertTrue($hasher->check($vector['plain'], $vector['hash']));
+    }
+
+    /**
+     * The fallback is logged with the exception class and code only: a
+     * database error message can name the host, user or query.
+     *
+     * @group TC-077
+     */
+    #[Group('TC-077')]
+    public function test_phpass_fallback_logs_a_warning_without_the_error_message(): void
+    {
+        config(['database.connections.wordpress' => ['driver' => 'sqlite', 'database' => ':memory:', 'prefix' => 'wp_']]);
+        Log::spy();
+
+        Hash::driver('wordpress');
+
+        Log::shouldHaveReceived('warning')->once()->withArgs(static function ($message): bool {
+            return is_string($message)
+                && str_contains($message, QueryException::class)
+                && str_contains($message, 'phpass')
+                && ! str_contains($message, 'no such table')
+                && ! str_contains($message, 'wp_users')
+                && ! str_contains($message, 'select');
+        });
+    }
+
+    /**
+     * @group TC-077
+     */
+    #[Group('TC-077')]
+    public function test_no_warning_when_the_format_is_configured(): void
+    {
+        config(['pressbridge.auth.hash_format' => 'phpass']);
+        Log::spy();
+
+        Hash::driver('wordpress');
+
+        Log::shouldNotHaveReceived('warning');
     }
 
     /**
