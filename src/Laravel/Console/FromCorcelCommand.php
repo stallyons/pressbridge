@@ -14,6 +14,7 @@ use Stallyons\PressBridge\Compat\Migration\CorcelReferenceScanner;
 use Stallyons\PressBridge\Compat\Migration\FileScan;
 use Stallyons\PressBridge\Compat\Migration\Finding;
 use Throwable;
+use UnexpectedValueException;
 
 /**
  * php artisan pressbridge:from-corcel: lists the Corcel references in the
@@ -64,6 +65,14 @@ class FromCorcelCommand extends Command
         $this->failed = false;
 
         $files = $this->files($base);
+
+        if ($files === null) {
+            $this->printErrors();
+            $this->line('Nothing was read.');
+
+            return 1;
+        }
+
         $scans = $this->scanAll($base, $files);
         $findings = self::findingsOf($scans);
 
@@ -109,6 +118,7 @@ class FromCorcelCommand extends Command
     {
         $written = 0;
         $references = 0;
+        $failedRewrites = 0;
 
         foreach ($relativePaths as $relative) {
             unset($scans[$relative]);
@@ -129,6 +139,7 @@ class FromCorcelCommand extends Command
 
             if ($error !== null) {
                 $this->errors[$relative] = $error;
+                $failedRewrites += self::count($scan->findings(), Finding::REWRITE);
 
                 continue;
             }
@@ -140,7 +151,8 @@ class FromCorcelCommand extends Command
         $this->printErrors();
         $this->info(sprintf('Rewrote %s in %s.', self::plural($references, 'reference'), self::plural($written, 'file')));
 
-        $manual = self::count(self::findingsOf($scans), Finding::MANUAL);
+        // Rewrites that could not be written are left to do by hand too.
+        $manual = self::count(self::findingsOf($scans), Finding::MANUAL) + $failedRewrites;
 
         if ($manual > 0) {
             $this->line(sprintf('%s still to change by hand; see the list above.', self::plural($manual, 'reference')));
@@ -151,42 +163,124 @@ class FromCorcelCommand extends Command
 
     /**
      * The files to read, as paths relative to the base path with /
-     * separators, sorted.
+     * separators, sorted. Null when a --path is missing or lies outside
+     * the base path: then nothing is read.
      *
-     * @return list<string>
+     * @return list<string>|null
      */
-    private function files(string $base): array
+    private function files(string $base): ?array
     {
         $option = $this->option('path');
-        $paths = is_array($option) && $option !== [] ? array_map('strval', $option) : null;
-        $files = [];
+        $given = is_array($option) && $option !== [];
+        $roots = [];
 
-        foreach ($paths ?? self::DEFAULT_PATHS as $path) {
-            $relative = trim(str_replace('\\', '/', $path), '/');
-            $relative = $relative === '.' ? '' : (string) preg_replace('#^(\./)+#', '', $relative);
+        foreach ($given ? array_map('strval', $option) : self::DEFAULT_PATHS as $path) {
+            $relative = self::relativePath($base, $path);
             $full = $relative === '' ? $base : $base.'/'.$relative;
+            $shown = $relative === '' ? '.' : (string) $relative;
 
-            if (self::skipped($relative)) {
-                continue;
-            }
-
-            if (is_file($full)) {
-                if (self::wanted($relative)) {
-                    $files[$relative] = true;
+            if ($relative === null || (file_exists($full) && ! self::inside($base, $full))) {
+                $this->errors[$path] = "is outside the app's base path";
+            } elseif (! file_exists($full) && ! is_link($full)) {
+                if ($given) {
+                    $this->errors[$shown] = 'no such file or folder';
                 }
-            } elseif (is_dir($full)) {
-                foreach ($this->walk($full, $relative) as $file) {
-                    $files[$file] = true;
-                }
-            } elseif ($paths !== null) {
-                $this->errors[$relative === '' ? '.' : $relative] = 'no such file or folder';
+            } else {
+                $roots[$relative] = $full;
             }
         }
 
-        $files = array_keys($files);
+        if ($this->errors !== []) {
+            return null;
+        }
+
+        $files = [];
+
+        foreach ($roots as $relative => $full) {
+            $relative = (string) $relative;
+            $shown = $relative === '' ? '.' : $relative;
+
+            if (self::skipped($relative)) {
+                $this->warn($shown.' is excluded and skipped');
+            } elseif (is_link($full)) {
+                $this->warn($shown.' is a link and skipped');
+            } elseif (is_file($full)) {
+                if (self::wanted($relative)) {
+                    $files[$relative] = true;
+                }
+            } else {
+                foreach ($this->walk($full, $relative) as $file) {
+                    $files[$file] = true;
+                }
+            }
+        }
+
+        $files = array_map('strval', array_keys($files));
         sort($files);
 
-        return array_map('strval', $files);
+        return $files;
+    }
+
+    /**
+     * A --path as a path relative to the base path ('' for the base path
+     * itself), or null when it points outside it.
+     */
+    private static function relativePath(string $base, string $path): ?string
+    {
+        $path = str_replace('\\', '/', $path);
+        $root = str_replace('\\', '/', $base);
+
+        if (preg_match('#^(/|[A-Za-z]:/)#', $path) === 1) {
+            if (! self::startsWith($path.'/', $root.'/')) {
+                return null;
+            }
+
+            $path = substr($path, strlen($root));
+        }
+
+        $segments = [];
+
+        foreach (explode('/', $path) as $segment) {
+            if ($segment === '' || $segment === '.') {
+                continue;
+            }
+
+            if ($segment === '..') {
+                if ($segments === []) {
+                    return null;
+                }
+
+                array_pop($segments);
+
+                continue;
+            }
+
+            $segments[] = $segment;
+        }
+
+        return implode('/', $segments);
+    }
+
+    /**
+     * Whether an existing path, with links resolved, lies in the base path.
+     */
+    private static function inside(string $base, string $full): bool
+    {
+        $root = realpath($base);
+        $real = realpath($full);
+
+        if ($root === false || $real === false) {
+            return is_link($full);
+        }
+
+        return self::startsWith(str_replace('\\', '/', $real).'/', rtrim(str_replace('\\', '/', $root), '/').'/');
+    }
+
+    private static function startsWith(string $path, string $prefix): bool
+    {
+        return DIRECTORY_SEPARATOR === '\\'
+            ? strncasecmp($path, $prefix, strlen($prefix)) === 0
+            : strncmp($path, $prefix, strlen($prefix)) === 0;
     }
 
     /**
@@ -195,25 +289,40 @@ class FromCorcelCommand extends Command
     private function walk(string $full, string $relative): array
     {
         $prefix = $relative === '' ? '' : $relative.'/';
-        $directory = new RecursiveDirectoryIterator($full, FilesystemIterator::SKIP_DOTS | FilesystemIterator::CURRENT_AS_FILEINFO);
-        $filter = new RecursiveCallbackFilterIterator($directory, static function (SplFileInfo $file) use ($full, $prefix): bool {
-            if ($file->isLink()) {
-                return false;
-            }
-
-            $path = $prefix.str_replace('\\', '/', substr($file->getPathname(), strlen($full) + 1));
-
-            return ! self::skipped($path);
-        });
-
         $files = [];
-        foreach (new RecursiveIteratorIterator($filter) as $file) {
-            /** @var SplFileInfo $file */
-            $path = $prefix.str_replace('\\', '/', substr($file->getPathname(), strlen($full) + 1));
 
-            if ($file->isFile() && self::wanted($path)) {
-                $files[] = $path;
+        try {
+            $directory = new RecursiveDirectoryIterator($full, FilesystemIterator::SKIP_DOTS | FilesystemIterator::CURRENT_AS_FILEINFO);
+            $filter = new RecursiveCallbackFilterIterator($directory, function (SplFileInfo $file) use ($full, $prefix): bool {
+                if ($file->isLink()) {
+                    return false;
+                }
+
+                $path = $prefix.str_replace('\\', '/', substr($file->getPathname(), strlen($full) + 1));
+
+                if (self::skipped($path)) {
+                    return false;
+                }
+
+                if ($file->isDir() && ! $file->isReadable()) {
+                    $this->errors[$path] = 'could not be read';
+
+                    return false;
+                }
+
+                return true;
+            });
+
+            foreach (new RecursiveIteratorIterator($filter, RecursiveIteratorIterator::LEAVES_ONLY, RecursiveIteratorIterator::CATCH_GET_CHILD) as $file) {
+                /** @var SplFileInfo $file */
+                $path = $prefix.str_replace('\\', '/', substr($file->getPathname(), strlen($full) + 1));
+
+                if ($file->isFile() && self::wanted($path)) {
+                    $files[] = $path;
+                }
             }
+        } catch (UnexpectedValueException $e) {
+            $this->errors[$relative === '' ? '.' : $relative] = 'could not be read';
         }
 
         return $files;
@@ -225,11 +334,12 @@ class FromCorcelCommand extends Command
     }
 
     /**
-     * Whether a path lies in a folder that is never read.
+     * Whether a path lies in a folder that is never read. Names are
+     * matched exactly, so app/Services/Storage is still read.
      */
     private static function skipped(string $relative): bool
     {
-        $segments = explode('/', strtolower($relative));
+        $segments = explode('/', $relative);
 
         foreach ($segments as $i => $segment) {
             if (in_array($segment, self::SKIPPED_FOLDERS, true)) {
@@ -308,22 +418,32 @@ class FromCorcelCommand extends Command
         $temporary = dirname($path).'/.'.basename($path).'.'.bin2hex(random_bytes(4)).'.tmp';
 
         if (@file_put_contents($temporary, $contents) !== strlen($contents)) {
-            @unlink($temporary);
+            self::remove($temporary);
 
             return 'left unchanged: could not write a temporary file next to it';
         }
 
-        if ($permissions !== false) {
-            @chmod($temporary, $permissions & 0777);
-        }
-
         if (! @rename($temporary, $path)) {
-            @unlink($temporary);
+            self::remove($temporary);
 
             return 'left unchanged: could not replace the file';
         }
 
+        // After the rename, so a failed rename never leaves a read-only
+        // temporary file that cannot be deleted.
+        if ($permissions !== false) {
+            @chmod($path, $permissions & 0777);
+        }
+
         return null;
+    }
+
+    private static function remove(string $file): void
+    {
+        if (is_file($file)) {
+            @chmod($file, 0666);
+            @unlink($file);
+        }
     }
 
     /**

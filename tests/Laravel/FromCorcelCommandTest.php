@@ -253,6 +253,150 @@ class FromCorcelCommandTest extends TestCase
         $this->assertSame(0, $code);
     }
 
+    public function test_folders_named_like_skipped_ones_in_another_case_are_read(): void
+    {
+        foreach (['app/Services/Storage/S.php', 'app/Models/Vendor/V.php'] as $file) {
+            mkdir(dirname($this->base.'/'.$file), 0777, true);
+            file_put_contents($this->base.'/'.$file, "<?php\n\nuse Corcel\\Model\\Post;\n");
+        }
+
+        [$code, $output] = $this->fromCorcel('--dry-run --path=app');
+
+        $this->assertSame(1, $code);
+        $this->assertMatchesRegularExpression('/app\/Services\/Storage\/S\.php\s*\|\s*3\s*\|\s*rewrite/', $output);
+        $this->assertMatchesRegularExpression('/app\/Models\/Vendor\/V\.php\s*\|\s*3\s*\|\s*rewrite/', $output);
+    }
+
+    public function test_an_absolute_path_inside_the_app_is_read_as_relative(): void
+    {
+        [$code, $output] = $this->fromCorcelWith(['--dry-run' => true, '--path' => [$this->base.DIRECTORY_SEPARATOR.'config']]);
+
+        $this->assertSame(1, $code);
+        $this->assertMatchesRegularExpression('/\|\s*config\/auth\.php\s*\|\s*18\s*\|/', $output);
+        $this->assertStringNotContainsString($this->base, $output);
+    }
+
+    public function test_a_path_outside_the_app_is_refused_and_nothing_is_read(): void
+    {
+        $outside = $this->base.'-outside';
+        mkdir($outside);
+        file_put_contents($outside.'/x.php', "<?php\n\nuse Corcel\\Model\\Post;\n");
+
+        try {
+            foreach ([['..'], ['config/../..'], [$outside], ['config', $outside]] as $paths) {
+                [$code, $output] = $this->fromCorcelWith(['--dry-run' => true, '--path' => $paths]);
+
+                $this->assertSame(1, $code, implode(',', $paths));
+                $this->assertStringContainsString('outside the app', $output);
+                $this->assertStringNotContainsString('x.php', $output);
+                $this->assertStringNotContainsString('auth.php', $output, 'nothing is read');
+            }
+        } finally {
+            unlink($outside.'/x.php');
+            rmdir($outside);
+        }
+    }
+
+    public function test_a_skipped_folder_given_as_a_path_is_reported(): void
+    {
+        [$code, $output] = $this->fromCorcel('--dry-run --path=vendor --path=storage/x.php');
+
+        $this->assertSame(0, $code);
+        $this->assertStringContainsString('vendor is excluded and skipped', $output);
+        $this->assertStringContainsString('storage/x.php is excluded and skipped', $output);
+        $this->assertStringNotContainsString('rewrite', $output);
+    }
+
+    public function test_a_linked_file_given_as_a_path_is_skipped(): void
+    {
+        $link = $this->base.'/app/Linked.php';
+
+        if (! @symlink($this->base.'/vendor/corcel/x.php', $link)) {
+            $this->markTestSkipped('This system cannot create symbolic links.');
+        }
+
+        $before = (string) file_get_contents($this->base.'/vendor/corcel/x.php');
+        [, $output] = $this->fromCorcel('--force --path=app/Linked.php');
+
+        $this->assertStringContainsString('app/Linked.php is a link and skipped', $output);
+        $this->assertSame($before, (string) file_get_contents($this->base.'/vendor/corcel/x.php'));
+    }
+
+    public function test_an_unreadable_folder_is_an_error_and_the_rest_is_read(): void
+    {
+        if (DIRECTORY_SEPARATOR === '\\') {
+            $this->markTestSkipped('Folders cannot be made unreadable with chmod on Windows.');
+        }
+
+        $locked = $this->base.'/app/Locked';
+        mkdir($locked);
+        file_put_contents($locked.'/L.php', "<?php\n\nuse Corcel\\Model\\Post;\n");
+        chmod($locked, 0000);
+
+        try {
+            if (is_readable($locked)) {
+                $this->markTestSkipped('This user can read any folder (root).');
+            }
+
+            [$code, $output] = $this->fromCorcel('--dry-run --path=app');
+
+            $this->assertSame(1, $code);
+            $this->assertStringContainsString('app/Locked', $output);
+            $this->assertStringContainsString('could not be read', $output);
+            $this->assertMatchesRegularExpression('/app\/Models\/Event\.php\s*\|\s*5\s*\|/', $output);
+        } finally {
+            chmod($locked, 0777);
+        }
+    }
+
+    public function test_a_failed_write_leaves_the_file_and_no_temporary_file(): void
+    {
+        $auth = $this->base.'/config/auth.php';
+        $windows = DIRECTORY_SEPARATOR === '\\';
+        $locked = $windows ? $auth : $this->base.'/config';
+        $before = $this->hashes();
+
+        chmod($locked, $windows ? 0444 : 0555);
+
+        try {
+            clearstatcache();
+            if (is_writable($locked)) {
+                $this->markTestSkipped('This user can write anywhere (root).');
+            }
+
+            [$code, $output] = $this->fromCorcel('--force');
+        } finally {
+            chmod($locked, $windows ? 0666 : 0777);
+        }
+
+        $this->assertSame(1, $code);
+        $this->assertStringContainsString('config/auth.php: left unchanged', $output);
+        $this->assertStringContainsString('Rewrote 6 references in 2 files', $output);
+        $this->assertStringContainsString('7 references still to change by hand', $output);
+        $this->assertSame($before['config/auth.php'], $this->hashes()['config/auth.php']);
+        $this->assertSame([], array_filter(array_keys(self::filesIn($this->base)), static fn (string $file): bool => substr($file, -4) === '.tmp'));
+    }
+
+    public function test_unchanged_files_keep_their_modification_time(): void
+    {
+        $past = time() - 86400;
+        foreach (self::filesIn($this->base) as $path) {
+            touch($path, $past);
+        }
+
+        $this->fromCorcel('--force');
+        clearstatcache();
+
+        $rewritten = ['app/Http/Controllers/PostController.php', 'app/Models/Event.php', 'config/auth.php'];
+        foreach (self::filesIn($this->base) as $relative => $path) {
+            if (in_array($relative, $rewritten, true)) {
+                $this->assertNotSame($past, filemtime($path), $relative.' was written');
+            } else {
+                $this->assertSame($past, filemtime($path), $relative.' was not written');
+            }
+        }
+    }
+
     public function test_the_command_is_described(): void
     {
         $commands = Artisan::all();
@@ -268,6 +412,18 @@ class FromCorcelCommandTest extends TestCase
     {
         $this->withoutMockingConsoleOutput();
         $code = $this->artisan('pressbridge:from-corcel '.$arguments);
+
+        return [(int) $code, Artisan::output()];
+    }
+
+    /**
+     * @param  array<string, mixed>  $parameters
+     * @return array{int, string}
+     */
+    private function fromCorcelWith(array $parameters): array
+    {
+        $this->withoutMockingConsoleOutput();
+        $code = $this->artisan('pressbridge:from-corcel', $parameters);
 
         return [(int) $code, Artisan::output()];
     }

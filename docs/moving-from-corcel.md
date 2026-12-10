@@ -21,7 +21,7 @@ WooCommerce and ACF (free) support are built in, so there is no extra package to
 
 ## 2. What the command changes
 
-`php artisan pressbridge:from-corcel` (the `FromCorcelCommand`) reads `app`, `config`, `routes`, `database`, `bootstrap`, `tests`, `resources/views` and the root `composer.json`. `--path=src --path=modules/Blog` (relative to the app's base path, repeatable) reads those folders or files instead. Only PHP files are read, and `vendor`, `storage`, `node_modules` and `bootstrap/cache` are skipped at any depth.
+`php artisan pressbridge:from-corcel` (the `FromCorcelCommand`) reads `app`, `config`, `routes`, `database`, `bootstrap`, `tests`, `resources/views` and the root `composer.json`. `--path=src --path=modules/Blog` (relative to the app's base path, repeatable) reads those folders or files instead; a path outside the base path is refused and nothing is read. Only PHP files are read, and `vendor`, `storage`, `node_modules` and `bootstrap/cache` are skipped at any depth.
 
 It prints a table (File, Line, Kind, Found, Change) and a summary. Each row is one of:
 
@@ -34,9 +34,9 @@ It prints a table (File, Line, Kind, Found, Change) and a summary. Each row is o
   - Corcel classes PressBridge has no counterpart for (see [Not aliased yet](#moving-from-corcel-without-code-changes)), namespace imports such as `use Corcel\Model;` followed by `Model\Post`, and group imports whose classes don't all map the same way.
 - **`notice`:** for information only. A string that names a Corcel class, usually a morph-map key such as `'Corcel\Model\Post'`, is left as it is, because rows in the database store that name (see "Morph maps" below).
 
-Plain comments are never changed. A file is written only when something in it changes; the rest of the file (formatting, line endings, a byte-order mark) stays byte for byte as it was. The new content must still parse as PHP, or the file is left alone and reported. Each file is read again just before it is rewritten, so edits you make after the dry run are not lost.
+Plain comments are never changed. A file is written only when something in it changes; the rest of the file (formatting, line endings, a byte-order mark) stays byte for byte as it was. The new content must still parse as PHP, or the file is left alone and reported. A file that doesn't parse before any change is reported as an error when it mentions Corcel, and skipped quietly otherwise. Each file is read again just before it is rewritten, so edits you make after the dry run are not lost.
 
-**Exit code:** `--dry-run` exits with `1` while anything is left to rewrite or change by hand (notices don't count), so you can use it in CI. A rewrite exits with `1` while `manual` items remain or a file could not be handled. Without a terminal (`--no-interaction`) and without `--force`, it prints the list, writes nothing and exits with `1`.
+**Exit code:** `--dry-run` exits with `1` while anything is left to rewrite or change by hand (notices don't count), or when a PHP file that mentions Corcel does not parse, so you can use it in CI. A rewrite exits with `1` while `manual` items remain or a file could not be handled. Without a terminal (`--no-interaction`) and without `--force`, it prints the list, writes nothing and exits with `1`.
 
 To change references by hand instead, or to check what the command does, this is the mapping it uses:
 
@@ -55,7 +55,7 @@ To change references by hand instead, or to check what the command does, this is
 
 ### Moving from Corcel without code changes
 
-**No code changes at all:** skip the command. Do steps 1, 4, 5 and 6 of section 1 (the Composer swap, the provider line, publishing the config and copying your `connection`), then set `'compat' => ['corcel_aliases' => true]` in `config/pressbridge.php`. Your existing `Corcel\...` imports and the `corcel` auth driver will keep working. Use this as a bridge; the aliases may be removed in a future major release.
+**No code changes at all:** skip the command. Require PressBridge, delete any `Corcel\Laravel\CorcelServiceProvider` line from `config/app.php` or `bootstrap/providers.php` (see "Service provider listed by hand" below), remove the Corcel packages, publish the config and copy your `connection` (steps 1, 5 and 6 of section 1), then set `'compat' => ['corcel_aliases' => true]` in `config/pressbridge.php`. Your existing `Corcel\...` imports and the `corcel` auth driver will keep working. Use this as a bridge; the aliases may be removed in a future major release.
 
 - **Without Laravel:** call `Stallyons\PressBridge\Compat\CorcelAliases::register()` once, after Composer's autoloader.
 - **Loaded when used:** each `Corcel\...` class is aliased the first time your code asks for it, not all at boot. `new \Corcel\Model\Post` is a `Stallyons\PressBridge\Model\Post`, and `get_class()` returns the PressBridge name.
