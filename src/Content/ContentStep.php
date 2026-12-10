@@ -12,5 +12,8 @@ use Illuminate\Database\Eloquent\Model;
  */
 interface ContentStep
 {
+    /**
+     * The HTML after this step.
+     */
     public function apply(string $html, Model $post): string;
 }

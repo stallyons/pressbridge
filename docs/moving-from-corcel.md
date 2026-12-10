@@ -196,7 +196,7 @@ If you have no `config/pressbridge.php` yet, PressBridge reads your old `config/
 - WooCommerce orders on HPOS and posts stores with one API: the `storage`, `discount_total`, `parent_id`, `billing_email`, `customer_note` and `date_created` accessors, a list of statuses in `status()` (`status(['completed', 'processing'])`), the `customer()` scope, `latest()` / `oldest()` by creation date, and `withDetails()` to read lists without a query per order.
 - WooCommerce products: `ProductVariation` (`$product->variations`, `variation_attributes`, `$variation->product`), `stock_status`, `groupedProducts()`, `product_url` and `button_text`, and the `productType()` / `productTypeIn()` scopes.
 - WooCommerce order details: typed item relations (`lineItems`, `shippingItems`, `feeItems`, `coupons`), `Item::total` and `discount`, `ProductVariation::items()`, the `Coupon` model (`Coupon::code('PBSAVE10')`, `amount`, `discount_type`, `usage_count`, `usage_limit`, `expiry_date`, `individual_use`, `free_shipping`), and `Customer::orders()` on HPOS stores.
-- (2.1) Gutenberg block rendering and `rendered_content`.
+- `$post->rendered_content`: HTML ready to display, with blocks rendered, shortcodes processed and paragraphs added to classic content, through a pipeline you can reorder or extend (Corcel #398, #530). `$post->content` still only processes shortcodes, as in Corcel. Dynamic blocks render through renderers you register; ACF blocks through an `acf/*` renderer that reads the block's field values (Corcel #479). See [Content and blocks](guide/content.md).
 
 ## 6. Version map
 | Your Laravel | Corcel you used | PressBridge |
