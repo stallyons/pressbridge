@@ -13,7 +13,9 @@ namespace Stallyons\PressBridge\Blocks;
  * self-closing block. Names without a namespace belong to `core/`. HTML
  * outside any block becomes a freeform block (name `null`). Malformed markup
  * never throws: unknown comments stay HTML, unclosed blocks end with the
- * content, and closers close the innermost open block.
+ * content, closers close the innermost open block (attributes on a closer
+ * are ignored), and a closer outside any block ends block parsing: the rest
+ * of the content, the closer included, is one freeform block.
  */
 final class BlockParser
 {
@@ -79,8 +81,10 @@ final class BlockParser
             $scan = $end;
 
             if ($stack === [] && $kind === 'closer') {
-                // A closer with no open block stays part of the HTML around it.
-                continue;
+                // A closer with no open block: WordPress stops looking for
+                // blocks, and everything left is HTML (samples "stray-closer",
+                // "stray-closer-then-block", "stray-closer-after-block").
+                break;
             }
 
             $text = substr($this->content, $textStart, $at - $textStart);
@@ -163,11 +167,11 @@ final class BlockParser
             return [$closer ? 'closer' : 'opener', $name, [], $position + 3];
         }
 
-        if ($closer) {
-            return null;
-        }
-
         if ($this->startsWith('/-->', $position)) {
+            if ($closer) {
+                return null;
+            }
+
             return ['void', $name, [], $position + 4];
         }
 
@@ -181,9 +185,15 @@ final class BlockParser
         }
 
         [$brace, $void] = $attrsEnd;
+        $after = $brace + 1 + strspn($this->content, self::WHITESPACE, $brace + 1);
+
+        if ($closer) {
+            // A closer's attributes are ignored (sample "closer-with-attrs").
+            return $void ? null : ['closer', $name, [], $after + 3];
+        }
+
         $decoded = json_decode(substr($this->content, $position, $brace + 1 - $position), true);
         $attrs = is_array($decoded) ? $decoded : null;
-        $after = $brace + 1 + strspn($this->content, self::WHITESPACE, $brace + 1);
 
         return [$void ? 'void' : 'opener', $name, $attrs, $after + ($void ? 4 : 3)];
     }
