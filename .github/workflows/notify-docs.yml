@@ -5,6 +5,7 @@
 # Needs two secrets (org secrets shared with the package repos):
 #   DOCS_APP_ID           the ID of the GitHub App installed on stallyons/docs only
 #   DOCS_APP_PRIVATE_KEY  a private key of that app
+# Until both are set, the job skips its steps and passes.
 name: Notify docs site
 
 on:
@@ -22,7 +23,20 @@ jobs:
     timeout-minutes: 5
     permissions: {}
     steps:
+      - name: Check the docs app secrets
+        id: secrets
+        env:
+          APP_ID: ${{ secrets.DOCS_APP_ID }}
+          APP_KEY: ${{ secrets.DOCS_APP_PRIVATE_KEY }}
+        run: |
+          if [ -n "$APP_ID" ] && [ -n "$APP_KEY" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::DOCS_APP_ID or DOCS_APP_PRIVATE_KEY is not set; skipping the docs notification."
+          fi
+
       - name: Get a short-lived token for stallyons/docs
+        if: steps.secrets.outputs.ready == 'true'
         id: token
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
@@ -32,6 +46,7 @@ jobs:
           repositories: docs
 
       - name: Send docs-updated to stallyons/docs
+        if: steps.secrets.outputs.ready == 'true'
         env:
           GH_TOKEN: ${{ steps.token.outputs.token }}
         run: |
