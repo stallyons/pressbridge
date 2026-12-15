@@ -123,6 +123,39 @@ class Group implements Arrayable, ArrayAccess, IteratorAggregate, JsonSerializab
     }
 
     /**
+     * The sub-field values for serialize(), every value built.
+     *
+     * @return array<string, mixed>
+     */
+    public function __serialize(): array
+    {
+        return ['values' => $this->values()];
+    }
+
+    /**
+     * Restores the values serialize() kept.
+     *
+     * @param  array<array-key, mixed>  $data
+     */
+    public function __unserialize(array $data): void
+    {
+        $values = $data['values'] ?? [];
+        /** @var array<string, mixed> $values */
+        $values = is_array($values) ? $values : [];
+        $this->values = $values;
+    }
+
+    /**
+     * What var_dump(), print_r() and dd() show: toArray().
+     *
+     * @return array<string, mixed>
+     */
+    public function __debugInfo(): array
+    {
+        return $this->toArray();
+    }
+
+    /**
      * Whether the value holds this sub-field (its value may be null).
      */
     protected function hasValue(string $name): bool

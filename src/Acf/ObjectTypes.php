@@ -277,6 +277,6 @@ final class ObjectTypes
             return new Group($values);
         }
 
-        return new Group(ContainerTypes::rowValues($subFields, $name.'_', $owner, $reader, ContainerTypes::chain($field)));
+        return new Group(ContainerTypes::rowValues($subFields, $name.'_', $owner, $reader, $field ?? []));
     }
 }

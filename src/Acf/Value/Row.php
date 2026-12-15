@@ -31,4 +31,25 @@ class Row extends Group
     {
         return $this->index;
     }
+
+    /**
+     * The values and the row index for serialize().
+     *
+     * @return array<string, mixed>
+     */
+    public function __serialize(): array
+    {
+        return parent::__serialize() + ['index' => $this->index];
+    }
+
+    /**
+     * Restores the values and the row index serialize() kept.
+     *
+     * @param  array<array-key, mixed>  $data
+     */
+    public function __unserialize(array $data): void
+    {
+        parent::__unserialize($data);
+        $this->index = is_int($data['index'] ?? null) ? $data['index'] : 0;
+    }
 }

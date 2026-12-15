@@ -8,6 +8,7 @@ use Illuminate\Support\Collection;
 use PHPUnit\Framework\Attributes\Group;
 use Stallyons\PressBridge\Acf\Acf;
 use Stallyons\PressBridge\Acf\AdvancedCustomFields;
+use Stallyons\PressBridge\Acf\ContainerTypes;
 use Stallyons\PressBridge\Acf\FieldDefinitions;
 use Stallyons\PressBridge\Acf\Store\MetaStore;
 use Stallyons\PressBridge\Acf\Store\ValueStore;
@@ -182,7 +183,9 @@ class CloneTest extends TestCase
 
     /**
      * A clone inside a group reads its rows under the group's name: a
-     * seamless clone spliced in, without a prefix at `{group}_{source}`.
+     * seamless clone spliced in, without a prefix at `{group}_{source}`
+     * keyed by source name, with one at `{group}_{clone}_{source}` keyed
+     * `{clone}_{source}`.
      *
      * @group TC-128
      */
@@ -202,8 +205,10 @@ class CloneTest extends TestCase
         $this->assertInstanceOf(GroupValue::class, $hero);
         $this->assertSame('PB title', $hero->title);
         $this->assertSame('PB hs', $hero->c_text);
-        // The prefixed seamless clone hp writes c_num after hs: the last one wins.
-        $this->assertSame(7, $hero->c_num);
+        $this->assertSame(6, $hero->c_num);
+        // A prefixed seamless clone's fields keep the prefix in the group.
+        $this->assertSame(7, $hero->hp_c_num);
+        $this->assertSame(['title', 'c_text', 'c_num', 'hp_c_num', 'hg'], array_keys($hero->toArray()));
         $this->assertNull($hero->hs);
         $this->assertInstanceOf(GroupValue::class, $hero->hg);
         $this->assertSame(['c_num' => 6], $hero->hg->toArray());
@@ -242,6 +247,8 @@ class CloneTest extends TestCase
             'pbp_card' => $registered->pbp_card->toArray(),
             'pbp_rows' => $registered->pbp_rows[0]->toArray(),
             'pbp_clone_flex' => $registered->pbp_clone_flex[0]->toArray(),
+            'pbp_seo' => $registered->pbp_seo->toArray(),
+            'pbp_seo_pfx' => $registered->pbp_seo_pfx->toArray(),
         ];
         $expected['pbp_rows']['gc'] = $expected['pbp_rows']['gc']->toArray();
 
@@ -252,11 +259,168 @@ class CloneTest extends TestCase
             'pbp_card' => $json->pbp_card->toArray(),
             'pbp_rows' => $json->pbp_rows[0]->toArray(),
             'pbp_clone_flex' => $json->pbp_clone_flex[0]->toArray(),
+            'pbp_seo' => $json->pbp_seo instanceof GroupValue ? $json->pbp_seo->toArray() : $json->pbp_seo,
+            'pbp_seo_pfx' => $json->pbp_seo_pfx instanceof GroupValue ? $json->pbp_seo_pfx->toArray() : $json->pbp_seo_pfx,
         ];
         $actual['pbp_rows']['gc'] = $actual['pbp_rows']['gc']->toArray();
 
         $this->assertSame($expected, $actual);
         $this->assertSame(['c_text' => 'PB card', 'c_num' => 5], $actual['pbp_card']);
+        $this->assertSame(['c_text' => 'PB seo text', 'c_num' => 4], $actual['pbp_seo']);
+        $this->assertSame(['c_text' => 'PB seo pfx'], $actual['pbp_seo_pfx']);
+    }
+
+    /**
+     * The seamless clones an expanded export replaces by their fields are
+     * found again by their key, but are not counted as field keys.
+     *
+     * @group TC-130
+     */
+    #[Group('TC-130')]
+    public function test_expanded_seamless_clones_are_found_but_not_counted(): void
+    {
+        Acf::forgetFieldGroups();
+        $definitions = FieldDefinitions::forModel(new Post);
+        $before = $definitions->count();
+        Acf::useJsonPaths([dirname(__DIR__, 2).'/fixtures/acf-pro/json']);
+
+        $seo = $definitions->find('field_pbp_seo');
+        $this->assertIsArray($seo);
+        $this->assertSame('clone', $seo['type']);
+        $this->assertSame('seamless', $seo['display']);
+        $this->assertSame(['c_text', 'c_num'], array_column($seo['sub_fields'], 'name'));
+        $this->assertNull($definitions->find('field_pbp_nope'));
+
+        Acf::useJsonPaths([]);
+        Acf::registerFieldGroup(['key' => 'group_counted', 'fields' => [
+            ['key' => 'field_counted_k_field_counted_t', 'name' => 't', 'type' => 'text', '_clone' => 'field_counted_k'],
+        ]]);
+        $this->assertSame($before + 1, $definitions->count());
+        $this->assertIsArray($definitions->find('field_counted_k'));
+    }
+
+    /**
+     * A stored definition can't set where a clone's rows are read: the
+     * internal path key is dropped from stored definitions.
+     *
+     * @group TC-127
+     */
+    #[Group('TC-127')]
+    public function test_stored_definitions_cannot_set_the_internal_path(): void
+    {
+        Acf::registerFieldGroup(['key' => 'group_forged', 'fields' => [
+            self::clone('field_forged', 'forged', ['field_pbp_c_text'], 'group', 0) + [ContainerTypes::PATH => 'other_'],
+        ]]);
+
+        $forged = self::reader(['forged' => '', '_forged' => 'field_forged', 'c_text' => 'PB mine', 'other_c_text' => 'PB other'])->forged;
+
+        $this->assertInstanceOf(GroupValue::class, $forged);
+        $this->assertSame(['c_text' => 'PB mine'], $forged->toArray());
+        $this->assertArrayNotHasKey(ContainerTypes::PATH, (array) FieldDefinitions::forModel(new Post)->find('field_forged'));
+    }
+
+    /**
+     * A clone holding containers built on read still serializes (for the
+     * cache and queued jobs) and dumps as its values only.
+     *
+     * @group TC-127
+     */
+    #[Group('TC-127')]
+    public function test_values_serialize_and_dump_without_internals(): void
+    {
+        Acf::registerFieldGroup(['key' => 'group_ser', 'fields' => [
+            ['key' => 'field_ser_hero', 'name' => 'hero', 'type' => 'group', 'sub_fields' => [
+                ['key' => 'field_ser_t', 'name' => 't', 'type' => 'text'],
+            ]],
+            self::clone('field_ser_c', 'c', ['field_ser_hero'], 'group', 1),
+            ['key' => 'field_ser_flex', 'name' => 'flex', 'type' => 'flexible_content', 'layouts' => [
+                ['key' => 'layout_ser_a', 'name' => 'a', 'label' => 'A', 'sub_fields' => [
+                    self::clone('field_ser_a_c', 'ac', ['field_ser_hero'], 'group', 0),
+                ]],
+            ]],
+        ]]);
+        $acf = self::reader([
+            'c' => '', '_c' => 'field_ser_c', 'c_hero_t' => 'PB t', '_c_hero_t' => 'field_ser_t',
+            'flex' => serialize(['a']), '_flex' => 'field_ser_flex', 'flex_0_hero_t' => 'PB ft',
+        ]);
+
+        $c = $acf->c;
+        $this->assertInstanceOf(GroupValue::class, $c);
+        $copy = unserialize(serialize($c));
+        $this->assertInstanceOf(GroupValue::class, $copy);
+        $this->assertSame('PB t', $copy->hero->t);
+        $this->assertEquals($c->toArray(), $copy->toArray());
+        $this->assertSame(json_encode($c), json_encode($copy));
+
+        $layouts = $acf->flex;
+        $this->assertInstanceOf(Collection::class, $layouts);
+        $layout = unserialize(serialize($layouts[0]));
+        $this->assertInstanceOf(Layout::class, $layout);
+        $this->assertSame('a', $layout->layout());
+        $this->assertSame(0, $layout->index());
+        $this->assertSame('PB ft', $layout->ac->hero->t);
+
+        $fresh = self::reader(['c' => '', '_c' => 'field_ser_c', 'c_hero_t' => 'PB t'])->c;
+        $dump = print_r($fresh, true);
+        $this->assertStringNotContainsString('Deferred', $dump);
+        $this->assertStringNotContainsString('_pb_', $dump);
+        $this->assertStringNotContainsString('Closure', $dump);
+        $this->assertStringContainsString('PB t', $dump);
+        $this->assertSame(['hero'], array_keys($fresh->__debugInfo()));
+        $this->assertSame(['acf_fc_layout', 'ac'], array_keys($layouts[0]->__debugInfo()));
+    }
+
+    /**
+     * Encoding the whole value of a clone of ten clones of its own group,
+     * in each display mode, does bounded work: past a shared budget of
+     * clone expansions, further clones read as empty.
+     *
+     * @group TC-127
+     */
+    #[Group('TC-127')]
+    public function test_encoding_self_clones_is_bounded(): void
+    {
+        foreach ([['group', 1], ['group', 0], ['seamless', 1], ['seamless', 0]] as [$display, $prefix]) {
+            Acf::forgetFieldGroups();
+            $clones = [];
+            $groupClones = [];
+
+            for ($i = 1; $i <= 10; $i++) {
+                $clones[] = self::clone("field_self_k{$i}", "k{$i}", ['group_self'], $display, $prefix);
+                $groupClones[] = self::clone("field_selfg_k{$i}", "k{$i}", ['group_selfg'], $display, $prefix);
+            }
+
+            Acf::registerFieldGroup(['key' => 'group_self', 'fields' => array_merge(
+                [['key' => 'field_self_x', 'name' => 'x', 'type' => 'text']],
+                $clones
+            )]);
+            Acf::registerFieldGroup(['key' => 'group_selfg', 'fields' => [
+                ['key' => 'field_selfg_g', 'name' => 'g', 'type' => 'group', 'sub_fields' => array_merge(
+                    [['key' => 'field_selfg_x', 'name' => 'x', 'type' => 'text']],
+                    $groupClones
+                )],
+            ]]);
+
+            $store = new CountingStore(self::post([
+                'x' => 'PB x', '_x' => 'field_self_x',
+                'k1' => '', '_k1' => 'field_self_k1',
+                'g' => '', '_g' => 'field_selfg_g',
+                'g_x' => 'PB gx', '_g_x' => 'field_selfg_x',
+            ]));
+            $acf = new AdvancedCustomFields($store->post, $store);
+            $label = "{$display}, prefix {$prefix}";
+
+            $this->assertNotFalse(json_encode($acf->k1), $label);
+            $this->assertLessThan(3000, $store->reads, "{$label}: reads to encode k1");
+
+            $store->reads = 0;
+            $this->assertNotFalse(json_encode($acf->g), $label);
+            $this->assertLessThan(15000, $store->reads, "{$label}: reads to encode g");
+
+            $store->reads = 0;
+            $this->assertNotFalse(json_encode($acf->all()), $label);
+            $this->assertLessThan(20000, $store->reads, "{$label}: reads to encode all()");
+        }
     }
 
     /**
@@ -359,6 +523,36 @@ class CloneTest extends TestCase
                 $this->assertSame('PB x', $k1->x, $label);
             }
         }
+    }
+
+    /**
+     * The expansion budget never cuts stored data: a repeater of 400 rows,
+     * each holding a clone of a clone, reads every row.
+     *
+     * @group TC-128
+     */
+    #[Group('TC-128')]
+    public function test_budget_does_not_cut_long_repeaters(): void
+    {
+        Acf::registerFieldGroup(['key' => 'group_big', 'fields' => [
+            self::clone('field_big_inner', 'ic', ['field_pbp_c_text'], 'group', 1),
+            ['key' => 'field_big', 'name' => 'big', 'type' => 'repeater', 'sub_fields' => [
+                self::clone('field_big_bc', 'bc', ['field_big_inner'], 'group', 1),
+            ]],
+        ]]);
+        $meta = ['big' => '400', '_big' => 'field_big'];
+
+        for ($i = 0; $i < 400; $i++) {
+            $meta["big_{$i}_bc_ic_c_text"] = "PB {$i}";
+            $meta["_big_{$i}_bc_ic_c_text"] = 'field_pbp_c_text';
+        }
+
+        $rows = self::reader($meta)->big;
+
+        $this->assertInstanceOf(Collection::class, $rows);
+        $this->assertCount(400, $rows);
+        $this->assertSame('PB 0', $rows[0]->bc->ic->c_text);
+        $this->assertSame('PB 399', $rows[399]->bc->ic->c_text);
     }
 
     /**

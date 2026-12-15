@@ -50,6 +50,27 @@ class Layout extends Row
     }
 
     /**
+     * The values, row index and layout name for serialize().
+     *
+     * @return array<string, mixed>
+     */
+    public function __serialize(): array
+    {
+        return parent::__serialize() + ['layout' => $this->layout];
+    }
+
+    /**
+     * Restores the values, row index and layout name serialize() kept.
+     *
+     * @param  array<array-key, mixed>  $data
+     */
+    public function __unserialize(array $data): void
+    {
+        parent::__unserialize($data);
+        $this->layout = is_string($data['layout'] ?? null) ? $data['layout'] : '';
+    }
+
+    /**
      * A sub-field's value. Without a sub-field of that name, `type` gives
      * the layout name and `fields` a Group of the values.
      */

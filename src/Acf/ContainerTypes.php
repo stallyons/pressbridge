@@ -41,14 +41,26 @@ final class ContainerTypes
      */
     public const PATH = '_pb_path';
 
+    /**
+     * The internal definition key holding the ExpansionBudget shared by
+     * everything read within one field value (the clones and containers it
+     * reaches, including those built later when read). Registered casters
+     * never see it.
+     */
+    public const BUDGET = '_pb_budget';
+
     /** The types whose rows are named after the field's full storage name. */
     private const NAMED = ['group', 'repeater', 'flexible_content', 'clone'];
 
     /** How deep containers may nest before the stored value is returned as is. */
     private const MAX_DEPTH = 32;
 
-    /** How many seamless clones within clones one value splices in. */
-    private const MAX_SPLICES = 256;
+    /**
+     * How many clones within clones one field value expands, beyond one
+     * per stored row. Clones reached through no other clone don't count:
+     * there are only as many of those as stored rows allow.
+     */
+    private const MAX_EXPANSIONS = 256;
 
     private static int $depth = 0;
 
@@ -107,8 +119,8 @@ final class ContainerTypes
     /**
      * The typed value of a sub-field stored under $storageName. Its
      * definition is the one its reference row names, else $sub. A container
-     * sub-field is cast with `name` = $storageName, the path it sits in and
-     * the clone chain $sub carries.
+     * sub-field is cast with `name` = $storageName, the path it sits in, and
+     * the clone chain and expansion budget $sub carries.
      *
      * @param  array<array-key, mixed>  $sub  the sub-field definition the container holds
      */
@@ -125,10 +137,7 @@ final class ContainerTypes
         if (self::isNamed($type)) {
             $definition['name'] = $storageName;
             $definition[self::PATH] = $parentPath;
-
-            if (isset($sub[FieldDefinitions::CLONE_CHAIN])) {
-                $definition[FieldDefinitions::CLONE_CHAIN] = $sub[FieldDefinitions::CLONE_CHAIN];
-            }
+            $definition = self::carry($sub, $definition);
         }
 
         return Types::cast($type, $raw, $definition, $owner, $reader);
@@ -138,15 +147,18 @@ final class ContainerTypes
      * One row's values by sub-field name: each sub-field read at
      * `{$rowPath}{name}`, except that a seamless clone puts its fields in
      * the row by their source names. A container in the row carries the
-     * clone chain of the container holding the row.
+     * clone chain and expansion budget of the container holding the row
+     * (a new budget when it has none: the start of a field value).
      *
      * @param  array<array-key, mixed>  $subFields
-     * @param  list<string>  $chain  the clone chain of the container holding the row
+     * @param  array<array-key, mixed>  $container  the definition of the container holding the row
      * @return array<string, mixed>
      */
-    public static function rowValues(array $subFields, string $rowPath, Model $owner, AdvancedCustomFields $reader, array $chain = []): array
+    public static function rowValues(array $subFields, string $rowPath, Model $owner, AdvancedCustomFields $reader, array $container = []): array
     {
+        $container = self::withBudget($container, $reader);
         $values = [];
+        $spliced = [];
 
         foreach ($subFields as $sub) {
             $name = is_array($sub) ? ($sub['name'] ?? null) : null;
@@ -155,17 +167,12 @@ final class ContainerTypes
                 continue;
             }
 
-            if ($chain !== [] && is_string($sub['type'] ?? null) && self::isNamed($sub['type'])) {
-                $sub[FieldDefinitions::CLONE_CHAIN] = $chain;
+            if (is_string($sub['type'] ?? null) && self::isNamed($sub['type'])) {
+                $sub = self::carry($container, $sub);
             }
 
             if (self::isSeamless($sub)) {
-                $budget = self::MAX_SPLICES;
-                $spliced = [];
-
-                foreach (self::cloneValues($sub, $rowPath.$name, $rowPath, $owner, $reader, $budget, $spliced) as $source => $value) {
-                    $values[$source] = $value;
-                }
+                $values = self::splice($values, $sub, $name, $rowPath, $owner, $reader, $spliced);
 
                 continue;
             }
@@ -182,7 +189,7 @@ final class ContainerTypes
      * @param  array<array-key, mixed>|null  $field
      * @return list<string>
      */
-    public static function chain(?array $field): array
+    private static function chain(?array $field): array
     {
         $chain = [];
 
@@ -193,6 +200,43 @@ final class ContainerTypes
         }
 
         return $chain;
+    }
+
+    /**
+     * The definition with an expansion budget: the one it carries, else a
+     * new one for a field value starting here (MAX_EXPANSIONS plus the
+     * number of stored rows).
+     *
+     * @param  array<array-key, mixed>  $definition
+     * @return array<array-key, mixed>
+     */
+    private static function withBudget(array $definition, AdvancedCustomFields $reader): array
+    {
+        if (! ($definition[self::BUDGET] ?? null) instanceof ExpansionBudget) {
+            $definition[self::BUDGET] = new ExpansionBudget(self::MAX_EXPANSIONS + $reader->store()->size());
+        }
+
+        return $definition;
+    }
+
+    /**
+     * $to with the clone chain and expansion budget $from carries.
+     *
+     * @param  array<array-key, mixed>  $from
+     * @param  array<array-key, mixed>  $to
+     * @return array<array-key, mixed>
+     */
+    private static function carry(array $from, array $to): array
+    {
+        if (is_array($from[FieldDefinitions::CLONE_CHAIN] ?? null)) {
+            $to[FieldDefinitions::CLONE_CHAIN] = $from[FieldDefinitions::CLONE_CHAIN];
+        }
+
+        if (($from[self::BUDGET] ?? null) instanceof ExpansionBudget) {
+            $to[self::BUDGET] = $from[self::BUDGET];
+        }
+
+        return $to;
     }
 
     /**
@@ -262,8 +306,10 @@ final class ContainerTypes
         $rows = [];
 
         if (is_array($subFields)) {
+            $field = self::withBudget($field ?? [], $reader);
+
             for ($i = 0; $i < $count; $i++) {
-                $rows[$i] = new Row(self::rowValues($subFields, "{$name}_{$i}_", $owner, $reader, self::chain($field)), $i);
+                $rows[$i] = new Row(self::rowValues($subFields, "{$name}_{$i}_", $owner, $reader, $field), $i);
             }
 
             return new Collection($rows);
@@ -306,9 +352,11 @@ final class ContainerTypes
         $rows = [];
 
         if (is_array($layouts)) {
+            $field = self::withBudget($field ?? [], $reader);
+
             foreach ($names as $i => $layoutName) {
                 $subFields = self::layoutSubFields($layouts, $layoutName);
-                $values = $subFields === null ? [] : self::rowValues($subFields, "{$name}_{$i}_", $owner, $reader, self::chain($field));
+                $values = $subFields === null ? [] : self::rowValues($subFields, "{$name}_{$i}_", $owner, $reader, $field);
                 $rows[$i] = new Layout($layoutName, $values, $i);
             }
 
@@ -339,55 +387,62 @@ final class ContainerTypes
         }
 
         $path = $field[self::PATH] ?? null;
-        $budget = self::MAX_SPLICES;
         $spliced = [];
 
-        return new Group(self::cloneValues($field, $name, is_string($path) ? $path : '', $owner, $reader, $budget, $spliced));
+        return new Group(self::cloneValues(self::withBudget($field, $reader), $name, is_string($path) ? $path : '', $owner, $reader, $spliced));
     }
 
     /**
      * The values of a clone's source fields by source name. Each is read at
      * `{$storageName}_{source}` when the clone prefixes names, else at
      * `{$path}{source}`. A seamless clone among the sources adds its own
-     * fields (at most $budget of them in all, each clone once per storage
-     * path); a container among them is built when it is read. Later sources
-     * win over earlier ones of the same name.
+     * fields (each clone once per storage path); a container among them is
+     * built when it is read. Later sources win over earlier ones of the
+     * same name. A clone reached through another clone spends one
+     * expansion from the value's budget: with none left, or for a clone
+     * met again inside its own value, there are no values.
      *
      * @param  array<array-key, mixed>  $clone
      * @param  array<string, true>  $spliced  the seamless clones already added, as "key|path"
      * @return array<string, mixed>
      */
-    private static function cloneValues(array $clone, string $storageName, string $path, Model $owner, AdvancedCustomFields $reader, int &$budget, array &$spliced): array
+    private static function cloneValues(array $clone, string $storageName, string $path, Model $owner, AdvancedCustomFields $reader, array &$spliced): array
     {
-        if (self::isCycle($clone)) {
+        $clone = self::withBudget($clone, $reader);
+        $budget = $clone[self::BUDGET];
+
+        if (self::isCycle($clone) || ! $budget instanceof ExpansionBudget || (self::chain($clone) !== [] && ! $budget->spend())) {
             return [];
         }
 
-        $base = empty($clone['prefix_name']) ? $path : $storageName.'_';
+        $prefixed = self::prefixesNames($clone, $storageName, $path);
+        $base = $prefixed ? $storageName.'_' : $path;
         $key = $clone['key'] ?? null;
-        $chain = array_merge(self::chain($clone), [is_string($key) ? $key : '']);
+        $carried = [
+            FieldDefinitions::CLONE_CHAIN => array_merge(self::chain($clone), [is_string($key) ? $key : '']),
+            self::BUDGET => $budget,
+        ];
         $values = [];
 
-        foreach (self::cloneSources($clone, $storageName, $path, $owner) as [$name, $source]) {
+        foreach (self::cloneSources($clone, $storageName, $path, $prefixed, $owner) as [$name, $source]) {
             $type = $source['type'] ?? null;
 
-            if (is_string($type) && self::isNamed($type) && ! isset($source[FieldDefinitions::CLONE_CHAIN])) {
-                $source[FieldDefinitions::CLONE_CHAIN] = $chain;
+            if (is_string($type) && self::isNamed($type)) {
+                // A clone source from cloneFields() already has its chain.
+                $source = isset($source[FieldDefinitions::CLONE_CHAIN])
+                    ? self::carry([self::BUDGET => $budget], $source)
+                    : self::carry($carried, $source);
             }
 
             if (self::isSeamless($source)) {
                 $id = ($source['key'] ?? '').'|'.$base.$name;
 
-                if ($budget <= 0 || isset($spliced[$id])) {
+                if (isset($spliced[$id])) {
                     continue;
                 }
 
-                $budget--;
                 $spliced[$id] = true;
-
-                foreach (self::cloneValues($source, $base.$name, $base, $owner, $reader, $budget, $spliced) as $sourceName => $value) {
-                    $values[$sourceName] = $value;
-                }
+                $values = self::splice($values, $source, $name, $base, $owner, $reader, $spliced);
 
                 continue;
             }
@@ -401,6 +456,64 @@ final class ContainerTypes
     }
 
     /**
+     * $values with a seamless clone's fields added (later ones win): keyed
+     * by source name, or by `{clone}_{source}` when the clone prefixes
+     * names, as get_field() names them in the row or group holding it.
+     *
+     * @param  array<string, mixed>  $values
+     * @param  array<array-key, mixed>  $clone
+     * @param  array<string, true>  $spliced
+     * @return array<string, mixed>
+     */
+    private static function splice(array $values, array $clone, string $name, string $path, Model $owner, AdvancedCustomFields $reader, array &$spliced): array
+    {
+        $prefix = self::prefixesNames($clone, $path.$name, $path) ? $name.'_' : '';
+
+        foreach (self::cloneValues($clone, $path.$name, $path, $owner, $reader, $spliced) as $source => $value) {
+            $values[$prefix.$source] = $value;
+        }
+
+        return $values;
+    }
+
+    /**
+     * Whether the clone stores its fields under `{clone}_{source}`: its
+     * prefix setting, or, for a seamless clone rebuilt from an expanded
+     * export (which keeps no setting), whether every field it holds is
+     * named `{clone}_…`.
+     *
+     * @param  array<array-key, mixed>  $clone
+     */
+    private static function prefixesNames(array $clone, string $storageName, string $path): bool
+    {
+        $subFields = $clone['sub_fields'] ?? null;
+
+        if (empty($clone[FieldDefinitions::EXPANDED]) || ! is_array($subFields) || $subFields === []) {
+            return ! empty($clone['prefix_name']);
+        }
+
+        $prefix = self::ownName($storageName, $path).'_';
+
+        foreach ($subFields as $sub) {
+            $name = is_array($sub) ? ($sub['name'] ?? null) : null;
+
+            if (! is_string($name) || ! str_starts_with($name, $prefix) || $name === $prefix) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * The field's own name: its storage name without the path it sits in.
+     */
+    private static function ownName(string $storageName, string $path): string
+    {
+        return $path !== '' && str_starts_with($storageName, $path) ? substr($storageName, strlen($path)) : $storageName;
+    }
+
+    /**
      * A clone's source fields as [source name, definition] pairs, in order.
      * The fields an expanded JSON export holds under the clone (named
      * `{clone}_{source}` when the clone prefixes names) when it has them,
@@ -409,13 +522,12 @@ final class ContainerTypes
      * @param  array<array-key, mixed>  $clone
      * @return list<array{string, array<array-key, mixed>}>
      */
-    private static function cloneSources(array $clone, string $storageName, string $path, Model $owner): array
+    private static function cloneSources(array $clone, string $storageName, string $path, bool $prefixed, Model $owner): array
     {
         $subFields = $clone['sub_fields'] ?? null;
 
         if (is_array($subFields)) {
-            $own = $path !== '' && str_starts_with($storageName, $path) ? substr($storageName, strlen($path)) : $storageName;
-            $prefix = empty($clone['prefix_name']) ? null : $own.'_';
+            $prefix = $prefixed ? self::ownName($storageName, $path).'_' : null;
         } elseif ($owner instanceof PressBridgeModel) {
             $subFields = FieldDefinitions::forModel($owner)->cloneFields($clone);
             $prefix = null;

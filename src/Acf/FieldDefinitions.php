@@ -32,6 +32,9 @@ use Stallyons\PressBridge\Support\Serialization;
  *   Those copies stay in the clone and are not indexed, so they never hide
  *   the source definitions. cloneFields() expands a clone one level at a
  *   time.
+ *   A seamless clone is not exported at all (its fields take its place,
+ *   with keys "{clone key}_{source key}" and "_clone" naming it); find()
+ *   rebuilds it from them, marked EXPANDED.
  *
  * A composite key, "{clone key}_{source key}" (what ACF stores for a clone
  * inside a repeater row), resolves to the source definition. Group keys are
@@ -51,16 +54,23 @@ final class FieldDefinitions
      */
     public const CLONE_CHAIN = '_pb_clone_chain';
 
+    /**
+     * The internal key on a seamless clone rebuilt from an expanded export:
+     * the export keeps its fields but not its settings, so whether it
+     * prefixes names is read from its fields' names.
+     */
+    public const EXPANDED = '_pb_expanded';
+
     /** How many clones deep cloneFields() expands clones within clones. */
     public const MAX_CLONE_DEPTH = 16;
 
     /** @var array<string, self> keyed by "connection|prefix" */
     private static array $instances = [];
 
-    /** @var array<string, array{fields: array<string, array<string, mixed>>, groups: array<string, list<array<string, mixed>>>}> local JSON indexes, keyed by folder list */
+    /** @var array<string, array{fields: array<string, array<string, mixed>>, groups: array<string, list<array<string, mixed>>>, clones: array<string, array<string, mixed>>}> local JSON indexes, keyed by folder list */
     private static array $jsonIndexes = [];
 
-    /** @var array{fields: array<string, array<string, mixed>>, groups: array<string, list<array<string, mixed>>>}|null */
+    /** @var array{fields: array<string, array<string, mixed>>, groups: array<string, list<array<string, mixed>>>, clones: array<string, array<string, mixed>>}|null */
     private static ?array $phpIndex = null;
 
     private static int $phpIndexedGroups = 0;
@@ -187,8 +197,9 @@ final class FieldDefinitions
     }
 
     /**
-     * The number of distinct field keys across all sources (composite keys
-     * and group keys are not counted).
+     * The number of distinct field keys across all sources (composite keys,
+     * group keys and seamless clones rebuilt from an expanded export are
+     * not counted).
      */
     public function count(): int
     {
@@ -200,7 +211,12 @@ final class FieldDefinitions
      */
     private function field(string $key): ?array
     {
-        return $this->database()[$key] ?? self::json()['fields'][$key] ?? self::php()['fields'][$key] ?? null;
+        return $this->database()[$key]
+            ?? self::json()['fields'][$key]
+            ?? self::php()['fields'][$key]
+            ?? self::json()['clones'][$key]
+            ?? self::php()['clones'][$key]
+            ?? null;
     }
 
     /**
@@ -427,7 +443,7 @@ final class FieldDefinitions
      * Fields from the local JSON folders, read once per folder list. A file
      * holds one field group or a list of them.
      *
-     * @return array{fields: array<string, array<string, mixed>>, groups: array<string, list<array<string, mixed>>>}
+     * @return array{fields: array<string, array<string, mixed>>, groups: array<string, list<array<string, mixed>>>, clones: array<string, array<string, mixed>>}
      */
     private static function json(): array
     {
@@ -465,7 +481,7 @@ final class FieldDefinitions
     /**
      * Fields from the PHP-registered groups, indexed again when a group is added.
      *
-     * @return array{fields: array<string, array<string, mixed>>, groups: array<string, list<array<string, mixed>>>}
+     * @return array{fields: array<string, array<string, mixed>>, groups: array<string, list<array<string, mixed>>>, clones: array<string, array<string, mixed>>}
      */
     private static function php(): array
     {
@@ -484,11 +500,11 @@ final class FieldDefinitions
      * definition of a field key, and the first group of a group key, win.
      *
      * @param  array<array-key, mixed>  $groups
-     * @return array{fields: array<string, array<string, mixed>>, groups: array<string, list<array<string, mixed>>>}
+     * @return array{fields: array<string, array<string, mixed>>, groups: array<string, list<array<string, mixed>>>, clones: array<string, array<string, mixed>>}
      */
     private static function indexGroups(array $groups): array
     {
-        $index = ['fields' => [], 'groups' => []];
+        $index = ['fields' => [], 'groups' => [], 'clones' => []];
 
         foreach ($groups as $group) {
             if (! is_array($group) || ! is_array($group['fields'] ?? null)) {
@@ -503,7 +519,49 @@ final class FieldDefinitions
             }
         }
 
+        $index['clones'] = self::expandedClones($index['fields']);
+
         return $index;
+    }
+
+    /**
+     * The seamless clones an expanded export replaced by their fields,
+     * rebuilt from those fields: each field whose `_clone` names a clone K
+     * and whose key is `{K}_…`, grouped by K in order, unless K has a
+     * definition of its own. The rebuilt clone sits where its first field
+     * does and is marked EXPANDED (its prefix setting is not exported).
+     *
+     * @param  array<string, array<string, mixed>>  $fields
+     * @return array<string, array<string, mixed>>
+     */
+    private static function expandedClones(array $fields): array
+    {
+        $clones = [];
+
+        foreach ($fields as $key => $field) {
+            $clone = $field['_clone'] ?? null;
+
+            if (! is_string($clone) || $clone === '' || isset($fields[$clone]) || ! str_starts_with($key, $clone.'_')) {
+                continue;
+            }
+
+            if (! isset($clones[$clone])) {
+                $clones[$clone] = ['key' => $clone, 'name' => '', 'type' => 'clone', 'clone' => [], 'display' => 'seamless', 'prefix_name' => 0];
+
+                foreach (['parent_key', 'parent_layout'] as $parent) {
+                    if (is_string($field[$parent] ?? null)) {
+                        $clones[$clone][$parent] = $field[$parent];
+                    }
+                }
+
+                $clones[$clone][self::EXPANDED] = true;
+                $clones[$clone]['sub_fields'] = [];
+            }
+
+            $clones[$clone]['sub_fields'][] = $field;
+        }
+
+        return $clones;
     }
 
     /**
@@ -642,14 +700,15 @@ final class FieldDefinitions
     /**
      * Per-type settings every source shares: a clone's list, display and
      * prefix_name; a flexible field's layout shells (database shape). A
-     * stored internal clone chain is dropped.
+     * stored internal key (clone chain, path, budget, expanded mark) is
+     * dropped.
      *
      * @param  array<string, mixed>  $definition
      * @return array<string, mixed>
      */
     private static function normalise(array $definition): array
     {
-        unset($definition[self::CLONE_CHAIN]);
+        unset($definition[self::CLONE_CHAIN], $definition[self::EXPANDED], $definition[ContainerTypes::PATH], $definition[ContainerTypes::BUDGET]);
 
         if ($definition['type'] === 'clone') {
             $definition['clone'] = self::cloneList($definition['clone'] ?? null);
