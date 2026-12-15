@@ -35,6 +35,16 @@ Laravel 9 and 10 no longer get upstream security fixes either. Recent Composer v
 | ACF | 6.8 (free); ACF Pro 6.8.13 tested (repeater, flexible content, clone, gallery, options pages, ACF blocks) |
 | Databases | MySQL 5.7 / 8.4, MariaDB 10.11 / 11 |
 
+## How it is tested
+
+The tests run on databases that WordPress, WooCommerce and ACF created themselves in Docker, not on hand-written SQL. Every push to `develop` runs 19 combinations of PHP 8.0 to 8.5, Laravel 9 to 13 and database against the WordPress versions 4.4, 4.9, 5.0, 5.6, 5.9, 6.4, 6.8, 6.9, 7.0 and 7.1.
+
+- **Orders:** WooCommerce's own PHP API created the test shop's orders. The tests compare totals, taxes, items, coupons and customers with what WooCommerce recorded, on both storages (orders as posts, and HPOS with order sync off and on).
+- **Passwords:** the test hashes come from each WordPress version, along with that version's own answer on whether it accepts them.
+- **Writes:** on 4.4, 5.9, 6.8 and 7.1, WordPress itself reads back the posts, meta, terms, comments and passwords that PressBridge wrote.
+
+See the [version matrix](https://github.com/stallyons/pressbridge/blob/develop/tests/docker/matrix.json), the [fixtures](https://github.com/stallyons/pressbridge/tree/develop/tests/fixtures/wp) and the [latest runs](https://github.com/stallyons/pressbridge/actions/workflows/tests.yml).
+
 ## Optional extensions and packages
 
 | Extension or package | Needed for |

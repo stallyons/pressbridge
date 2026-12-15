@@ -5,7 +5,14 @@ description: PressBridge gives Laravel and plain PHP apps Eloquent models for a 
 
 # PressBridge documentation
 
-PressBridge gives your Laravel or plain PHP app Eloquent models for a WordPress database. You read and write posts, pages, meta, taxonomies, users, comments, menus, options, ACF and ACF Pro fields and WooCommerce data, including orders on HPOS stores. Your WordPress users can log in to Laravel with every password format WordPress has used, WordPress 6.8+ bcrypt included.
+PressBridge gives your Laravel or plain PHP app Eloquent models for a WordPress database. It keeps Corcel's class and method names. The main reasons to use it:
+
+1. **Laravel 13.** PressBridge supports Laravel 9 to 13 on PHP 8.0 to 8.5. See [Compatibility](reference/compatibility.md).
+2. **WordPress 6.8+ logins.** Your WordPress users log in to Laravel with every password format WordPress has used, including the `$wp$2y$` bcrypt hashes WordPress 6.8 and later write. See [Users and authentication](guides/users-and-auth.md).
+3. **WooCommerce HPOS orders.** Orders, items, coupons and customers read the same way on HPOS stores and on stores that keep orders as posts. See [WooCommerce](guides/woocommerce.md).
+4. **ACF Pro fields.** Repeater, flexible content, clone and gallery fields, options pages and ACF blocks return typed values, tested against ACF Pro 6.8.13. See [ACF Pro fields](guides/acf-pro.md).
+
+You also read and write posts, pages, meta, taxonomies, users, comments, menus, options and ACF fields.
 
 PressBridge reads and writes the database only. It never loads WordPress, so WordPress does not need to run on the same server.
 
