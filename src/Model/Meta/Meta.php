@@ -29,6 +29,60 @@ abstract class Meta extends Model
     protected $appends = ['value'];
 
     /**
+     * Changes each time the meta_key of a row that had one changes, so the
+     * key indexes of meta collections know to rebuild.
+     */
+    private static int $keyVersion = 0;
+
+    /**
+     * @internal Read by MetaCollection.
+     */
+    public static function keyVersion(): int
+    {
+        return self::$keyVersion;
+    }
+
+    /**
+     * @param  string  $key
+     * @param  mixed  $value
+     * @return mixed
+     */
+    public function setAttribute($key, $value)
+    {
+        if ($key === 'meta_key') {
+            self::$keyVersion++;
+        }
+
+        return parent::setAttribute($key, $value);
+    }
+
+    /**
+     * @param  array<string, mixed>  $attributes
+     * @param  bool  $sync
+     * @return $this
+     */
+    public function setRawAttributes(array $attributes, $sync = false)
+    {
+        if (array_key_exists('meta_key', $this->attributes) && ($attributes['meta_key'] ?? null) !== $this->attributes['meta_key']) {
+            self::$keyVersion++;
+        }
+
+        return parent::setRawAttributes($attributes, $sync);
+    }
+
+    /**
+     * @param  mixed  $offset
+     */
+    public function offsetUnset($offset): void
+    {
+        if ($offset === 'meta_key') {
+            self::$keyVersion++;
+        }
+
+        parent::offsetUnset($offset);
+    }
+
+    /**
      * The stored value, unserialized when WordPress serialized it. Objects
      * are never instantiated: they read back as __PHP_Incomplete_Class.
      */
