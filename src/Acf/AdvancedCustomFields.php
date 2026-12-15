@@ -8,13 +8,16 @@ use BadMethodCallException;
 use Illuminate\Database\Eloquent\Model;
 use InvalidArgumentException;
 use Stallyons\PressBridge\Acf\Exception\MissingFieldNameException;
+use Stallyons\PressBridge\Acf\Store\BlockStore;
 use Stallyons\PressBridge\Acf\Store\MetaStore;
 use Stallyons\PressBridge\Acf\Store\OptionsStore;
 use Stallyons\PressBridge\Acf\Store\ValueStore;
 use Stallyons\PressBridge\Acf\Support\FieldKey;
 use Stallyons\PressBridge\Acf\Support\Prefetch;
+use Stallyons\PressBridge\Blocks\Block;
 use Stallyons\PressBridge\Model as PressBridgeModel;
 use Stallyons\PressBridge\Model\Option;
+use Stallyons\PressBridge\Model\Post;
 
 /**
  * Reads a model's ACF fields: `$post->acf->field_name` and the typed helpers.
@@ -72,6 +75,20 @@ class AdvancedCustomFields
         $owner->setConnection($connection);
 
         return new self($owner, new OptionsStore($owner, $postId));
+    }
+
+    /**
+     * A reader for an ACF block's fields: the values in its `data`
+     * attribute, typed through their `_{name}` references as post fields
+     * are. Definitions and linked objects are read on the post's
+     * connection and table prefix (a new Post, so the default connection,
+     * when none is given). Data that isn't a keyed array reads as a block
+     * without fields; named data without references reads as null, its
+     * stored value still at raw().
+     */
+    public static function forBlock(Block $block, ?Model $post = null): self
+    {
+        return new self($post ?? new Post, new BlockStore($block->attrs['data'] ?? null));
     }
 
     /**
