@@ -21,7 +21,7 @@ PressBridge supports **Laravel 13**, **WordPress 6.8+ password logins** and **Wo
 composer require stallyons/pressbridge
 ```
 
-> **Status:** 2.0.0 is stable, released 10 December 2026. New project: try it on a copy of your database first. [Tell us how it went](https://github.com/stallyons/pressbridge/issues/new/choose).
+> **Status:** 2.1.0 is stable, released 16 December 2026, and adds ACF Pro support. New project: try it on a copy of your database first. [Tell us how it went](https://github.com/stallyons/pressbridge/issues/new/choose).
 
 ## PressBridge and Corcel
 
@@ -314,7 +314,7 @@ See [Doctor](docs/guide/doctor.md) for every check and how to run it without Lar
 | Version | Scope |
 |---|---|
 | 2.0 (released) | Core models, WordPress password formats, application passwords, WooCommerce including HPOS, ACF (free), roles, menus, block rendering and `pressbridge:from-corcel` |
-| 2.1 | ACF Pro field types, options pages, typed ACF block values, `whereAcf()` row wildcard |
+| 2.1 (released) | ACF Pro field types, options pages, typed ACF block values, `whereAcf()` row wildcard |
 | Later | Multisite, WooCommerce product writes |
 
 ## Getting help

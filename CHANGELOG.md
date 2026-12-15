@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-12-16
+
+ACF Pro support: repeater, flexible content, clone and gallery fields return typed values on posts, terms, users, comments, options pages and ACF blocks, tested against ACF Pro 6.8.13. Plus `whereAcf()` row wildcards, faster meta reads and a rewritten README.
+
 ### Added
 
 - ACF Pro field types, typed by their definitions: repeater (a Collection of `Acf\Value\Row`), flexible content (a Collection of `Acf\Value\Layout`), clone (an `Acf\Value\Group`) and gallery (`Acf\Field\Gallery`), on posts, terms, taxonomies, users, comments, options pages and ACF blocks, with the typed helpers `repeater()`, `flexibleContent()` (also `flexible()`), `clone()` and `gallery()`. Tested against ACF Pro 6.8.13. See the new [ACF Pro guide](docs/guide/acf-pro.md).
