@@ -54,6 +54,15 @@ final class ContainerTypes
      */
     public const BUDGET = '_pb_budget';
 
+    /**
+     * The internal definition key holding the row budget shared by every
+     * repeater within one field value: in all, they build no more rows
+     * than the store holds, so corrupt counts nested in each other can't
+     * multiply. Stored rows always cover it: each row a repeater really
+     * has stores at least one value. Registered casters never see it.
+     */
+    public const ROWS = '_pb_rows';
+
     /** The types whose rows are named after the field's full storage name. */
     private const NAMED = ['group', 'repeater', 'flexible_content', 'clone'];
 
@@ -107,15 +116,16 @@ final class ContainerTypes
     public static function collectIds(array $definition, string $storageName, AdvancedCustomFields $reader, Prefetch $into): void
     {
         $path = $definition[self::PATH] ?? null;
-        $budget = new ExpansionBudget(self::MAX_EXPANSIONS + $reader->store()->size());
+        $budget = new ExpansionBudget(self::MAX_EXPANSIONS, $reader->store());
+        $rows = new ExpansionBudget(0, $reader->store());
 
-        self::collectValue($definition, $storageName, is_string($path) ? $path : '', $reader, $into, $budget, 0);
+        self::collectValue($definition, $storageName, is_string($path) ? $path : '', $reader, $into, $budget, $rows, 0);
     }
 
     /**
      * @param  array<array-key, mixed>  $definition
      */
-    private static function collectValue(array $definition, string $storageName, string $parentPath, AdvancedCustomFields $reader, Prefetch $into, ExpansionBudget $budget, int $depth): void
+    private static function collectValue(array $definition, string $storageName, string $parentPath, AdvancedCustomFields $reader, Prefetch $into, ExpansionBudget $budget, ExpansionBudget $rows, int $depth): void
     {
         $type = $definition['type'] ?? null;
 
@@ -123,10 +133,14 @@ final class ContainerTypes
             return;
         }
 
-        $targets = ObjectTypes::targets($type, $reader->raw($storageName));
+        // Only object types read the stored value here: a row of plain
+        // fields costs the walk one lookup per field, its reference row.
+        if (ObjectTypes::targets($type, null) !== null) {
+            $targets = ObjectTypes::targets($type, $reader->raw($storageName));
 
-        if ($targets !== null) {
-            $into->add($targets[0], $targets[1]);
+            if ($targets !== null) {
+                $into->add($targets[0], $targets[1]);
+            }
 
             return;
         }
@@ -136,13 +150,13 @@ final class ContainerTypes
         }
 
         if ($type === 'clone') {
-            self::collectClone($definition, $storageName, $parentPath, $reader, $into, $budget, $depth + 1);
+            self::collectClone($definition, $storageName, $parentPath, $reader, $into, $budget, $rows, $depth + 1);
 
             return;
         }
 
-        foreach (self::rowPaths($type, $definition, $storageName, $reader) as [$rowPath, $subFields]) {
-            self::collectRow($subFields, $rowPath, $reader, $into, $budget, $depth + 1);
+        foreach (self::rowPaths($type, $definition, $storageName, $reader, $rows) as [$rowPath, $subFields]) {
+            self::collectRow($subFields, $rowPath, $reader, $into, $budget, $rows, $depth + 1);
         }
     }
 
@@ -153,7 +167,7 @@ final class ContainerTypes
      * @param  array<array-key, mixed>  $definition
      * @return list<array{string, array<array-key, mixed>}>
      */
-    private static function rowPaths(string $type, array $definition, string $name, AdvancedCustomFields $reader): array
+    private static function rowPaths(string $type, array $definition, string $name, AdvancedCustomFields $reader, ExpansionBudget $budget): array
     {
         if ($type === 'group') {
             return is_array($definition['sub_fields'] ?? null) ? [[$name.'_', $definition['sub_fields']]] : [];
@@ -162,7 +176,7 @@ final class ContainerTypes
         $rows = [];
 
         if ($type === 'repeater' && is_array($definition['sub_fields'] ?? null)) {
-            $count = self::rowCount($reader->raw($name), $reader);
+            $count = self::rowCount($reader->raw($name), $budget);
 
             for ($i = 0; $i < $count; $i++) {
                 $rows[] = ["{$name}_{$i}_", $definition['sub_fields']];
@@ -189,7 +203,7 @@ final class ContainerTypes
      *
      * @param  array<array-key, mixed>  $subFields
      */
-    private static function collectRow(array $subFields, string $rowPath, AdvancedCustomFields $reader, Prefetch $into, ExpansionBudget $budget, int $depth): void
+    private static function collectRow(array $subFields, string $rowPath, AdvancedCustomFields $reader, Prefetch $into, ExpansionBudget $budget, ExpansionBudget $rows, int $depth): void
     {
         foreach ($subFields as $sub) {
             $name = is_array($sub) ? ($sub['name'] ?? null) : null;
@@ -199,12 +213,12 @@ final class ContainerTypes
             }
 
             if (self::isSeamless($sub)) {
-                self::collectClone($sub, $rowPath.$name, $rowPath, $reader, $into, $budget, $depth);
+                self::collectClone($sub, $rowPath.$name, $rowPath, $reader, $into, $budget, $rows, $depth);
 
                 continue;
             }
 
-            self::collectValue($reader->definition($rowPath.$name) ?? $sub, $rowPath.$name, $rowPath, $reader, $into, $budget, $depth);
+            self::collectValue($reader->definition($rowPath.$name) ?? $sub, $rowPath.$name, $rowPath, $reader, $into, $budget, $rows, $depth);
         }
     }
 
@@ -216,7 +230,7 @@ final class ContainerTypes
      *
      * @param  array<array-key, mixed>  $clone
      */
-    private static function collectClone(array $clone, string $storageName, string $path, AdvancedCustomFields $reader, Prefetch $into, ExpansionBudget $budget, int $depth): void
+    private static function collectClone(array $clone, string $storageName, string $path, AdvancedCustomFields $reader, Prefetch $into, ExpansionBudget $budget, ExpansionBudget $rows, int $depth): void
     {
         if ($depth >= self::MAX_DEPTH || self::isCycle($clone) || (self::chain($clone) !== [] && ! $budget->spend())) {
             return;
@@ -235,11 +249,11 @@ final class ContainerTypes
                     $source[FieldDefinitions::CLONE_CHAIN] = $chain;
                 }
 
-                self::collectClone($source, $base.$name, $base, $reader, $into, $budget, $depth + 1);
+                self::collectClone($source, $base.$name, $base, $reader, $into, $budget, $rows, $depth + 1);
             } elseif (is_string($type) && ObjectTypes::targets($type, null) !== null) {
                 // Only object sources touch the store here: a clone of
                 // many plain fields costs the walk no reads.
-                self::collectValue($reader->definition($base.$name) ?? $source, $base.$name, $base, $reader, $into, $budget, $depth);
+                self::collectValue($reader->definition($base.$name) ?? $source, $base.$name, $base, $reader, $into, $budget, $rows, $depth);
             }
         }
     }
@@ -381,9 +395,10 @@ final class ContainerTypes
     }
 
     /**
-     * The definition with an expansion budget: the one it carries, else a
-     * new one for a field value starting here (MAX_EXPANSIONS plus the
-     * number of stored rows).
+     * The definition with an expansion budget and a row budget: those it
+     * carries, else new ones for a field value starting here
+     * (MAX_EXPANSIONS plus the number of stored rows, and the number of
+     * stored rows). The store is counted only when a budget is spent.
      *
      * @param  array<array-key, mixed>  $definition
      * @return array<array-key, mixed>
@@ -391,14 +406,30 @@ final class ContainerTypes
     private static function withBudget(array $definition, AdvancedCustomFields $reader): array
     {
         if (! ($definition[self::BUDGET] ?? null) instanceof ExpansionBudget) {
-            $definition[self::BUDGET] = new ExpansionBudget(self::MAX_EXPANSIONS + $reader->store()->size());
+            $definition[self::BUDGET] = new ExpansionBudget(self::MAX_EXPANSIONS, $reader->store());
+        }
+
+        if (! ($definition[self::ROWS] ?? null) instanceof ExpansionBudget) {
+            $definition[self::ROWS] = new ExpansionBudget(0, $reader->store());
         }
 
         return $definition;
     }
 
     /**
-     * $to with the clone chain and expansion budget $from carries.
+     * The row budget the definition carries.
+     *
+     * @param  array<array-key, mixed>  $definition  a definition from withBudget()
+     */
+    private static function rowBudget(array $definition): ExpansionBudget
+    {
+        $rows = $definition[self::ROWS] ?? null;
+
+        return $rows instanceof ExpansionBudget ? $rows : new ExpansionBudget(0);
+    }
+
+    /**
+     * $to with the clone chain, expansion budget and row budget $from carries.
      *
      * @param  array<array-key, mixed>  $from
      * @param  array<array-key, mixed>  $to
@@ -414,15 +445,20 @@ final class ContainerTypes
             $to[self::BUDGET] = $from[self::BUDGET];
         }
 
+        if (($from[self::ROWS] ?? null) instanceof ExpansionBudget) {
+            $to[self::ROWS] = $from[self::ROWS];
+        }
+
         return $to;
     }
 
     /**
      * The number of rows a stored count stands for: a whole number (an int
-     * or a string of digits), else 0; never more than the store holds rows,
-     * so a corrupt count can't loop.
+     * or a string of digits), else 0; never more than the row budget of the
+     * value has left (spent here), so a corrupt count can't loop and
+     * corrupt counts nested in each other can't multiply.
      */
-    public static function rowCount(mixed $raw, AdvancedCustomFields $reader): int
+    public static function rowCount(mixed $raw, ExpansionBudget $rows): int
     {
         if (is_int($raw)) {
             $count = max($raw, 0);
@@ -433,7 +469,7 @@ final class ContainerTypes
             $count = 0;
         }
 
-        return $count === 0 ? 0 : min($count, $reader->store()->size());
+        return $count === 0 ? 0 : $rows->take($count);
     }
 
     /**
@@ -474,7 +510,8 @@ final class ContainerTypes
             return new Collection;
         }
 
-        $count = self::rowCount($raw, $reader);
+        $field = self::withBudget($field ?? [], $reader);
+        $count = self::rowCount($raw, self::rowBudget($field));
 
         if ($count === 0) {
             return new Collection;
@@ -484,8 +521,6 @@ final class ContainerTypes
         $rows = [];
 
         if (is_array($subFields)) {
-            $field = self::withBudget($field ?? [], $reader);
-
             for ($i = 0; $i < $count; $i++) {
                 $rows[$i] = new Row(self::rowValues($subFields, "{$name}_{$i}_", $owner, $reader, $field), $i);
             }
@@ -599,6 +634,7 @@ final class ContainerTypes
         $carried = [
             FieldDefinitions::CLONE_CHAIN => array_merge(self::chain($clone), [is_string($key) ? $key : '']),
             self::BUDGET => $budget,
+            self::ROWS => self::rowBudget($clone),
         ];
         $values = [];
 
@@ -608,7 +644,7 @@ final class ContainerTypes
             if (is_string($type) && self::isNamed($type)) {
                 // A clone source from cloneFields() already has its chain.
                 $source = isset($source[FieldDefinitions::CLONE_CHAIN])
-                    ? self::carry([self::BUDGET => $budget], $source)
+                    ? self::carry([self::BUDGET => $budget, self::ROWS => self::rowBudget($clone)], $source)
                     : self::carry($carried, $source);
             }
 

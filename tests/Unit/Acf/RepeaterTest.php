@@ -10,6 +10,7 @@ use PHPUnit\Framework\Attributes\Group;
 use Stallyons\PressBridge\Acf\Acf;
 use Stallyons\PressBridge\Acf\AdvancedCustomFields;
 use Stallyons\PressBridge\Acf\FieldDefinitions;
+use Stallyons\PressBridge\Acf\Store\MetaStore;
 use Stallyons\PressBridge\Acf\Types;
 use Stallyons\PressBridge\Acf\Value\Group as GroupValue;
 use Stallyons\PressBridge\Acf\Value\Row;
@@ -17,6 +18,8 @@ use Stallyons\PressBridge\Database;
 use Stallyons\PressBridge\Model\Meta\MetaCollection;
 use Stallyons\PressBridge\Model\Meta\PostMeta;
 use Stallyons\PressBridge\Model\Post;
+use Stallyons\PressBridge\Tests\Support\Acf\CountingStore;
+use Stallyons\PressBridge\Tests\Support\Models\KeyCountingMeta;
 use Stallyons\PressBridge\Tests\TestCase;
 
 /**
@@ -36,11 +39,23 @@ class RepeaterTest extends TestCase
                 ['key' => 'field_r_t', 'name' => 't', 'type' => 'text', 'parent_key' => 'field_r'],
             ]],
             self::teamDefinition(),
+            ['key' => 'field_big', 'name' => 'big', 'type' => 'repeater', 'sub_fields' => [
+                ['key' => 'field_big_a', 'name' => 'a', 'type' => 'text'],
+                ['key' => 'field_big_b', 'name' => 'b', 'type' => 'text'],
+                ['key' => 'field_big_c', 'name' => 'c', 'type' => 'text'],
+                ['key' => 'field_big_d', 'name' => 'd', 'type' => 'text'],
+            ]],
+            ['key' => 'field_outer', 'name' => 'outer', 'type' => 'repeater', 'sub_fields' => [
+                ['key' => 'field_outer_inner', 'name' => 'inner', 'type' => 'repeater', 'sub_fields' => [
+                    ['key' => 'field_outer_inner_t', 'name' => 't', 'type' => 'text'],
+                ]],
+            ]],
         ]]);
     }
 
     protected function tearDown(): void
     {
+        KeyCountingMeta::$keyReads = 0;
         Acf::resetTypes();
         Acf::forgetFieldGroups();
         FieldDefinitions::ignoreDatabaseFor(null);
@@ -152,6 +167,85 @@ class RepeaterTest extends TestCase
         $huge = self::reader(['r' => str_repeat('9', 40), '_r' => 'field_r'])->r;
         $this->assertInstanceOf(Collection::class, $huge);
         $this->assertCount(2, $huge);
+    }
+
+    /**
+     * A large repeater reads each sub-value with a fixed number of store
+     * lookups, each one constant work: doubling the rows doubles the work.
+     *
+     * @group TC-124
+     */
+    #[Group('TC-124')]
+    public function test_large_repeater_reads_in_linear_work(): void
+    {
+        $work = [];
+
+        foreach ([200, 400] as $count) {
+            $meta = ['big' => (string) $count, '_big' => 'field_big'];
+
+            for ($i = 0; $i < $count; $i++) {
+                foreach (['a', 'b', 'c', 'd'] as $sub) {
+                    $meta["big_{$i}_{$sub}"] = "{$sub}{$i}";
+                    $meta["_big_{$i}_{$sub}"] = "field_big_{$sub}";
+                }
+            }
+
+            [$post, $store] = self::countingPost($meta);
+            KeyCountingMeta::$keyReads = 0;
+
+            $rows = (new AdvancedCustomFields($post, $store))->big;
+
+            $this->assertInstanceOf(Collection::class, $rows);
+            $this->assertCount($count, $rows);
+            $this->assertSame('d'.($count - 1), $rows[$count - 1]->d);
+
+            // Three lookups a sub-value: its reference row, then its
+            // reference row and value when the row is built. No raw read
+            // of a text sub-field while looking for objects to prefetch.
+            $this->assertLessThanOrEqual(3 * 4 * $count + 8, $store->reads, "{$count} rows: store lookups");
+            // Each lookup is constant work: the meta rows are scanned a
+            // fixed number of times, not once per lookup.
+            $this->assertLessThanOrEqual(4 * count($meta), KeyCountingMeta::$keyReads, "{$count} rows: meta_key reads");
+            $work[$count] = $store->reads + KeyCountingMeta::$keyReads;
+        }
+
+        $this->assertLessThan(2.2, $work[400] / $work[200]);
+    }
+
+    /**
+     * Corrupt counts in nested repeaters build no more rows, in all, than
+     * the store holds: one row budget for the whole value, shared by every
+     * repeater in it, so the work stays linear in the stored rows.
+     *
+     * @group TC-124
+     */
+    #[Group('TC-124')]
+    public function test_corrupt_nested_counts_share_one_row_budget(): void
+    {
+        foreach ([250, 500] as $count) {
+            $meta = ['outer' => (string) $count, '_outer' => 'field_outer'];
+
+            for ($i = 0; $i < $count; $i++) {
+                $meta["outer_{$i}_inner"] = '999999999';
+                $meta["_outer_{$i}_inner"] = 'field_outer_inner';
+            }
+
+            [$post, $store] = self::countingPost($meta);
+            $rows = (new AdvancedCustomFields($post, $store))->outer;
+
+            $this->assertInstanceOf(Collection::class, $rows);
+            $built = $rows->count();
+
+            foreach ($rows as $row) {
+                $inner = $row->inner;
+                $this->assertInstanceOf(Collection::class, $inner);
+                $built += $inner->count();
+            }
+
+            $this->assertSame($count, $rows->count());
+            $this->assertLessThanOrEqual(count($meta), $built, "{$count} rows: rows built");
+            $this->assertLessThanOrEqual(8 * count($meta), $store->reads, "{$count} rows: store lookups");
+        }
     }
 
     /**
@@ -503,6 +597,27 @@ class RepeaterTest extends TestCase
                 ['key' => 'field_pbp_team_meta_note', 'name' => 'note', 'type' => 'text'],
             ]],
         ]];
+    }
+
+    /**
+     * A post whose meta rows count their meta_key reads, and a store over
+     * it that counts its lookups.
+     *
+     * @param  array<string, string>  $meta
+     * @return array{Post, CountingStore}
+     */
+    private static function countingPost(array $meta): array
+    {
+        $rows = [];
+
+        foreach ($meta as $key => $value) {
+            $rows[] = KeyCountingMeta::make($key, $value);
+        }
+
+        $post = new Post;
+        $post->setRelation('meta', new MetaCollection($rows));
+
+        return [$post, new CountingStore(new MetaStore($post))];
     }
 
     private static function meta(string $key, string $value): PostMeta

@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Stallyons\PressBridge\Tests\Unit\Acf;
 
+use Illuminate\Database\Connection;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Collection;
 use PDO;
 use PHPUnit\Framework\Attributes\Group;
 use Stallyons\PressBridge\Acf\Acf;
@@ -36,6 +39,7 @@ class MetaStoreTest extends TestCase
 
     protected function tearDown(): void
     {
+        Model::preventLazyLoading(false);
         Acf::forgetFieldGroups();
         FieldDefinitions::ignoreDatabaseFor(null);
         Database::reset();
@@ -114,6 +118,59 @@ class MetaStoreTest extends TestCase
     }
 
     /**
+     * A group read after withMeta() listed all of its keys runs no query,
+     * as in 2.0: nothing counts the rows of the store unless a count
+     * needs capping beyond what is loaded. With lazy loading prevented it
+     * doesn't throw.
+     *
+     * @group TC-094
+     */
+    #[Group('TC-094')]
+    public function test_group_read_after_a_full_with_meta_list_runs_no_query(): void
+    {
+        $this->groupMeta();
+
+        foreach ([false, true] as $prevent) {
+            Model::preventLazyLoading($prevent);
+            $post = Post::withMeta(['pbp_hero', '_pbp_hero', 'pbp_hero_title', '_pbp_hero_title'])->find(1);
+            $this->assertInstanceOf(Post::class, $post);
+            $connection = $this->connection();
+            $connection->flushQueryLog();
+            $connection->enableQueryLog();
+
+            $hero = $post->acf->pbp_hero;
+
+            $this->assertSame('Hi', $hero->title);
+            $this->assertSame([], $connection->getQueryLog(), $prevent ? 'lazy loading prevented' : 'lazy loading allowed');
+            $connection->disableQueryLog();
+        }
+    }
+
+    /**
+     * A repeater read after withMeta() listed all of its keys runs no
+     * query either: its count is within the rows loaded.
+     *
+     * @group TC-094
+     */
+    #[Group('TC-094')]
+    public function test_repeater_read_after_a_full_with_meta_list_runs_no_query(): void
+    {
+        $this->groupMeta();
+        Model::preventLazyLoading();
+        $post = Post::withMeta(['pbp_list', '_pbp_list', 'pbp_list_0_t', '_pbp_list_0_t', 'pbp_list_1_t', '_pbp_list_1_t'])->find(1);
+        $this->assertInstanceOf(Post::class, $post);
+        $connection = $this->connection();
+        $connection->flushQueryLog();
+        $connection->enableQueryLog();
+
+        $list = $post->acf->pbp_list;
+
+        $this->assertInstanceOf(Collection::class, $list);
+        $this->assertSame(['A', 'B'], $list->pluck('t')->all());
+        $this->assertSame([], $connection->getQueryLog());
+    }
+
+    /**
      * @group TC-094
      */
     #[Group('TC-094')]
@@ -135,6 +192,11 @@ class MetaStoreTest extends TestCase
             {
                 return 2;
             }
+
+            public function knownSize(): int
+            {
+                return 2;
+            }
         };
 
         $reader = new AdvancedCustomFields(new Post, $store);
@@ -150,6 +212,39 @@ class MetaStoreTest extends TestCase
     public function test_reader_defaults_to_a_meta_store(): void
     {
         $this->assertInstanceOf(MetaStore::class, (new AdvancedCustomFields(new Post))->store());
+    }
+
+    /**
+     * A group pbp_hero (title) and a repeater pbp_list (t) with two rows,
+     * their definitions registered in code.
+     */
+    private function groupMeta(): void
+    {
+        FieldDefinitions::ignoreDatabaseFor((new Post)->getConnectionName());
+        Acf::registerFieldGroup(['key' => 'group_pbp_store', 'fields' => [
+            ['key' => 'field_pbp_hero', 'name' => 'pbp_hero', 'type' => 'group', 'sub_fields' => [
+                ['key' => 'field_pbp_hero_title', 'name' => 'title', 'type' => 'text'],
+            ]],
+            ['key' => 'field_pbp_list', 'name' => 'pbp_list', 'type' => 'repeater', 'sub_fields' => [
+                ['key' => 'field_pbp_list_t', 'name' => 't', 'type' => 'text'],
+            ]],
+        ]]);
+        $this->meta([
+            'pbp_hero' => '', '_pbp_hero' => 'field_pbp_hero',
+            'pbp_hero_title' => 'Hi', '_pbp_hero_title' => 'field_pbp_hero_title',
+            'pbp_list' => '2', '_pbp_list' => 'field_pbp_list',
+            'pbp_list_0_t' => 'A', '_pbp_list_0_t' => 'field_pbp_list_t',
+            'pbp_list_1_t' => 'B', '_pbp_list_1_t' => 'field_pbp_list_t',
+            'pbp_other' => 'x', '_pbp_other' => 'field_pbp_other',
+        ]);
+    }
+
+    private function connection(): Connection
+    {
+        $connection = (new Post)->getConnection();
+        $this->assertInstanceOf(Connection::class, $connection);
+
+        return $connection;
     }
 
     /**

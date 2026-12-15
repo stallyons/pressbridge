@@ -108,6 +108,11 @@ final class OptionsStore implements ValueStore
         return count($this->rows());
     }
 
+    public function knownSize(): int
+    {
+        return $this->size();
+    }
+
     /**
      * The value and reference rows of the prefix, loaded once. The LIKE
      * patterns escape their wildcards (with `!`, which reads the same in

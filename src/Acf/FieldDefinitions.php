@@ -708,7 +708,7 @@ final class FieldDefinitions
      */
     private static function normalise(array $definition): array
     {
-        unset($definition[self::CLONE_CHAIN], $definition[self::EXPANDED], $definition[ContainerTypes::PATH], $definition[ContainerTypes::BUDGET]);
+        unset($definition[self::CLONE_CHAIN], $definition[self::EXPANDED], $definition[ContainerTypes::PATH], $definition[ContainerTypes::BUDGET], $definition[ContainerTypes::ROWS]);
 
         if ($definition['type'] === 'clone') {
             $definition['clone'] = self::cloneList($definition['clone'] ?? null);

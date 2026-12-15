@@ -29,4 +29,10 @@ interface ValueStore
      * The number of stored rows.
      */
     public function size(): int;
+
+    /**
+     * The number of stored rows loaded so far, without loading more: at
+     * most size(), and equal to it once every row is loaded.
+     */
+    public function knownSize(): int;
 }

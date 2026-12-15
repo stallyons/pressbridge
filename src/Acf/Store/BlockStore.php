@@ -59,6 +59,11 @@ final class BlockStore implements ValueStore
         return count($this->data);
     }
 
+    public function knownSize(): int
+    {
+        return $this->size();
+    }
+
     /**
      * Whether the keys are 0..n-1 in order (a JSON array, not an object).
      *

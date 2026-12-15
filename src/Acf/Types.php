@@ -95,7 +95,7 @@ final class Types
         }
 
         if ($field !== null && isset(self::$registered[$type])) {
-            unset($field[ContainerTypes::PATH], $field[ContainerTypes::BUDGET], $field[FieldDefinitions::CLONE_CHAIN], $field[FieldDefinitions::EXPANDED]);
+            unset($field[ContainerTypes::PATH], $field[ContainerTypes::BUDGET], $field[ContainerTypes::ROWS], $field[FieldDefinitions::CLONE_CHAIN], $field[FieldDefinitions::EXPANDED]);
         }
 
         return self::resolve($type, $caster)($raw, $field, $owner, $reader);

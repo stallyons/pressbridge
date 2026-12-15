@@ -60,6 +60,14 @@ final class MetaStore implements ValueStore
     }
 
     /**
+     * The rows loaded so far: a partial withMeta() load is not completed.
+     */
+    public function knownSize(): int
+    {
+        return $this->meta()?->count() ?? 0;
+    }
+
+    /**
      * The owner's meta rows as loaded (loading them once when they are not).
      *
      * @return MetaCollection<array-key, Meta>|null

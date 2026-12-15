@@ -622,4 +622,9 @@ final class CountingStore implements ValueStore
     {
         return $this->store->size();
     }
+
+    public function knownSize(): int
+    {
+        return $this->store->knownSize();
+    }
 }
