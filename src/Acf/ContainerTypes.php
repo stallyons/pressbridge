@@ -6,6 +6,9 @@ namespace Stallyons\PressBridge\Acf;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
+use Stallyons\PressBridge\Acf\Field\File;
+use Stallyons\PressBridge\Acf\Field\Gallery;
+use Stallyons\PressBridge\Acf\Field\Image;
 use Stallyons\PressBridge\Acf\Value\Deferred;
 use Stallyons\PressBridge\Acf\Value\Group;
 use Stallyons\PressBridge\Acf\Value\Layout;
@@ -15,7 +18,8 @@ use Stallyons\PressBridge\Model as PressBridgeModel;
 /**
  * The casters of the ACF types that hold other fields' values in rows of
  * their own (repeater, flexible content) or copy other fields (clone), and
- * the sub-value resolution they share with groups.
+ * the sub-value resolution they share with groups; and the gallery's
+ * caster, a Collection of attachments.
  *
  * A sub-field's value is stored under its full storage name: the container's
  * storage name, the row index and the sub-field name (`team_0_name`; a
@@ -82,7 +86,27 @@ final class ContainerTypes
                 $raw,
                 static fn (): Group => self::cloned($field, $owner, $reader)
             ),
+            'gallery' => static fn (mixed $raw, ?array $field, Model $owner): Gallery => self::gallery($raw, $owner),
         ];
+    }
+
+    /**
+     * The gallery's attachments in stored order, missing ones skipped: an
+     * Image for an image (`image/*` MIME type), a File for anything else.
+     */
+    private static function gallery(mixed $raw, Model $owner): Gallery
+    {
+        $items = [];
+
+        foreach (ObjectTypes::attachments($owner, $raw) as $attachment) {
+            $mime = $attachment->getAttribute('post_mime_type');
+
+            $items[] = is_string($mime) && str_starts_with(strtolower($mime), 'image/')
+                ? new Image($attachment)
+                : new File($attachment);
+        }
+
+        return new Gallery($items);
     }
 
     /**

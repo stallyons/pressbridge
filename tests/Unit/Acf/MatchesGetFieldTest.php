@@ -6,7 +6,12 @@ namespace Stallyons\PressBridge\Tests\Unit\Acf;
 
 use Illuminate\Support\Collection;
 use PHPUnit\Framework\AssertionFailedError;
+use Stallyons\PressBridge\Acf\Field\File;
+use Stallyons\PressBridge\Acf\Field\Gallery;
+use Stallyons\PressBridge\Acf\Field\Image;
 use Stallyons\PressBridge\Acf\Value\Group;
+use Stallyons\PressBridge\Model\Attachment;
+use Stallyons\PressBridge\Model\Meta\MetaCollection;
 use Stallyons\PressBridge\Model\Post;
 use Stallyons\PressBridge\Tests\Support\Acf\MatchesGetField;
 use Stallyons\PressBridge\Tests\TestCase;
@@ -115,6 +120,39 @@ class MatchesGetFieldTest extends TestCase
         $this->expectException(AssertionFailedError::class);
 
         $this->assertMatchesGetField('', (new Post)->newCollection());
+    }
+
+    /**
+     * A gallery is a container: an empty one matches get_field()'s "",
+     * false or null; a non-empty one compares by attachment IDs, in order.
+     */
+    public function test_gallery_counts_as_a_container(): void
+    {
+        $this->assertMatchesGetField(false, new Gallery);
+        $this->assertMatchesGetField('', new Gallery);
+        $this->assertMatchesGetField(null, new Gallery);
+
+        $gallery = new Gallery([new File(self::attachment(7)), new Image(self::attachment(5))]);
+        $this->assertMatchesGetField([7, 5], $gallery);
+
+        $this->expectException(AssertionFailedError::class);
+        $this->assertMatchesGetField([5, 7], $gallery);
+    }
+
+    public function test_non_empty_gallery_does_not_match_false(): void
+    {
+        $this->expectException(AssertionFailedError::class);
+
+        $this->assertMatchesGetField(false, new Gallery([new Image(self::attachment(5))]));
+    }
+
+    private static function attachment(int $id): Attachment
+    {
+        $attachment = new Attachment;
+        $attachment->setRawAttributes(['ID' => $id, 'post_type' => 'attachment'], true);
+        $attachment->setRelation('meta', new MetaCollection);
+
+        return $attachment;
     }
 
     public function test_scalar_empty_string_does_not_match_null(): void

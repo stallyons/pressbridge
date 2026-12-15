@@ -160,8 +160,8 @@ final class Types
     /**
      * The built-in casters: the scalar types here, the object types (image,
      * file, post_object, relationship, page_link, taxonomy, user) and groups
-     * from ObjectTypes, and the containers (repeater, flexible content) from
-     * ContainerTypes.
+     * from ObjectTypes, and the containers (repeater, flexible content,
+     * clone, gallery) from ContainerTypes.
      *
      * @return array<string, callable>
      */

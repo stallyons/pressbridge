@@ -46,7 +46,7 @@ To change references by hand instead, or to check what the command does, this is
 | Find | Replace with |
 |---|---|
 | `Corcel\Model\` | `Stallyons\PressBridge\Model\` |
-| `Corcel\Acf\` | `Stallyons\PressBridge\Acf\` (`AdvancedCustomFields`, `Field\Image`, `Field\File`, `Exception\MissingFieldNameException`) |
+| `Corcel\Acf\` | `Stallyons\PressBridge\Acf\` (`AdvancedCustomFields`, `Field\Image`, `Field\File`, `Field\Gallery`, `Exception\MissingFieldNameException`) |
 | `Corcel\WooCommerce\` | `Stallyons\PressBridge\WooCommerce\` |
 | `Corcel\Laravel\CorcelServiceProvider` | Delete the entry: `Stallyons\PressBridge\Laravel\PressBridgeServiceProvider` is auto-discovered |
 | `Corcel\Laravel\Auth\` | `Stallyons\PressBridge\Laravel\Auth\` |
@@ -62,7 +62,7 @@ To change references by hand instead, or to check what the command does, this is
 
 - **Without Laravel:** call `Stallyons\PressBridge\Compat\CorcelAliases::register()` once, after Composer's autoloader.
 - **Loaded when used:** each `Corcel\...` class is aliased the first time your code asks for it, not all at boot. `new \Corcel\Model\Post` is a `Stallyons\PressBridge\Model\Post`, and `get_class()` returns the PressBridge name.
-- **Traits:** Corcel 7+'s `Corcel\Concerns\Aliases`, `MetaFields`, `OrderScopes` and `Shortcodes` map to the same names under `Stallyons\PressBridge\Concerns\`. The trait names from before Corcel 7 map too: `Corcel\Traits\AliasesTrait` → `Concerns\Aliases`, `HasMetaFields` → `Concerns\MetaFields`, `OrderedTrait` → `Concerns\OrderScopes`, `ShortcodesTrait` → `Concerns\Shortcodes`. The ACF trait `Corcel\Concerns\AdvancedCustomFields` (formerly `Corcel\Traits\HasAcfFields`) maps to `Concerns\AdvancedCustomFields`. The `corcel/acf` classes PressBridge has map to the same names under `Acf\`: `Corcel\Acf\AdvancedCustomFields`, `Corcel\Acf\Field\Image`, `Corcel\Acf\Field\File` and `Corcel\Acf\Exception\MissingFieldNameException`.
+- **Traits:** Corcel 7+'s `Corcel\Concerns\Aliases`, `MetaFields`, `OrderScopes` and `Shortcodes` map to the same names under `Stallyons\PressBridge\Concerns\`. The trait names from before Corcel 7 map too: `Corcel\Traits\AliasesTrait` → `Concerns\Aliases`, `HasMetaFields` → `Concerns\MetaFields`, `OrderedTrait` → `Concerns\OrderScopes`, `ShortcodesTrait` → `Concerns\Shortcodes`. The ACF trait `Corcel\Concerns\AdvancedCustomFields` (formerly `Corcel\Traits\HasAcfFields`) maps to `Concerns\AdvancedCustomFields`. The `corcel/acf` classes PressBridge has map to the same names under `Acf\`: `Corcel\Acf\AdvancedCustomFields`, `Corcel\Acf\Field\Image`, `Corcel\Acf\Field\File`, `Corcel\Acf\Field\Gallery` and `Corcel\Acf\Exception\MissingFieldNameException`.
 - **Other names:** `Corcel\Model\Collection\MetaCollection` → `Model\Meta\MetaCollection`. `Corcel\Corcel` → `PressBridge` (`PressBridge::isLaravel()`, true in Laravel and Lumen).
 - **Not aliased yet:** change these references by hand for now:
   - `Corcel\Acf\FieldFactory` and the other `Corcel\Acf\Field\...` classes: PressBridge has no per-type field classes (values are cast by type; register your own types with `Acf::registerType()`), so code that builds fields by hand needs `$post->acf->...` instead;

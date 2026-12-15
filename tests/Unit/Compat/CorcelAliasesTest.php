@@ -12,6 +12,7 @@ use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use Stallyons\PressBridge\Acf\AdvancedCustomFields;
 use Stallyons\PressBridge\Acf\Exception\MissingFieldNameException;
 use Stallyons\PressBridge\Acf\Field\File;
+use Stallyons\PressBridge\Acf\Field\Gallery;
 use Stallyons\PressBridge\Acf\Field\Image;
 use Stallyons\PressBridge\Compat\CorcelAliases;
 use Stallyons\PressBridge\Concerns\AdvancedCustomFields as AdvancedCustomFieldsConcern;
@@ -65,6 +66,7 @@ class CorcelAliasesTest extends TestCase
             'acf reader by prefix' => ['Corcel\\Acf\\AdvancedCustomFields', AdvancedCustomFields::class],
             'acf image field' => ['Corcel\\Acf\\Field\\Image', Image::class],
             'acf file field' => ['Corcel\\Acf\\Field\\File', File::class],
+            'acf gallery field' => ['Corcel\\Acf\\Field\\Gallery', Gallery::class],
             'acf missing field name exception' => ['Corcel\\Acf\\Exception\\MissingFieldNameException', MissingFieldNameException::class],
             'leading backslash' => ['\\Corcel\\Model\\Post', Post::class],
         ];

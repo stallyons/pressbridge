@@ -155,9 +155,10 @@ final class ObjectTypes
      *
      * @param  class-string<TModel>  $class
      * @param  list<int>  $ids
+     * @param  list<string>  $with  relations to eager-load with the rows
      * @return Collection<int, TModel>
      */
-    private static function find(Model $owner, string $class, string $key, array $ids): Collection
+    private static function find(Model $owner, string $class, string $key, array $ids, array $with = []): Collection
     {
         $model = new $class;
         $model->setConnection($owner->getConnectionName());
@@ -172,7 +173,7 @@ final class ObjectTypes
 
         $found = [];
 
-        foreach ($model->newQuery()->whereIn($key, array_values(array_unique($ids)))->get() as $row) {
+        foreach ($model->newQuery()->with($with)->whereIn($key, array_values(array_unique($ids)))->get() as $row) {
             $id = self::id($row->getAttribute($key));
 
             if ($id !== null) {
@@ -189,6 +190,18 @@ final class ObjectTypes
         }
 
         return $model->newCollection($ordered);
+    }
+
+    /**
+     * The attachments a stored list of IDs points to, in stored order,
+     * missing IDs skipped, with their meta: two queries whatever the
+     * number, none when the list holds no ID.
+     *
+     * @return Collection<int, Attachment>
+     */
+    public static function attachments(Model $owner, mixed $raw): Collection
+    {
+        return self::find($owner, Attachment::class, 'ID', self::ids($raw), ['meta']);
     }
 
     private static function attachment(Model $owner, mixed $raw): ?Attachment
