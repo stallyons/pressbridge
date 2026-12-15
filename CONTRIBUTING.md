@@ -32,6 +32,32 @@ composer matrix down                    # stop and remove the database container
 - The databases run as the Compose project `pressbridge` (`tests/docker/compose.yml`), user `root`, password `root`, database `pressbridge`. Host ports: MySQL 8.4 on 13306, MySQL 5.7 on 13307, MariaDB 11 on 13308, MariaDB 10.11 on 13309.
 - A table of PASS/FAIL results is printed at the end; the command exits non-zero if any cell fails.
 
+### Performance and compatibility testing
+
+Two opt-in suites stay out of `composer test`.
+
+**Benchmarks** hold the common read paths to fixed budgets, counted on a real fixture database:
+
+| Check | Budget |
+|---|---|
+| 100 posts with `with('meta')` | at most 3 queries |
+| A menu tree | at most 4 queries cold, 2 warm |
+| WooCommerce orders with `withDetails()` | the same number of queries for one order as for all of them (HPOS and posts storage) |
+| Password checks through PressBridge | fails only when the median of 15 runs is over the plain PHP primitive by more than 25% and more than 2 ms |
+
+```bash
+PRESSBRIDGE_BENCHMARKS=1 PRESSBRIDGE_REQUIRE_DB=1 composer benchmarks
+```
+
+**Round-trip:** WordPress itself reads back the data PressBridge writes, on 4.4, 5.9, 6.8 and 7.1. PressBridge writes posts (with dates in a non-UTC site time zone), meta, a featured image, terms and their counts, a comment with meta, a password and an option; then WP-CLI, running real WordPress in its own Docker container, reads each one back and must see the same values, and must accept the password.
+
+```bash
+composer roundtrip 7.1                     # needs Docker; starts the database and the WP-CLI container
+composer roundtrip 7.1 -- --db=mysql:8.4   # another local database service
+```
+
+Benchmarks run on one CI cell; the round-trip runs as its own job (4.4, 5.9, 6.8, 7.1) on every push to `develop` and on manual runs.
+
 ## WordPress fixtures
 Integration tests run against real WordPress databases, not hand-written SQL. Each fixture in `tests/fixtures/wp/<label>/` is produced by installing that WordPress version in Docker, seeding a fixed dataset with WP-CLI, and dumping the database.
 
@@ -71,4 +97,4 @@ composer fixtures:build-all                  # rebuild every version, then every
 
 ## Maintainers
 - Faizan Afzal ([@thefaizan](https://github.com/thefaizan), faizan@stallyons.com), [STALLYONS TECHNOLOGIES](https://www.stallyons.com).
-- Time: about 3–4 hours a week. Issues get a first reply within 7 days, and pull requests a review within 14 days.
+- Issues get a first reply within 7 days, and pull requests a review within 14 days.
