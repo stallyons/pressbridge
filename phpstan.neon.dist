@@ -17,6 +17,7 @@ parameters:
         - tests/Integration/AllFixturesTest.php
         - tests/Integration/ProfileFixturesTest.php
         - tests/Integration/IntegrationTestCase.php
+        - tests/Integration/Acf/Pro/AcfProTestCase.php
         - tests/Benchmarks
         - tests/RoundTrip
     excludePaths:

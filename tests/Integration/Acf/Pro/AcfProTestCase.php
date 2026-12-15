@@ -9,7 +9,7 @@ use Stallyons\PressBridge\Acf\FieldDefinitions;
 use Stallyons\PressBridge\Database;
 use Stallyons\PressBridge\Model\Post;
 use Stallyons\PressBridge\Tests\Integration\IntegrationTestCase;
-use Stallyons\PressBridge\Tests\Support\Acf\GetFieldShape;
+use Stallyons\PressBridge\Tests\Support\Acf\MatchesGetField;
 
 /**
  * Base for tests on the acf-pro fixture (WordPress 7.1 with ACF Pro
@@ -18,6 +18,8 @@ use Stallyons\PressBridge\Tests\Support\Acf\GetFieldShape;
  */
 abstract class AcfProTestCase extends IntegrationTestCase
 {
+    use MatchesGetField;
+
     /** @var array<string, mixed> */
     private array $acfPro = [];
 
@@ -84,43 +86,5 @@ abstract class AcfProTestCase extends IntegrationTestCase
         $this->assertArrayHasKey('formatted', $fields[$field]);
 
         return $fields[$field]['formatted'];
-    }
-
-    /**
-     * Asserts that a PressBridge value has the content get_field() returned:
-     * GetFieldShape::of($actual) === $expected, except that an expected
-     * false or null matches an empty array, and an expected "" or false
-     * matches null (an empty sub-value). Keys and their order must match.
-     */
-    protected function assertMatchesGetField(mixed $expected, mixed $actual, string $path = ''): void
-    {
-        $this->assertShape($expected, GetFieldShape::of($actual), $path === '' ? '$' : $path);
-    }
-
-    private function assertShape(mixed $expected, mixed $actual, string $path): void
-    {
-        if (($expected === false || $expected === null) && $actual === []) {
-            $this->addToAssertionCount(1);
-
-            return;
-        }
-
-        if (($expected === '' || $expected === false) && $actual === null) {
-            $this->addToAssertionCount(1);
-
-            return;
-        }
-
-        if (is_array($expected) && is_array($actual)) {
-            $this->assertSame(array_keys($expected), array_keys($actual), "{$path}: keys");
-
-            foreach ($expected as $key => $value) {
-                $this->assertShape($value, $actual[$key], "{$path}.{$key}");
-            }
-
-            return;
-        }
-
-        $this->assertSame($expected, $actual, $path);
     }
 }
