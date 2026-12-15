@@ -1,6 +1,11 @@
+---
+title: Meta
+description: Read, write, cast, eager-load and query post, user, term and comment meta with PressBridge.
+---
+
 # Meta
 
-[Back to the docs index](../README.md)
+[Back to the docs index](../index.md)
 
 Read, write, cast and query post meta. Users, terms and comments use the same meta API.
 
@@ -44,7 +49,7 @@ Post::orderByMeta('priority', 'desc', 'NUMERIC')->orderByMeta('title'); // sever
 - `orderByMeta` puts posts with no row for the key, or whose value is NULL after the cast, last in both directions. An empty value under a numeric cast is 0, so it sorts first in ascending order. When a post has several rows for the key, the first one (lowest `meta_id`) is the one ordered on.
 
 - Posts with equal meta values have no fixed order. Add `->orderBy('ID')` as a tie-breaker when you paginate or chunk.
-- Casts are meant for reads. A bulk `update()` or `delete()` through `hasMeta(..., $cast)` puts the cast in the write's WHERE clause, and with MySQL strict mode a value that cannot be cast (an empty `''` price, say) raises an error instead of a warning. `Database::connect()` turns strict mode off, and the [connection in the quick start](../../README.md#quick-start) keeps `'strict' => false`. For bulk writes, `pluck('ID')` first, then `whereIn('ID', ...)->update(...)`.
+- Casts are meant for reads. A bulk `update()` or `delete()` through `hasMeta(..., $cast)` puts the cast in the write's WHERE clause, and with MySQL strict mode a value that cannot be cast (an empty `''` price, say) raises an error instead of a warning. `Database::connect()` turns strict mode off, and the [connection in the installation steps](../getting-started/installation.md#add-the-wordpress-connection) keeps `'strict' => false`. For bulk writes, `pluck('ID')` first, then `whereIn('ID', ...)->update(...)`.
 
 Notes:
 - Objects are never created from stored meta. Store arrays instead of objects.

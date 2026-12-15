@@ -20,13 +20,9 @@ class DocLinksTest extends TestCase
     public static function docs(): array
     {
         $root = self::root();
-        $files = array_merge(
-            [$root.'/README.md', $root.'/docs/README.md', $root.'/docs/moving-from-corcel.md'],
-            glob($root.'/docs/guide/*.md') ?: []
-        );
 
         $docs = [];
-        foreach ($files as $file) {
+        foreach (DocCoverageTest::docFiles() as $file) {
             if (is_file($file)) {
                 $docs[substr($file, strlen($root) + 1)] = [$file];
             }

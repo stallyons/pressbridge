@@ -1,6 +1,11 @@
+---
+title: Media
+description: Read featured images, attachments, image sizes and srcset, and serve uploads from a CDN with PressBridge.
+---
+
 # Media
 
-[Back to the docs index](../README.md)
+[Back to the docs index](../index.md)
 
 Featured images, attachments, image sizes and upload URLs.
 

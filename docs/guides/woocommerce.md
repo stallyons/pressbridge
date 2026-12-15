@@ -1,6 +1,11 @@
+---
+title: WooCommerce
+description: Read WooCommerce products, orders on HPOS or classic storage, items, coupons and customers with PressBridge.
+---
+
 # WooCommerce
 
-[Back to the docs index](../README.md)
+[Back to the docs index](../index.md)
 
 Products, orders (HPOS or classic storage), items, coupons and customers.
 
