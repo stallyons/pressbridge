@@ -416,6 +416,162 @@
             "min": "",
             "max": "",
             "button_label": ""
+        },
+        {
+            "key": "field_pbp_clone_grp",
+            "label": "PB pbp_clone_grp",
+            "name": "pbp_clone_grp",
+            "aria-label": "",
+            "type": "group",
+            "instructions": "",
+            "required": 0,
+            "conditional_logic": false,
+            "wrapper": {
+                "width": "",
+                "class": "",
+                "id": ""
+            },
+            "layout": "block",
+            "sub_fields": [
+                {
+                    "key": "field_pbp_clone_grp_title",
+                    "label": "PB title",
+                    "name": "title",
+                    "aria-label": "",
+                    "type": "text",
+                    "instructions": "",
+                    "required": 0,
+                    "conditional_logic": false,
+                    "wrapper": {
+                        "width": "",
+                        "class": "",
+                        "id": ""
+                    },
+                    "default_value": "",
+                    "maxlength": "",
+                    "placeholder": "",
+                    "prepend": "",
+                    "append": ""
+                },
+                {
+                    "key": "field_pbp_clone_grp_gs_field_pbp_c_text",
+                    "label": "PB c_text",
+                    "name": "c_text",
+                    "aria-label": "",
+                    "type": "text",
+                    "instructions": "",
+                    "required": 0,
+                    "conditional_logic": false,
+                    "wrapper": {
+                        "width": "",
+                        "class": "",
+                        "id": ""
+                    },
+                    "default_value": "",
+                    "maxlength": "",
+                    "placeholder": "",
+                    "prepend": "",
+                    "append": "",
+                    "_clone": "field_pbp_clone_grp_gs",
+                    "__key": "field_pbp_c_text",
+                    "__name": "c_text",
+                    "__label": "PB c_text"
+                },
+                {
+                    "key": "field_pbp_clone_grp_gs_field_pbp_c_num",
+                    "label": "PB c_num",
+                    "name": "c_num",
+                    "aria-label": "",
+                    "type": "number",
+                    "instructions": "",
+                    "required": 0,
+                    "conditional_logic": false,
+                    "wrapper": {
+                        "width": "",
+                        "class": "",
+                        "id": ""
+                    },
+                    "default_value": "",
+                    "min": "",
+                    "max": "",
+                    "step": "",
+                    "placeholder": "",
+                    "prepend": "",
+                    "append": "",
+                    "_clone": "field_pbp_clone_grp_gs",
+                    "__key": "field_pbp_c_num",
+                    "__name": "c_num",
+                    "__label": "PB c_num"
+                }
+            ]
+        },
+        {
+            "key": "field_pbp_clone_grp_pfx",
+            "label": "PB pbp_clone_grp_pfx",
+            "name": "pbp_clone_grp_pfx",
+            "aria-label": "",
+            "type": "group",
+            "instructions": "",
+            "required": 0,
+            "conditional_logic": false,
+            "wrapper": {
+                "width": "",
+                "class": "",
+                "id": ""
+            },
+            "layout": "block",
+            "sub_fields": [
+                {
+                    "key": "field_pbp_clone_grp_pfx_gp_field_pbp_c_text",
+                    "label": "PB gp PB c_text",
+                    "name": "gp_c_text",
+                    "aria-label": "",
+                    "type": "text",
+                    "instructions": "",
+                    "required": 0,
+                    "conditional_logic": false,
+                    "wrapper": {
+                        "width": "",
+                        "class": "",
+                        "id": ""
+                    },
+                    "default_value": "",
+                    "maxlength": "",
+                    "placeholder": "",
+                    "prepend": "",
+                    "append": "",
+                    "_clone": "field_pbp_clone_grp_pfx_gp",
+                    "__key": "field_pbp_c_text",
+                    "__name": "c_text",
+                    "__label": "PB c_text"
+                },
+                {
+                    "key": "field_pbp_clone_grp_pfx_gp_field_pbp_c_num",
+                    "label": "PB gp PB c_num",
+                    "name": "gp_c_num",
+                    "aria-label": "",
+                    "type": "number",
+                    "instructions": "",
+                    "required": 0,
+                    "conditional_logic": false,
+                    "wrapper": {
+                        "width": "",
+                        "class": "",
+                        "id": ""
+                    },
+                    "default_value": "",
+                    "min": "",
+                    "max": "",
+                    "step": "",
+                    "placeholder": "",
+                    "prepend": "",
+                    "append": "",
+                    "_clone": "field_pbp_clone_grp_pfx_gp",
+                    "__key": "field_pbp_c_num",
+                    "__name": "c_num",
+                    "__label": "PB c_num"
+                }
+            ]
         }
     ],
     "location": [

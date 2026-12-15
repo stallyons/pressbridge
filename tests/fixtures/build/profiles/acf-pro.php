@@ -230,6 +230,13 @@ if ($pb_mode === 'seed') {
                 $pb_flexible('clone_flex', 'pbp_clone_flex', 'clone_flex_', [
                     'cl' => [$pb_clone('clone_flex_cl_lc', 'lc', ['group_pbp_clone_src'], 'seamless', 0)],
                 ]),
+                $pb_field('clone_grp', 'pbp_clone_grp', 'group', ['layout' => 'block', 'sub_fields' => [
+                    $pb_text_field('clone_grp_title', 'title'),
+                    $pb_clone('clone_grp_gs', 'gs', ['group_pbp_clone_src'], 'seamless', 0),
+                ]]),
+                $pb_field('clone_grp_pfx', 'pbp_clone_grp_pfx', 'group', ['layout' => 'block', 'sub_fields' => [
+                    $pb_clone('clone_grp_pfx_gp', 'gp', ['group_pbp_clone_src'], 'seamless', 1),
+                ]]),
             ],
         ],
         [
@@ -536,6 +543,11 @@ if ($pb_mode === 'seed') {
     $pb_set('field_pbp_clone_flex', [
         $pb_clone_into(['acf_fc_layout' => 'cl'], $pb_cl['sub_fields'], 'field_pbp_clone_flex_cl_lc', ['field_pbp_c_text' => 'PB lc0', 'field_pbp_c_num' => 3]),
     ], $pb_clone_post);
+    // Seamless clones inside a group, without and with a prefix.
+    $pb_grp_def = $pb_runtime('field_pbp_clone_grp');
+    $pb_set('field_pbp_clone_grp', $pb_clone_into(['field_pbp_clone_grp_title' => 'PB grp title'], $pb_grp_def['sub_fields'], 'field_pbp_clone_grp_gs', ['field_pbp_c_text' => 'PB gs', 'field_pbp_c_num' => 6]), $pb_clone_post);
+    $pb_grp_pfx_def = $pb_runtime('field_pbp_clone_grp_pfx');
+    $pb_set('field_pbp_clone_grp_pfx', $pb_clone_into([], $pb_grp_pfx_def['sub_fields'], 'field_pbp_clone_grp_pfx_gp', ['field_pbp_c_text' => 'PB gp', 'field_pbp_c_num' => 7]), $pb_clone_post);
     $pb_expect('post', $pb_clone_post, [
         'c_text' => 'PB seo text',
         'c_num' => 4,

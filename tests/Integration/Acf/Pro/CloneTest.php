@@ -76,6 +76,25 @@ class CloneTest extends AcfProTestCase
     }
 
     /**
+     * A seamless clone inside a group: its fields sit in the group, keyed
+     * by source name without a prefix and by `{clone}_{source}` with one.
+     *
+     * @group TC-128
+     */
+    #[Group('TC-128')]
+    public function test_seamless_clones_in_groups_match_get_field(): void
+    {
+        $acf = $this->post('pbp-clone')->acf;
+
+        foreach (['pbp_clone_grp', 'pbp_clone_grp_pfx'] as $field) {
+            $this->assertMatchesGetField($this->expected('posts', 'pbp-clone', $field), $acf->{$field}, $field);
+        }
+
+        $this->assertSame(['title' => 'PB grp title', 'c_text' => 'PB gs', 'c_num' => 6], $acf->pbp_clone_grp->toArray());
+        $this->assertSame(['gp_c_text' => 'PB gp', 'gp_c_num' => 7], $acf->pbp_clone_grp_pfx->toArray());
+    }
+
+    /**
      * Two clones without a prefix write the same row: both read the last save.
      *
      * @group TC-127
@@ -102,7 +121,7 @@ class CloneTest extends AcfProTestCase
     #[Group('TC-130')]
     public function test_same_values_from_expanded_and_unexpanded_json(): void
     {
-        $fields = ['pbp_rows', 'pbp_card', 'pbp_clone_flex'];
+        $fields = ['pbp_rows', 'pbp_card', 'pbp_clone_flex', 'pbp_seo', 'pbp_seo_pfx', 'pbp_clone_grp', 'pbp_clone_grp_pfx'];
         $database = $this->read($fields);
 
         FieldDefinitions::ignoreDatabaseFor((new Post)->getConnectionName());
@@ -124,6 +143,8 @@ class CloneTest extends AcfProTestCase
         $this->assertSame($database, $expanded, 'expanded JSON');
         $this->assertSame($database, $unexpanded, 'unexpanded JSON');
         $this->assertSame(['c_text' => 'PB card', 'c_num' => '5'], $database['pbp_card']);
+        $this->assertSame(['c_text' => 'PB seo text', 'c_num' => '4'], $database['pbp_seo']);
+        $this->assertSame(['c_text' => 'PB seo pfx'], $database['pbp_seo_pfx']);
         $this->assertMatchesGetField($this->expected('posts', 'pbp-clone', 'pbp_rows'), $database['pbp_rows']);
     }
 
