@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Stallyons\PressBridge\Acf\Field\File;
 use Stallyons\PressBridge\Acf\Field\Image;
+use Stallyons\PressBridge\Acf\Support\Prefetch;
 use Stallyons\PressBridge\Acf\Value\Group;
 use Stallyons\PressBridge\Model as PressBridgeModel;
 use Stallyons\PressBridge\Model\Attachment;
@@ -24,6 +25,8 @@ use Stallyons\PressBridge\Support\SiteOptions;
  * filtered by status: one query per field value for the targets, plus one
  * for the attachment's meta on an image or file, and the home option on a
  * page link. Lists keep the stored order and skip IDs that no longer exist.
+ * Within a container value, the targets of all its rows are loaded first
+ * (see Prefetch) and the casters read them from there.
  *
  * @internal
  */
@@ -37,6 +40,43 @@ final class ObjectTypes
      * of SQLite (32,766) and MySQL / MariaDB (65,535).
      */
     private const CHUNK = 1000;
+
+    /** The class each built-in object type reads its targets as. */
+    private const TARGETS = [
+        'image' => Attachment::class,
+        'file' => Attachment::class,
+        'gallery' => Attachment::class,
+        'post_object' => Post::class,
+        'relationship' => Post::class,
+        'page_link' => Post::class,
+        'taxonomy' => Term::class,
+        'user' => User::class,
+    ];
+
+    /** The types that hold one target, never a list. */
+    private const SINGLE = ['image', 'file'];
+
+    /**
+     * The target class and IDs a stored value of a built-in object type
+     * points at (the IDs its caster would look up), or null for any other
+     * type.
+     *
+     * @return array{class-string<PressBridgeModel>, list<int>}|null
+     */
+    public static function targets(string $type, mixed $raw): ?array
+    {
+        $class = self::TARGETS[$type] ?? null;
+
+        if ($class === null || ! Types::isBuiltIn($type)) {
+            return null;
+        }
+
+        if (in_array($type, self::SINGLE, true) && is_array($raw)) {
+            return [$class, []];
+        }
+
+        return [$class, self::ids($raw)];
+    }
 
     /**
      * @return array<string, callable>
@@ -157,6 +197,9 @@ final class ObjectTypes
      * The rows with these IDs, in the given order; missing IDs are skipped.
      * Read on the owner's connection and table prefix, with no status filter,
      * CHUNK distinct IDs per query (plus one query per relation in $with).
+     * Rows the current prefetch holds for the owner's connection and prefix
+     * (with the $with relations loaded) are taken from it, and IDs it knows
+     * to be missing are not queried.
      *
      * @template TModel of PressBridgeModel
      *
@@ -167,31 +210,28 @@ final class ObjectTypes
      */
     private static function find(Model $owner, string $class, string $key, array $ids, array $with = []): Collection
     {
-        $model = new $class;
-        $model->setConnection($owner->getConnectionName());
-
-        if ($owner instanceof PressBridgeModel) {
-            $model->setTablePrefix($owner->getTablePrefix());
-        }
+        $model = self::target($owner, $class);
 
         if ($ids === []) {
             return $model->newCollection();
         }
 
         $found = [];
+        $unknown = [];
+        $prefetch = Prefetch::current();
+        $prefetch = $prefetch !== null && $prefetch->serves($owner) ? $prefetch : null;
 
-        // Chunked so a huge stored list stays under the drivers' bound
-        // parameter limits; each chunk eager-loads its own relations.
-        foreach (array_chunk(array_values(array_unique($ids)), self::CHUNK) as $chunk) {
-            foreach ($model->newQuery()->with($with)->whereIn($key, $chunk)->get() as $row) {
-                $id = self::id($row->getAttribute($key));
+        foreach (array_values(array_unique($ids)) as $id) {
+            $hit = $prefetch?->lookup($class, $id);
 
-                if ($id !== null) {
-                    $found[$id] = $row;
-                }
+            if ($hit instanceof $class && self::loaded($hit, $with)) {
+                $found[$id] = $hit;
+            } elseif ($hit !== false) {
+                $unknown[] = $id;
             }
         }
 
+        $found += self::byId($owner, $class, $key, $unknown, $with);
         $ordered = [];
 
         foreach ($ids as $id) {
@@ -201,6 +241,75 @@ final class ObjectTypes
         }
 
         return $model->newCollection($ordered);
+    }
+
+    /**
+     * The rows with these distinct IDs, keyed by ID; missing IDs are left
+     * out. Read on the owner's connection and table prefix, with no status
+     * filter, CHUNK IDs per query (plus one query per relation in $with);
+     * no query when there are no IDs.
+     *
+     * @template TModel of PressBridgeModel
+     *
+     * @param  class-string<TModel>  $class
+     * @param  list<int>  $ids
+     * @param  list<string>  $with  relations to eager-load with the rows
+     * @return array<int, TModel>
+     */
+    public static function byId(Model $owner, string $class, string $key, array $ids, array $with = []): array
+    {
+        $model = self::target($owner, $class);
+        $found = [];
+
+        // Chunked so a huge stored list stays under the drivers' bound
+        // parameter limits; each chunk eager-loads its own relations.
+        foreach (array_chunk($ids, self::CHUNK) as $chunk) {
+            foreach ($model->newQuery()->with($with)->whereIn($key, $chunk)->get() as $row) {
+                $id = self::id($row->getAttribute($key));
+
+                if ($id !== null) {
+                    $found[$id] = $row;
+                }
+            }
+        }
+
+        return $found;
+    }
+
+    /**
+     * A model of the class on the owner's connection and table prefix.
+     *
+     * @template TModel of PressBridgeModel
+     *
+     * @param  class-string<TModel>  $class
+     * @return TModel
+     */
+    private static function target(Model $owner, string $class): PressBridgeModel
+    {
+        $model = new $class;
+        $model->setConnection($owner->getConnectionName());
+
+        if ($owner instanceof PressBridgeModel) {
+            $model->setTablePrefix($owner->getTablePrefix());
+        }
+
+        return $model;
+    }
+
+    /**
+     * Whether every relation in $with is loaded on the model.
+     *
+     * @param  list<string>  $with
+     */
+    private static function loaded(Model $model, array $with): bool
+    {
+        foreach ($with as $relation) {
+            if (! $model->relationLoaded($relation)) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**

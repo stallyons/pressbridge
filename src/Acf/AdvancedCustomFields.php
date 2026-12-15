@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Model;
 use Stallyons\PressBridge\Acf\Exception\MissingFieldNameException;
 use Stallyons\PressBridge\Acf\Store\MetaStore;
 use Stallyons\PressBridge\Acf\Store\ValueStore;
+use Stallyons\PressBridge\Acf\Support\Prefetch;
 use Stallyons\PressBridge\Model as PressBridgeModel;
 
 /**
@@ -26,7 +27,10 @@ use Stallyons\PressBridge\Model as PressBridgeModel;
  * Corcel's aliases (`img`, `boolean`, `post`, `term`, `editor`, `embed`).
  *
  * The meta rows come from the model's meta relation: eager-load it
- * (`Post::with('meta')`) and reading fields runs no meta queries.
+ * (`Post::with('meta')`) and reading fields runs no meta queries. Reading a
+ * container (group, repeater, flexible content, clone) loads the objects its
+ * rows point at once per type (attachments, posts, terms, users), not once
+ * per row.
  */
 class AdvancedCustomFields
 {
@@ -130,7 +134,7 @@ class AdvancedCustomFields
                 $field = ContainerTypes::readAs(['type' => $type] + ($this->definition($name) ?? []), $name);
             }
 
-            return Types::cast($type, $this->raw($name), $field, $this->owner, $this);
+            return $this->cast($type, $this->raw($name), $field);
         }
 
         $key = $this->reference($name);
@@ -153,7 +157,29 @@ class AdvancedCustomFields
             $field = ContainerTypes::readAs($field, $name);
         }
 
-        return Types::cast($fieldType, $raw, $field, $this->owner, $this);
+        return $this->cast($fieldType, $raw, $field);
+    }
+
+    /**
+     * The value cast as $type. A built-in container is built within a
+     * prefetch of the objects its rows point at, so they are read once per
+     * type for the whole value.
+     *
+     * @param  array<array-key, mixed>|null  $field
+     */
+    private function cast(string $type, mixed $raw, ?array $field): mixed
+    {
+        $name = $field['name'] ?? null;
+
+        if (! $this->owner instanceof PressBridgeModel || ! is_string($name) || ! ContainerTypes::isNamed($type) || ! Types::isBuiltIn($type)) {
+            return Types::cast($type, $raw, $field, $this->owner, $this);
+        }
+
+        $prefetch = Prefetch::for($this->owner);
+        ContainerTypes::collectIds(['type' => $type] + $field, $name, $this, $prefetch);
+        $prefetch->load($this->owner);
+
+        return Prefetch::within($prefetch, fn (): mixed => Types::cast($type, $raw, $field, $this->owner, $this));
     }
 
     /**

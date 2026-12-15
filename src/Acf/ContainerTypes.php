@@ -9,6 +9,7 @@ use Illuminate\Support\Collection;
 use Stallyons\PressBridge\Acf\Field\File;
 use Stallyons\PressBridge\Acf\Field\Gallery;
 use Stallyons\PressBridge\Acf\Field\Image;
+use Stallyons\PressBridge\Acf\Support\Prefetch;
 use Stallyons\PressBridge\Acf\Value\Deferred;
 use Stallyons\PressBridge\Acf\Value\Group;
 use Stallyons\PressBridge\Acf\Value\Layout;
@@ -88,6 +89,159 @@ final class ContainerTypes
             ),
             'gallery' => static fn (mixed $raw, ?array $field, Model $owner): Gallery => self::gallery($raw, $owner),
         ];
+    }
+
+    /**
+     * Queues in $into the object targets (attachments, posts, terms, users)
+     * that casting this container value builds now: in its rows, layouts
+     * and group sub-fields at any depth, and in the fields of the clones
+     * it splices in. Reads the stored values only; builds nothing.
+     *
+     * What a clone defers (a container among its source fields, built when
+     * it is read) is left out: it is built after this read, and its
+     * targets are looked up then. The walk has its own depth limit and
+     * clone budget, so it never does more than the cast would.
+     *
+     * @param  array<array-key, mixed>  $definition  the container's definition as read by $storageName
+     */
+    public static function collectIds(array $definition, string $storageName, AdvancedCustomFields $reader, Prefetch $into): void
+    {
+        $path = $definition[self::PATH] ?? null;
+        $budget = new ExpansionBudget(self::MAX_EXPANSIONS + $reader->store()->size());
+
+        self::collectValue($definition, $storageName, is_string($path) ? $path : '', $reader, $into, $budget, 0);
+    }
+
+    /**
+     * @param  array<array-key, mixed>  $definition
+     */
+    private static function collectValue(array $definition, string $storageName, string $parentPath, AdvancedCustomFields $reader, Prefetch $into, ExpansionBudget $budget, int $depth): void
+    {
+        $type = $definition['type'] ?? null;
+
+        if (! is_string($type) || ! Types::isBuiltIn($type)) {
+            return;
+        }
+
+        $targets = ObjectTypes::targets($type, $reader->raw($storageName));
+
+        if ($targets !== null) {
+            $into->add($targets[0], $targets[1]);
+
+            return;
+        }
+
+        if (! self::isNamed($type) || $depth >= self::MAX_DEPTH) {
+            return;
+        }
+
+        if ($type === 'clone') {
+            self::collectClone($definition, $storageName, $parentPath, $reader, $into, $budget, $depth + 1);
+
+            return;
+        }
+
+        foreach (self::rowPaths($type, $definition, $storageName, $reader) as [$rowPath, $subFields]) {
+            self::collectRow($subFields, $rowPath, $reader, $into, $budget, $depth + 1);
+        }
+    }
+
+    /**
+     * The rows a group, repeater or flexible value builds from its
+     * definition, as [row path, sub-fields] pairs.
+     *
+     * @param  array<array-key, mixed>  $definition
+     * @return list<array{string, array<array-key, mixed>}>
+     */
+    private static function rowPaths(string $type, array $definition, string $name, AdvancedCustomFields $reader): array
+    {
+        if ($type === 'group') {
+            return is_array($definition['sub_fields'] ?? null) ? [[$name.'_', $definition['sub_fields']]] : [];
+        }
+
+        $rows = [];
+
+        if ($type === 'repeater' && is_array($definition['sub_fields'] ?? null)) {
+            $count = self::rowCount($reader->raw($name), $reader);
+
+            for ($i = 0; $i < $count; $i++) {
+                $rows[] = ["{$name}_{$i}_", $definition['sub_fields']];
+            }
+        }
+
+        if ($type === 'flexible_content' && is_array($definition['layouts'] ?? null)) {
+            $hidden = self::hiddenRows($reader->raw('_'.$name.'_layout_meta'));
+
+            foreach (array_diff_key(self::layoutList($reader->raw($name)), $hidden) as $i => $layoutName) {
+                $subFields = self::layoutSubFields($definition['layouts'], $layoutName);
+
+                if ($subFields !== null) {
+                    $rows[] = ["{$name}_{$i}_", $subFields];
+                }
+            }
+        }
+
+        return $rows;
+    }
+
+    /**
+     * The targets of one row's sub-fields, as rowValues() reads them.
+     *
+     * @param  array<array-key, mixed>  $subFields
+     */
+    private static function collectRow(array $subFields, string $rowPath, AdvancedCustomFields $reader, Prefetch $into, ExpansionBudget $budget, int $depth): void
+    {
+        foreach ($subFields as $sub) {
+            $name = is_array($sub) ? ($sub['name'] ?? null) : null;
+
+            if (! is_array($sub) || ! is_string($name) || $name === '') {
+                continue;
+            }
+
+            if (self::isSeamless($sub)) {
+                self::collectClone($sub, $rowPath.$name, $rowPath, $reader, $into, $budget, $depth);
+
+                continue;
+            }
+
+            self::collectValue($reader->definition($rowPath.$name) ?? $sub, $rowPath.$name, $rowPath, $reader, $into, $budget, $depth);
+        }
+    }
+
+    /**
+     * The targets of a clone's fields that cloneValues() builds at once:
+     * its object source fields (by the source's type) and the seamless
+     * clones it splices in. Each clone reached through another clone
+     * spends from $budget.
+     *
+     * @param  array<array-key, mixed>  $clone
+     */
+    private static function collectClone(array $clone, string $storageName, string $path, AdvancedCustomFields $reader, Prefetch $into, ExpansionBudget $budget, int $depth): void
+    {
+        if ($depth >= self::MAX_DEPTH || self::isCycle($clone) || (self::chain($clone) !== [] && ! $budget->spend())) {
+            return;
+        }
+
+        $prefixed = self::prefixesNames($clone, $storageName, $path);
+        $base = $prefixed ? $storageName.'_' : $path;
+        $key = $clone['key'] ?? null;
+        $chain = array_merge(self::chain($clone), [is_string($key) ? $key : '']);
+
+        foreach (self::cloneSources($clone, $storageName, $path, $prefixed, $reader->owner()) as [$name, $source]) {
+            $type = $source['type'] ?? null;
+
+            if (self::isSeamless($source)) {
+                if (! isset($source[FieldDefinitions::CLONE_CHAIN])) {
+                    $source[FieldDefinitions::CLONE_CHAIN] = $chain;
+                }
+
+                self::collectClone($source, $base.$name, $base, $reader, $into, $budget, $depth + 1);
+            } elseif (is_string($type) && ObjectTypes::targets($type, null) !== null) {
+                // Only object sources touch the store here: a clone of
+                // many plain fields costs the walk no reads.
+                self::collectValue($reader->definition($base.$name) ?? $source, $base.$name, $base, $reader, $into, $budget, $depth);
+            }
+        }
     }
 
     /**
