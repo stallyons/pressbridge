@@ -11,11 +11,13 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use Stallyons\PressBridge\Database;
 use Stallyons\PressBridge\Model\Post;
+use Stallyons\PressBridge\Support\AcfKeyPattern;
 use Stallyons\PressBridge\Tests\Support\WordPressSchema;
 use Stallyons\PressBridge\Tests\TestCase;
 
 /**
- * whereAcf() on SQLite: serialized lists hold IDs as strings or integers.
+ * whereAcf() on SQLite: serialized lists hold IDs as strings or integers,
+ * and a * in the name stands for a repeater row index.
  */
 class WhereAcfTest extends TestCase
 {
@@ -174,5 +176,120 @@ class WhereAcfTest extends TestCase
     public static function containsSpellings(): array
     {
         return ['lower' => ['contains'], 'upper with spaces' => [' CONTAINS ']];
+    }
+
+    /**
+     * @group TC-135
+     */
+    #[Group('TC-135')]
+    public function test_regex_and_glob_patterns(): void
+    {
+        $this->assertSame('^team_[0-9]+_name$', AcfKeyPattern::regex('team_*_name'));
+        $this->assertSame('^a\\.b_[0-9]+_c$', AcfKeyPattern::regex('a.b_*_c'));
+        $this->assertSame('team_[0-9]*_name', AcfKeyPattern::glob('team_*_name'));
+        $this->assertSame('a[[]1[]]_[0-9]*', AcfKeyPattern::glob('a[1]_*'));
+
+        // Every other ERE metacharacter is taken literally.
+        $this->assertSame('^\\.\\[\\]\\(\\)\\^\\$\\|\\?\\+\\{\\}\\\\-_[0-9]+$', AcfKeyPattern::regex('.[]()^$|?+{}\\-_*'));
+        $this->assertSame('x[?]%_[0-9]*_[0-9]*', AcfKeyPattern::glob('x?%_*_*'));
+
+        $this->assertTrue(AcfKeyPattern::has('team_*_name'));
+        $this->assertFalse(AcfKeyPattern::has('team_0_name'));
+    }
+
+    /**
+     * @group TC-135
+     */
+    #[Group('TC-135')]
+    public function test_sqlite_wildcard_query(): void
+    {
+        $this->seedTeams();
+
+        $this->assertSame([5], $this->wildcardIds('team_*_name', 'PB Ann'));
+        $this->assertSame([5, 6], $this->wildcardIds('team_*_name', 'like', 'PB %'));
+        $this->assertSame([6], $this->wildcardIds('team_*_name', '!=', 'PB Ann'));
+        $this->assertSame([5, 6], $this->wildcardIds('team_*_name', 'EXISTS', null));
+        $this->assertSame([1, 2, 3, 4, 7, 8], $this->wildcardIds('team_*_name', 'NOT EXISTS', null));
+        $this->assertSame([6], $this->wildcardIds('team_*_skills_*_label', 'PB S3'));
+        $this->assertSame([5], $this->wildcardIds('team_*_links', 'contains', 42));
+        $this->assertSame([8], $this->wildcardIds('a[1]_*', 'PB Bracket'));
+    }
+
+    /**
+     * The key part of a wildcard name is a literal: % and _ are no LIKE
+     * wildcards there.
+     *
+     * @group TC-135
+     */
+    #[Group('TC-135')]
+    public function test_wildcard_name_parts_are_literal(): void
+    {
+        $this->seedTeams();
+
+        $this->assertSame([], $this->wildcardIds('team%*_name', 'PB Ann'));
+        $this->assertSame([], $this->wildcardIds('t_am_*_name', 'PB Ann'));
+    }
+
+    /**
+     * @group TC-135
+     */
+    #[Group('TC-135')]
+    public function test_wildcard_on_other_drivers_throws(): void
+    {
+        Database::reset();
+        Database::connect(['driver' => 'pgsql', 'database' => 'none', 'host' => '127.0.0.1']);
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('pgsql');
+
+        Post::whereAcf('team_*_name', 'PB Ann')->toSql();
+    }
+
+    /**
+     * @group TC-135
+     */
+    #[Group('TC-135')]
+    public function test_names_without_wildcard_are_unchanged(): void
+    {
+        $this->seedTeams();
+
+        $this->assertSame([5], $this->wildcardIds('team_0_name', 'PB Ann'));
+        $this->assertSame([], $this->wildcardIds('team_[0-9]_name', 'PB Ann'));
+        $this->assertSame([1, 3], $this->ids(42));
+    }
+
+    private function seedTeams(): void
+    {
+        for ($id = 5; $id <= 8; $id++) {
+            $this->db()->table('posts')->insert(['ID' => $id, 'post_title' => "Post $id", 'post_type' => 'post']);
+        }
+
+        $rows = [
+            [5, 'team_0_name', 'PB Ann'],
+            [5, 'team_0_links', 'a:1:{i:0;s:2:"42";}'],
+            [6, 'team_1_name', 'PB Cy'],
+            [6, 'team_1_skills_0_label', 'PB S3'],
+            [7, 'teamX0_name', 'PB Ann'],
+            [7, 'team__name', 'PB Ann'],
+            [7, 'team_0_skills_label', 'PB S3'],
+            [8, 'a[1]_0', 'PB Bracket'],
+            [8, 'a1_0', 'PB Bracket'],
+        ];
+
+        foreach ($rows as [$postId, $key, $value]) {
+            $this->db()->table('postmeta')->insert(['post_id' => $postId, 'meta_key' => $key, 'meta_value' => $value]);
+        }
+    }
+
+    /**
+     * @return list<int>
+     */
+    private function wildcardIds(string $name, mixed $operatorOrValue, mixed $value = null): array
+    {
+        $query = func_num_args() < 3 ? Post::whereAcf($name, $operatorOrValue) : Post::whereAcf($name, $operatorOrValue, $value);
+        $ids = $query->pluck('ID')->map(fn ($id): int => (int) $id)->all();
+        sort($ids);
+
+        return $ids;
     }
 }

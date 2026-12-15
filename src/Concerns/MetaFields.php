@@ -20,6 +20,7 @@ use RuntimeException;
 use Stallyons\PressBridge\Model\Meta\Meta;
 use Stallyons\PressBridge\Model\Meta\MetaCollection;
 use Stallyons\PressBridge\Model\Meta\MetaRelation;
+use Stallyons\PressBridge\Support\AcfKeyPattern;
 use Stallyons\PressBridge\Support\MetaQuery;
 use Stallyons\PressBridge\Support\Serialization;
 use WeakMap;
@@ -371,31 +372,10 @@ trait MetaFields
 
         foreach ($conditions as [$key, $op, $operand, $like]) {
             $key = $like ? $key : $this->queryMetaKey($key);
-            $test = function (Builder $related) use ($key, $op, $operand, $cast, $like): void {
-                $likeKey = $like && str_contains($key, '%');
+            $likeKey = $like && str_contains($key, '%');
+            $test = $this->metaTest(static function (Builder $related) use ($key, $likeKey): void {
                 $related->where($related->qualifyColumn('meta_key'), $likeKey ? 'like' : '=', $key);
-
-                if ($op === 'EXISTS' || $op === 'NOT EXISTS') {
-                    return;
-                }
-
-                $column = MetaQuery::castExpression(
-                    $related->getQuery()->getGrammar(),
-                    $this->metaDriverName($related),
-                    $related->qualifyColumn('meta_value'),
-                    $cast,
-                );
-
-                match ($op) {
-                    'IN' => $related->whereIn($column, $operand),
-                    'NOT IN' => $related->whereNotIn($column, $operand),
-                    'BETWEEN' => $related->whereBetween($column, $operand),
-                    'NOT BETWEEN' => $related->whereNotBetween($column, $operand),
-                    'LIKE' => $related->where($column, 'like', $operand),
-                    'NOT LIKE' => $related->where($column, 'not like', $operand),
-                    default => $related->where($column, $op, $operand),
-                };
-            };
+            }, $op, $operand, $cast);
 
             if ($op === 'NOT EXISTS') {
                 $query->whereDoesntHave('meta', $test);
@@ -403,6 +383,63 @@ trait MetaFields
                 $query->whereHas('meta', $test);
             }
         }
+    }
+
+    /**
+     * hasMeta() for one ACF key pattern: a * in $pattern stands for a row
+     * index (see AcfKeyPattern), every other character is literal. No meta
+     * alias and no cast. Used by whereAcf().
+     *
+     * @internal
+     *
+     * @param  Builder<static>  $query
+     */
+    public function scopeHasMetaPattern(Builder $query, string $pattern, mixed $value = null, string $operator = '='): void
+    {
+        [$op, $operand] = $this->metaCondition(MetaQuery::operator($operator), $value, null);
+        $test = $this->metaTest(static function (Builder $related) use ($pattern): void {
+            AcfKeyPattern::apply($related, $related->qualifyColumn('meta_key'), $pattern);
+        }, $op, $operand, null);
+
+        if ($op === 'NOT EXISTS') {
+            $query->whereDoesntHave('meta', $test);
+        } else {
+            $query->whereHas('meta', $test);
+        }
+    }
+
+    /**
+     * The whereHas() constraint of one meta condition: $matchKey restricts
+     * the meta key, then the value test of $op runs on the (cast) value.
+     *
+     * @param  callable(Builder<Meta>): void  $matchKey
+     */
+    private function metaTest(callable $matchKey, string $op, mixed $operand, ?string $cast): Closure
+    {
+        return function (Builder $related) use ($matchKey, $op, $operand, $cast): void {
+            $matchKey($related);
+
+            if ($op === 'EXISTS' || $op === 'NOT EXISTS') {
+                return;
+            }
+
+            $column = MetaQuery::castExpression(
+                $related->getQuery()->getGrammar(),
+                $this->metaDriverName($related),
+                $related->qualifyColumn('meta_value'),
+                $cast,
+            );
+
+            match ($op) {
+                'IN' => $related->whereIn($column, $operand),
+                'NOT IN' => $related->whereNotIn($column, $operand),
+                'BETWEEN' => $related->whereBetween($column, $operand),
+                'NOT BETWEEN' => $related->whereNotBetween($column, $operand),
+                'LIKE' => $related->where($column, 'like', $operand),
+                'NOT LIKE' => $related->where($column, 'not like', $operand),
+                default => $related->where($column, $op, $operand),
+            };
+        };
     }
 
     /**

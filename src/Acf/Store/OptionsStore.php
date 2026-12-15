@@ -7,6 +7,7 @@ namespace Stallyons\PressBridge\Acf\Store;
 use InvalidArgumentException;
 use Stallyons\PressBridge\Acf\Support\FieldKey;
 use Stallyons\PressBridge\Model\Option;
+use Stallyons\PressBridge\Support\AcfKeyPattern;
 use Stallyons\PressBridge\Support\Serialization;
 
 /**
@@ -124,8 +125,8 @@ final class OptionsStore implements ValueStore
 
         $reference = '_'.$this->prefix;
         $found = $this->owner->newQuery()
-            ->whereRaw("option_name like ? escape '!'", [self::likePrefix($this->prefix)])
-            ->orWhereRaw("option_name like ? escape '!'", [self::likePrefix($reference)])
+            ->whereRaw("option_name like ? escape '!'", [AcfKeyPattern::likePrefix($this->prefix)])
+            ->orWhereRaw("option_name like ? escape '!'", [AcfKeyPattern::likePrefix($reference)])
             ->orderBy('option_id')
             ->get(['option_name', 'option_value']);
 
@@ -140,14 +141,5 @@ final class OptionsStore implements ValueStore
         }
 
         return $this->rows = $rows;
-    }
-
-    /**
-     * A LIKE pattern for names starting with $prefix, its `!`, `%` and `_`
-     * escaped with `!`.
-     */
-    private static function likePrefix(string $prefix): string
-    {
-        return strtr($prefix, ['!' => '!!', '%' => '!%', '_' => '!_']).'%';
     }
 }

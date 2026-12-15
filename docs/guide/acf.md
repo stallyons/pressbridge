@@ -145,6 +145,16 @@ Post::whereAcf('related', 'contains', 42)->get(); // an ID in a stored list
 
 Other operators follow `hasMeta()`: `!=` matches posts that have the field with another value, not posts without it.
 
+A `*` in the name stands for a row number, so you can filter on a repeater or flexible content sub-field in any row. Nested rows work too, and so does every operator, `contains` included:
+
+```php
+Post::whereAcf('team_*_name', 'Ann')->get();                // any row of the team repeater
+Post::whereAcf('sections_*_entries_*_text', 'like', '%sale%')->get();
+Post::whereAcf('team_*_links', 'contains', 42)->get();
+```
+
+Every other character of the name is matched as it is. ACF field names can't contain `*`, so names without one work exactly as before. The wildcard needs MySQL, MariaDB or SQLite; other databases throw `InvalidArgumentException`. On SQLite a `*` is a digit followed by anything, so `team_*_name` also matches `team_0_x_name`.
+
 ## Where field definitions come from
 
 To know a field's type, PressBridge looks up its definition by field key (`field_…`) in three places, in this order:
@@ -214,4 +224,5 @@ In Laravel, set `pressbridge.acf.enabled` to `false`. Without Laravel, call `Acf
 - **ACF Pro types are not supported yet.** Repeater, flexible content, clone and gallery fields, and options pages, return their raw stored values for now (options page values live in the options table: read them with `Option::get()`). Support needs an ACF Pro licence for the test fixtures and is planned for a later release.
 - **Values are not formatted the way WordPress formats them for display**: no return formats, no wysiwyg filters, no "new lines" conversion, no shortcodes in text fields.
 - **Reading only.** Writing ACF values isn't supported, as in Corcel.
+- **A `*` in `whereAcf()` matches stored rows.** A row past the repeater's row count, left behind by a direct database edit, or a flexible content row hidden in the admin, can still match. The query also can't tell you which row matched. Rows saved through ACF are fine: ACF deletes rows when a repeater shrinks.
 - **Location rules are ignored.** A value is read whenever its reference row exists, wherever the field group applies.

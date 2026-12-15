@@ -8,6 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ### Added
 
 - `Acf\Field\Gallery`, the value of an ACF gallery field: a Collection of `Field\Image` and `Field\File`, with Corcel's `get()` (no argument) returning the gallery itself. `Corcel\Acf\Field\Gallery` aliases to it.
+- `Post::whereAcf()` takes a `*` for a row number, to filter on repeater and flexible content sub-fields in any row: `whereAcf('team_*_name', 'Ann')`, nested (`sections_*_entries_*_text`) and with every operator, `contains` included. It needs MySQL, MariaDB or SQLite, and matches stored rows (a hidden flexible row can match). Names without `*` work as before.
 
 ### Fixed
 
