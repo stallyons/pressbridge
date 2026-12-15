@@ -30,7 +30,8 @@ use Stallyons\PressBridge\Support\Serialization;
  *   or group) and "prefix_name" (0 or 1). A clone exported expanded to JSON
  *   also has "sub_fields": copies of the source fields under prefixed names.
  *   Those copies stay in the clone and are not indexed, so they never hide
- *   the source definitions. cloneFields() expands a clone.
+ *   the source definitions. cloneFields() expands a clone one level at a
+ *   time.
  *
  * A composite key, "{clone key}_{source key}" (what ACF stores for a clone
  * inside a repeater row), resolves to the source definition. Group keys are
@@ -44,6 +45,12 @@ use Stallyons\PressBridge\Support\Serialization;
  */
 final class FieldDefinitions
 {
+    /**
+     * The internal key cloneFields() puts on a nested clone: the keys of the
+     * clones it was reached through (outermost first).
+     */
+    public const CLONE_CHAIN = '_pb_clone_chain';
+
     /** How many clones deep cloneFields() expands clones within clones. */
     private const MAX_CLONE_DEPTH = 16;
 
@@ -131,23 +138,52 @@ final class FieldDefinitions
     }
 
     /**
-     * The source definitions a clone definition copies: for each entry of
-     * its "clone" list, that field (a field key) or that group's top-level
-     * fields (a group key), in order. Unknown entries are skipped.
+     * The source definitions a clone definition copies, one level deep: for
+     * each entry of its "clone" list, that field (a field key) or that
+     * group's top-level fields (a group key), in order. Unknown entries are
+     * skipped.
      *
-     * A clone among the sources gets "sub_fields" with its own expansion
-     * (unless it already has them from an expanded JSON export). A clone
-     * that leads back to one it is being expanded for is left out, and
-     * expansion stops 16 clones deep.
+     * A clone among the sources is returned as it is (not expanded), with
+     * the chain of clones it was reached through under the internal key
+     * CLONE_CHAIN. Passing it back to cloneFields() expands it: a clone
+     * already on that chain is left out, and so is any clone 16 clones deep.
+     * The internal key is for the reader only; strip it before handing a
+     * definition to user code.
      *
      * @param  array<array-key, mixed>  $clone
      * @return list<array<string, mixed>>
      */
     public function cloneFields(array $clone): array
     {
-        $key = $clone['key'] ?? null;
+        $chain = [];
 
-        return $this->expandClone($clone, is_string($key) && $key !== '' ? [$key => true] : [], 1);
+        foreach (is_array($clone[self::CLONE_CHAIN] ?? null) ? $clone[self::CLONE_CHAIN] : [] as $key) {
+            $chain[] = (string) $key;
+        }
+
+        // A clone without a key still counts towards the depth.
+        $key = $clone['key'] ?? null;
+        $chain[] = is_string($key) ? $key : '';
+        $expanded = [];
+
+        foreach (self::cloneList($clone['clone'] ?? null) as $entry) {
+            $group = $this->group($entry);
+            $field = $group === null ? $this->field($entry) : null;
+
+            foreach ($group ?? ($field === null ? [] : [$field]) as $source) {
+                if ($source['type'] === 'clone') {
+                    if (in_array($source['key'], $chain, true) || count($chain) >= self::MAX_CLONE_DEPTH) {
+                        continue;
+                    }
+
+                    $source[self::CLONE_CHAIN] = $chain;
+                }
+
+                $expanded[] = $source;
+            }
+        }
+
+        return $expanded;
     }
 
     /**
@@ -175,40 +211,6 @@ final class FieldDefinitions
         $this->database();
 
         return $this->databaseGroups[$groupKey] ?? self::json()['groups'][$groupKey] ?? self::php()['groups'][$groupKey] ?? null;
-    }
-
-    /**
-     * @param  array<array-key, mixed>  $clone
-     * @param  array<string, true>  $ancestors  keys of the clones being expanded
-     * @return list<array<string, mixed>>
-     */
-    private function expandClone(array $clone, array $ancestors, int $depth): array
-    {
-        $expanded = [];
-
-        foreach (self::cloneList($clone['clone'] ?? null) as $entry) {
-            $group = $this->group($entry);
-            $field = $group === null ? $this->field($entry) : null;
-            $sources = $group ?? ($field === null ? [] : [$field]);
-
-            foreach ($sources as $source) {
-                if ($source['type'] === 'clone') {
-                    $key = (string) $source['key'];
-
-                    if (isset($ancestors[$key]) || $depth >= self::MAX_CLONE_DEPTH) {
-                        continue;
-                    }
-
-                    if (! is_array($source['sub_fields'] ?? null)) {
-                        $source['sub_fields'] = $this->expandClone($source, $ancestors + [$key => true], $depth + 1);
-                    }
-                }
-
-                $expanded[] = $source;
-            }
-        }
-
-        return $expanded;
     }
 
     /**
@@ -639,13 +641,16 @@ final class FieldDefinitions
 
     /**
      * Per-type settings every source shares: a clone's list, display and
-     * prefix_name; a flexible field's layout shells (database shape).
+     * prefix_name; a flexible field's layout shells (database shape). A
+     * stored internal clone chain is dropped.
      *
      * @param  array<string, mixed>  $definition
      * @return array<string, mixed>
      */
     private static function normalise(array $definition): array
     {
+        unset($definition[self::CLONE_CHAIN]);
+
         if ($definition['type'] === 'clone') {
             $definition['clone'] = self::cloneList($definition['clone'] ?? null);
             $definition['display'] = ($definition['display'] ?? null) === 'group' ? 'group' : 'seamless';

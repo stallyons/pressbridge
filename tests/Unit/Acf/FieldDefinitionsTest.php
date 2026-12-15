@@ -42,8 +42,8 @@ class FieldDefinitionsTest extends TestCase
         Database::reset();
 
         foreach ($this->dirs as $dir) {
-            foreach ((array) glob($dir.'/*') as $file) {
-                unlink((string) $file);
+            foreach (glob($dir.'/*') ?: [] as $file) {
+                unlink($file);
             }
             rmdir($dir);
         }
@@ -131,8 +131,8 @@ class FieldDefinitionsTest extends TestCase
                 ['key' => 1, 'name' => 1, 'type' => 1]
             ));
         } finally {
-            foreach ((array) glob($dir.'/*') as $file) {
-                unlink((string) $file);
+            foreach (glob($dir.'/*') ?: [] as $file) {
+                unlink($file);
             }
             rmdir($dir);
         }
@@ -171,8 +171,8 @@ class FieldDefinitionsTest extends TestCase
             $this->assertSame('field_e2_group', $definitions->find('field_e2_sub')['parent_key'] ?? null);
             $this->assertSame(3, $definitions->count());
         } finally {
-            foreach ((array) glob($dir.'/*') as $file) {
-                unlink((string) $file);
+            foreach (glob($dir.'/*') ?: [] as $file) {
+                unlink($file);
             }
             rmdir($dir);
         }
@@ -544,20 +544,140 @@ class FieldDefinitionsTest extends TestCase
 
         $this->assertSame(['field_a'], array_column($definitions->cloneFields($definitions->find('field_self') ?? []), 'key'));
 
-        // ca -> cb -> (ca: back to the start, dropped; a: kept).
+        // ca -> cb (returned unexpanded); expanding cb drops ca (back to the
+        // start) and keeps a.
         $expanded = $definitions->cloneFields($definitions->find('field_ca') ?? []);
         $this->assertSame(['field_cb'], array_column($expanded, 'key'));
-        $this->assertSame(['field_a'], array_column($expanded[0]['sub_fields'], 'key'));
+        $this->assertArrayNotHasKey('sub_fields', $expanded[0]);
+        $this->assertSame(['field_a'], array_column($definitions->cloneFields($expanded[0]), 'key'));
 
-        // A chain of 30 clones stops at 16 levels: the 16th list is empty.
+        // A chain of 30 clones, expanded one level per call, stops at 16
+        // levels: the 16th list is empty.
         $level = $definitions->cloneFields($definitions->find('field_d0') ?? []);
 
         for ($depth = 1; $depth < 16; $depth++) {
             $this->assertSame(['field_d'.$depth], array_column($level, 'key'), "level {$depth}");
-            $level = $level[0]['sub_fields'];
+            $level = $definitions->cloneFields($level[0]);
         }
 
         $this->assertSame([], $level);
+    }
+
+    /**
+     * A group of ten clones of itself (and an A -> B -> A pair): each call
+     * expands one level, so the work stays linear in the group's size.
+     *
+     * @group TC-131
+     */
+    #[Group('TC-131')]
+    public function test_self_cloning_groups_expand_in_bounded_time(): void
+    {
+        $fields = [['key' => 'field_t', 'name' => 't', 'type' => 'text']];
+
+        for ($i = 0; $i < 10; $i++) {
+            $fields[] = ['key' => "field_s{$i}", 'name' => "s{$i}", 'type' => 'clone', 'clone' => ['group_g']];
+        }
+
+        Acf::registerFieldGroup(['key' => 'group_g', 'fields' => $fields]);
+        Acf::registerFieldGroup(['key' => 'group_ab', 'fields' => [
+            ['key' => 'field_ca', 'name' => 'ca', 'type' => 'clone', 'clone' => ['field_cb']],
+            ['key' => 'field_cb', 'name' => 'cb', 'type' => 'clone', 'clone' => ['field_ca', 'field_t']],
+        ]]);
+        $definitions = $this->definitions();
+
+        $started = microtime(true);
+        $top = $definitions->cloneFields(['clone' => ['group_g']]);
+        $this->assertCount(11, $top);
+
+        // Walk every branch three levels down, one level per call. Each call
+        // returns at most the group's 11 fields.
+        $nodes = 0;
+        $walk = function (array $list, int $depth) use (&$walk, &$nodes, $definitions): void {
+            foreach ($list as $definition) {
+                $nodes++;
+
+                if ($definition['type'] === 'clone' && $depth < 2) {
+                    $walk($definitions->cloneFields($definition), $depth + 1);
+                }
+            }
+        };
+        $walk($top, 0);
+
+        // Top: t + ten clones. s_i -> t + the nine others; each of those
+        // -> t + the eight not on its chain.
+        $this->assertSame(11 + 10 * 10 + 90 * 9, $nodes);
+
+        $this->assertSame(['field_t', 'field_s1', 'field_s2'], array_slice(array_column($definitions->cloneFields($top[1]), 'key'), 0, 3));
+        $this->assertCount(10, $definitions->cloneFields($top[1]), 'field_s0 drops itself');
+
+        $ab = $definitions->cloneFields($definitions->find('field_ca') ?? []);
+        $this->assertSame(['field_t'], array_column($definitions->cloneFields($ab[0]), 'key'));
+        $this->assertLessThan(0.5, microtime(true) - $started);
+    }
+
+    /**
+     * @group TC-131
+     */
+    #[Group('TC-131')]
+    public function test_nested_clone_is_returned_unexpanded_with_its_chain(): void
+    {
+        Acf::registerFieldGroup(['key' => 'group_src', 'fields' => [
+            ['key' => 'field_c_text', 'name' => 'c_text', 'type' => 'text'],
+            ['key' => 'field_inner', 'name' => 'inner', 'type' => 'clone', 'clone' => ['field_leaf'], 'display' => 'group'],
+        ]]);
+        Acf::registerFieldGroup(['key' => 'group_leaf', 'fields' => [
+            ['key' => 'field_leaf', 'name' => 'leaf', 'type' => 'number'],
+            ['key' => 'field_outer', 'name' => 'outer', 'type' => 'clone', 'clone' => ['group_src']],
+        ]]);
+        $definitions = $this->definitions();
+
+        $fields = $definitions->cloneFields($definitions->find('field_outer') ?? []);
+
+        $this->assertSame(['field_c_text', 'field_inner'], array_column($fields, 'key'));
+        $this->assertArrayNotHasKey(FieldDefinitions::CLONE_CHAIN, $fields[0]);
+        $this->assertSame(['field_outer'], $fields[1][FieldDefinitions::CLONE_CHAIN]);
+        $this->assertArrayNotHasKey('sub_fields', $fields[1]);
+        $this->assertSame(['field_leaf'], $fields[1]['clone']);
+
+        $leaf = $definitions->cloneFields($fields[1]);
+        $this->assertSame(['field_leaf'], array_column($leaf, 'key'));
+        $this->assertSame('leaf', $leaf[0]['name']);
+
+        // A keyless clone counts towards the depth with an empty key.
+        $this->assertSame([''], $definitions->cloneFields(['clone' => ['field_inner']])[0][FieldDefinitions::CLONE_CHAIN]);
+    }
+
+    /**
+     * The internal chain key is only on what cloneFields() returns: never on
+     * find() or groupFields() results, even after an expansion, and a stored
+     * one (JSON or PHP) is dropped.
+     *
+     * @group TC-131
+     */
+    #[Group('TC-131')]
+    public function test_clone_chain_never_leaks(): void
+    {
+        Acf::useJsonPaths([$this->jsonFolder(['j.json' => ['key' => 'group_j', 'fields' => [
+            ['key' => 'field_j', 'name' => 'j', 'type' => 'clone', 'clone' => ['group_p'], FieldDefinitions::CLONE_CHAIN => ['field_x']],
+        ]]])]);
+        Acf::registerFieldGroup(['key' => 'group_p', 'fields' => [
+            ['key' => 'field_p', 'name' => 'p', 'type' => 'clone', 'clone' => ['group_j'], FieldDefinitions::CLONE_CHAIN => ['field_y']],
+            ['key' => 'field_t', 'name' => 't', 'type' => 'text'],
+        ]]);
+        $definitions = $this->definitions();
+
+        $nested = $definitions->cloneFields($definitions->find('field_j') ?? []);
+        $this->assertSame(['field_j'], $nested[0][FieldDefinitions::CLONE_CHAIN]);
+        $this->assertSame([], $definitions->cloneFields($nested[0]), 'field_j is on the chain, field_p is the clone itself');
+
+        $readable = [
+            $definitions->find('field_j'),
+            $definitions->find('field_p'),
+            $definitions->find('field_j_field_t'),
+            $definitions->groupFields('group_j'),
+            $definitions->groupFields('group_p'),
+        ];
+        $this->assertStringNotContainsString(FieldDefinitions::CLONE_CHAIN, (string) json_encode($readable));
     }
 
     /**
