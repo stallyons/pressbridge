@@ -49,4 +49,37 @@ class LicenceScrubTest extends TestCase
     {
         $this->assertSame([], LicenceScrub::findInDump("INSERT INTO wp_options VALUES (1,'siteurl','http://pressbridge.test','on')"));
     }
+
+    public function test_finds_licence_keys_inside_longer_names(): void
+    {
+        $dump = "INSERT INTO `wp_options` VALUES (9,'my_license_key','x','off'),(10,'theme_licence_key_status','y','off');";
+
+        $this->assertSame(['my_license_key', 'theme_licence_key_status'], LicenceScrub::findInDump($dump));
+    }
+
+    public function test_a_bare_licence_word_is_not_flagged(): void
+    {
+        $dump = "INSERT INTO `wp_posts` VALUES (1,'This license text is MIT','license','licence');";
+
+        $this->assertSame([], LicenceScrub::findInDump($dump));
+    }
+
+    public function test_checks_every_committed_output(): void
+    {
+        $files = [
+            'wp/acf-pro/dump.sql' => "INSERT INTO wp_options VALUES (1,'siteurl','x','on');",
+            'wp/acf-pro/manifest.json' => '{"options":{"acf_pro_license":"x"}}',
+            'acf-pro/json/group_pbp_a.json' => '{"key":"group_pbp_a","my_license_key":"y"}',
+        ];
+
+        $this->assertSame(
+            ['wp/acf-pro/manifest.json: acf_pro_license', 'acf-pro/json/group_pbp_a.json: my_license_key'],
+            LicenceScrub::findInOutputs($files)
+        );
+    }
+
+    public function test_clean_outputs_have_no_findings(): void
+    {
+        $this->assertSame([], LicenceScrub::findInOutputs(['wp/x/manifest.json' => '{"license":"MIT"}']));
+    }
 }

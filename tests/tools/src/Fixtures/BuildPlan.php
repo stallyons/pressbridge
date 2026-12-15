@@ -129,6 +129,24 @@ final class BuildPlan
         return ['eval-file', '/pressbridge/hashes.php', '/tmp/hashes.json', $wpSourcePath ?? '', '/pressbridge/pressbridge-hashes.json'];
     }
 
+    /**
+     * Must-use plugins (in tests/fixtures/build/mu-plugins) installed for a
+     * build: the common two, plus a profile's own (acf-pro registers its
+     * ACF block type).
+     *
+     * @return list<string>
+     */
+    public static function muPlugins(?string $profile): array
+    {
+        $plugins = ['pressbridge-fixture.php', 'pressbridge-seeded.php'];
+
+        if ($profile === 'acf-pro') {
+            $plugins[] = 'pressbridge-acf-pro-block.php';
+        }
+
+        return $plugins;
+    }
+
     public static function validatePrefix(string $prefix): void
     {
         if (preg_match('/^[a-z0-9_]+_$/', $prefix) !== 1) {

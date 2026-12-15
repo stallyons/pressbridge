@@ -32,7 +32,7 @@ declare(strict_types=1);
  * post, comment or term description longer than 200 characters is in the
  * dump without our seed scripts having written it. It also deletes plugin
  * licence options before the dump, and fails when a licence-shaped name is
- * still in it (LicenceScrub).
+ * still in the dump, the manifest or an exported file (LicenceScrub).
  *
  * Docker is always called with argument arrays (no shell).
  */
@@ -349,8 +349,12 @@ function buildIn(string $root, array $entry, string $prefix, string $label, stri
 
     // The mu-plugins go in before the profile's plugins are activated, so
     // the build is offline from the first plugin load (see
-    // pressbridge-fixture.php). Recording pauses during activation.
-    if (! $step('install the mu-plugins', run(['docker', 'exec', $container, 'sh', '-c', "mkdir -p {$mu} && cp /pressbridge/mu-plugins/pressbridge-fixture.php /pressbridge/mu-plugins/pressbridge-seeded.php {$mu}/ && rm -f ".SEEDED_FILE]) === 0)
+    // pressbridge-fixture.php). Recording pauses during activation. A
+    // profile may add its own (BuildPlan::muPlugins()); they stay for the
+    // whole build.
+    $muFiles = implode(' ', array_map(static fn (string $file): string => '/pressbridge/mu-plugins/'.$file, BuildPlan::muPlugins($profile === null ? null : $profile['label'])));
+
+    if (! $step('install the mu-plugins', run(['docker', 'exec', $container, 'sh', '-c', "mkdir -p {$mu} && cp {$muFiles} {$mu}/ && rm -f ".SEEDED_FILE]) === 0)
         || ($profile !== null && ! $step('set up the profile', setUpProfile($container, $profile, $url, $scratch)))
         || ! $step('seed', wp($container, array_merge(['eval-file', '/pressbridge/seed.php', '--user=admin'], $url)))) {
         return false;
@@ -453,26 +457,31 @@ function buildIn(string $root, array $entry, string $prefix, string $label, stri
         return $step($e->getMessage(), false);
     }
 
-    // Checked before anything is written below tests/fixtures, so a failed
-    // check leaves the committed files as they are; the scratch dump goes.
-    $licences = LicenceScrub::findInDump($sql);
+    $out = BuildPlan::outputDir($root, $label);
+    $manifestJson = FixtureOutput::manifestJson($manifest);
+
+    // Every file that will be committed is checked before anything is
+    // written below tests/fixtures, so a failed check leaves the committed
+    // files as they are; the scratch dump goes.
+    $licences = LicenceScrub::findInOutputs([
+        'wp/'.$label.'/dump.sql' => $sql,
+        'wp/'.$label.'/manifest.json' => $manifestJson,
+    ] + $exports);
 
     if ($licences !== []) {
         @unlink($scratch.'/dump.sql');
 
-        return $step('Licence-shaped data found in the dump: '.implode(', ', $licences), false);
+        return $step('Licence-shaped data found in the outputs: '.implode(', ', $licences), false);
     }
 
-    echo 'Licence check passed.'.PHP_EOL;
-
-    $out = BuildPlan::outputDir($root, $label);
+    echo 'Licence check passed ('.(2 + count($exports)).' files).'.PHP_EOL;
 
     if (! is_dir($out) && ! mkdir($out, 0777, true)) {
         return $step("create {$out}", false);
     }
 
     file_put_contents($out.'/dump.sql', $sql);
-    file_put_contents($out.'/manifest.json', FixtureOutput::manifestJson($manifest));
+    file_put_contents($out.'/manifest.json', $manifestJson);
 
     echo "Wrote {$out}/dump.sql (".number_format(strlen($sql)).' bytes) and manifest.json.'.PHP_EOL;
 
