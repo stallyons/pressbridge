@@ -257,7 +257,7 @@ final class ObjectTypes
     /**
      * The group's sub-field values, read from the {group}_{sub} rows. Each
      * is typed by the definition its reference row names; when that does
-     * not resolve, by the sub-field definition the group holds. A group
+     * not resolve, by the sub-field definition the group holds. A container
      * inside a group reads its rows by the full prefix ({outer}_{inner}_{sub}).
      *
      * @param  array<array-key, mixed>|null  $field
@@ -279,24 +279,7 @@ final class ObjectTypes
                 continue;
             }
 
-            $metaKey = $name.'_'.$subName;
-            $definition = $reader->definition($metaKey) ?? $sub;
-            $type = $definition['type'] ?? null;
-            $raw = $reader->raw($metaKey);
-
-            if (! is_string($type) || $type === '') {
-                $values[$subName] = $raw;
-
-                continue;
-            }
-
-            if ($type === 'group') {
-                // A group's rows are named after its full meta key
-                // (outer_inner_leaf), not its own short name.
-                $definition = array_merge($definition, ['name' => $metaKey]);
-            }
-
-            $values[$subName] = Types::cast($type, $raw, $definition, $owner, $reader);
+            $values[$subName] = ContainerTypes::subValue($name.'_'.$subName, $sub, $owner, $reader, '');
         }
 
         return new Group($values);

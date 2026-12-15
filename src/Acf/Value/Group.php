@@ -121,4 +121,12 @@ class Group implements Arrayable, ArrayAccess, IteratorAggregate, JsonSerializab
     {
         return $this->values;
     }
+
+    /**
+     * Whether the value holds this sub-field (its value may be null).
+     */
+    protected function hasValue(string $name): bool
+    {
+        return array_key_exists($name, $this->values);
+    }
 }

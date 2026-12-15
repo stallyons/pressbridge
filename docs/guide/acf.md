@@ -67,8 +67,9 @@ The reader behind `->acf` is `Stallyons\PressBridge\Acf\AdvancedCustomFields`, t
 | date_time_picker | `Carbon` | `null` |
 | time_picker | `Carbon` today at the stored time | `null` |
 | group | `Value\Group` (see below) | A group whose sub-fields are `null` |
+| repeater | A Collection of `Stallyons\PressBridge\Acf\Value\Row`, keys `0..n-1`, rows from the stored row count; each row reads like a group and `$row->index()` gives its row number | Empty Collection (where `get_field()` gives `false`, `""` or `null`) |
 
-**Unknown types return the raw value.** A type PressBridge doesn't know (ACF Pro types, or a third-party add-on's type), or a field whose definition can't be found, returns the stored value, safely unserialized: never an exception, and never an object built from serialized data.
+**Unknown types return the raw value.** A type PressBridge doesn't know (the ACF Pro types other than repeater, or a third-party add-on's type), or a field whose definition can't be found, returns the stored value, safely unserialized: never an exception, and never an object built from serialized data.
 
 **Dates and times are site-local wall time.** ACF stores them without a timezone, so they come back as Carbon in your app's default timezone with no conversion.
 

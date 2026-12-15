@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Changed
+
+- ACF repeater fields return a Collection of `Acf\Value\Row` (rows `0..n-1` from the stored row count, each sub-field typed by its definition, nested repeaters and groups included) instead of the stored row count. An empty repeater is an empty Collection. `$post->acf->raw('name')` still gives the stored count, and a type registered with `Acf::registerType('repeater', ...)` still wins.
+
 ## [2.0.0] - 2026-12-10
 
 The first stable release of the 2.x line (Laravel 9–13, PHP 8.0–8.5). It includes everything in 2.0.0-beta.1 plus the changes below: ACF (free), block rendering, WordPress-style excerpts and path lookup, post passwords, a `wordpress` Hash driver, WooCommerce lookup-table filters and the `pressbridge:from-corcel` command.

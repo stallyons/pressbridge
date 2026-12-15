@@ -79,4 +79,37 @@ class MatchesGetFieldTest extends TestCase
 
         $this->assertMatchesGetField(['n' => '2'], new Group(['n' => 3]));
     }
+
+    /**
+     * An empty container (repeater, flexible, gallery, a relationship's
+     * Collection) matches get_field()'s "", false or null, at any depth.
+     */
+    public function test_empty_collection_matches_empty_get_field_values(): void
+    {
+        $this->assertMatchesGetField('', new Collection);
+        $this->assertMatchesGetField(false, new Collection);
+        $this->assertMatchesGetField(null, new Collection);
+        $this->assertMatchesGetField([['links' => '', 'skills' => false]], new Collection([new Group(['links' => new Collection, 'skills' => new Collection])]));
+    }
+
+    public function test_non_empty_collection_does_not_match_an_empty_string(): void
+    {
+        $this->expectException(AssertionFailedError::class);
+
+        $this->assertMatchesGetField('', new Collection([new Group(['t' => 'PB'])]));
+    }
+
+    public function test_empty_array_does_not_match_an_empty_string(): void
+    {
+        $this->expectException(AssertionFailedError::class);
+
+        $this->assertMatchesGetField('', []);
+    }
+
+    public function test_scalar_empty_string_does_not_match_null(): void
+    {
+        $this->expectException(AssertionFailedError::class);
+
+        $this->assertMatchesGetField(null, '');
+    }
 }

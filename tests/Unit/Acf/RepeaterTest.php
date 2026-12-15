@@ -1,0 +1,439 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Stallyons\PressBridge\Tests\Unit\Acf;
+
+use Illuminate\Support\Collection;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
+use Stallyons\PressBridge\Acf\Acf;
+use Stallyons\PressBridge\Acf\AdvancedCustomFields;
+use Stallyons\PressBridge\Acf\FieldDefinitions;
+use Stallyons\PressBridge\Acf\Types;
+use Stallyons\PressBridge\Acf\Value\Group as GroupValue;
+use Stallyons\PressBridge\Acf\Value\Row;
+use Stallyons\PressBridge\Database;
+use Stallyons\PressBridge\Model\Meta\MetaCollection;
+use Stallyons\PressBridge\Model\Meta\PostMeta;
+use Stallyons\PressBridge\Model\Post;
+use Stallyons\PressBridge\Tests\TestCase;
+
+/**
+ * The repeater caster: rows from the stored count, typed sub-values,
+ * nesting, and the guards against bad stored values.
+ */
+class RepeaterTest extends TestCase
+{
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Database::reset();
+        Database::connect(['driver' => 'sqlite', 'database' => ':memory:']);
+        FieldDefinitions::ignoreDatabaseFor((new Post)->getConnectionName());
+        Acf::registerFieldGroup(['key' => 'group_rep', 'fields' => [
+            ['key' => 'field_r', 'name' => 'r', 'type' => 'repeater', 'sub_fields' => [
+                ['key' => 'field_r_t', 'name' => 't', 'type' => 'text', 'parent_key' => 'field_r'],
+            ]],
+            self::teamDefinition(),
+        ]]);
+    }
+
+    protected function tearDown(): void
+    {
+        Acf::resetTypes();
+        Acf::forgetFieldGroups();
+        FieldDefinitions::ignoreDatabaseFor(null);
+        Database::reset();
+        parent::tearDown();
+    }
+
+    /**
+     * @group TC-124
+     */
+    #[Group('TC-124')]
+    public function test_rows_follow_the_count(): void
+    {
+        $rows = self::reader([
+            'r' => '2', '_r' => 'field_r',
+            'r_0_t' => 'A', '_r_0_t' => 'field_r_t',
+            'r_1_t' => 'B', '_r_1_t' => 'field_r_t',
+            'r_2_t' => 'STALE', '_r_2_t' => 'field_r_t',
+        ])->r;
+
+        $this->assertInstanceOf(Collection::class, $rows);
+        $this->assertCount(2, $rows);
+        $this->assertSame([0, 1], $rows->keys()->all());
+        $this->assertInstanceOf(Row::class, $rows->get(1));
+        $this->assertSame(1, $rows->get(1)->index());
+        $this->assertSame('A', $rows[0]->t);
+        $this->assertSame('B', $rows[1]['t']);
+    }
+
+    /**
+     * @group TC-124
+     */
+    #[Group('TC-124')]
+    public function test_count_beyond_rows_gives_null_rows(): void
+    {
+        $rows = self::reader([
+            'r' => '4', '_r' => 'field_r',
+            'r_0_t' => 'A', '_r_0_t' => 'field_r_t',
+            'r_1_t' => 'B', '_r_1_t' => 'field_r_t',
+        ])->r;
+
+        $this->assertInstanceOf(Collection::class, $rows);
+        $this->assertCount(4, $rows);
+        $this->assertNull($rows[3]->t);
+        $this->assertSame(['t' => null], $rows[2]->toArray());
+    }
+
+    /**
+     * A count that isn't a whole number of rows (negative, exponent, float,
+     * text, empty, missing) reads as no rows, without an error.
+     *
+     * @group TC-124
+     *
+     * @dataProvider badCounts
+     */
+    #[Group('TC-124')]
+    #[DataProvider('badCounts')]
+    public function test_negative_and_float_counts_read_as_empty(?string $count): void
+    {
+        $meta = ['_r' => 'field_r', 'r_0_t' => 'A', '_r_0_t' => 'field_r_t'];
+
+        if ($count !== null) {
+            $meta['r'] = $count;
+        }
+
+        $rows = self::reader($meta)->r;
+
+        $this->assertInstanceOf(Collection::class, $rows);
+        $this->assertTrue($rows->isEmpty());
+    }
+
+    /**
+     * @return array<string, array{0: string|null}>
+     */
+    public static function badCounts(): array
+    {
+        return [
+            'negative' => ['-3'],
+            'exponent' => ['1e9'],
+            'float' => ['2.5'],
+            'text' => ['abc'],
+            'empty' => [''],
+            'missing' => [null],
+            'trailing newline' => ["2\n"],
+            'signed' => ['+2'],
+        ];
+    }
+
+    /**
+     * A hand-edited huge count is capped at the number of stored rows, so
+     * it can't loop.
+     *
+     * @group TC-124
+     */
+    #[Group('TC-124')]
+    public function test_count_is_capped_at_store_size(): void
+    {
+        $started = microtime(true);
+
+        $rows = self::reader([
+            'r' => '999999999', '_r' => 'field_r',
+            'r_0_t' => 'A', '_r_0_t' => 'field_r_t',
+        ])->r;
+
+        $this->assertInstanceOf(Collection::class, $rows);
+        $this->assertLessThanOrEqual(6, $rows->count());
+        $this->assertSame('A', $rows[0]->t);
+        $this->assertLessThan(2.0, microtime(true) - $started);
+
+        $huge = self::reader(['r' => str_repeat('9', 40), '_r' => 'field_r'])->r;
+        $this->assertInstanceOf(Collection::class, $huge);
+        $this->assertLessThanOrEqual(2, $huge->count());
+    }
+
+    /**
+     * @group TC-124
+     */
+    #[Group('TC-124')]
+    public function test_integer_count_is_used(): void
+    {
+        $post = new Post;
+        $post->setRelation('meta', new MetaCollection([
+            self::meta('_r', 'field_r'),
+            self::meta('r_0_t', 'A'),
+            self::meta('_r_0_t', 'field_r_t'),
+        ]));
+        $reader = new AdvancedCustomFields($post);
+
+        $rows = Types::cast('repeater', 1, ['name' => 'r', 'type' => 'repeater', 'sub_fields' => [
+            ['key' => 'field_r_t', 'name' => 't', 'type' => 'text'],
+        ]], $post, $reader);
+
+        $this->assertInstanceOf(Collection::class, $rows);
+        $this->assertSame('A', $rows[0]->t);
+
+        $none = Types::cast('repeater', -1, ['name' => 'r', 'type' => 'repeater', 'sub_fields' => []], $post, $reader);
+        $this->assertInstanceOf(Collection::class, $none);
+        $this->assertTrue($none->isEmpty());
+    }
+
+    /**
+     * @group TC-095
+     */
+    #[Group('TC-095')]
+    public function test_nested_repeater_and_group_in_row(): void
+    {
+        $team = self::reader(self::teamMeta())->pbp_team;
+
+        $this->assertInstanceOf(Collection::class, $team);
+        $this->assertCount(2, $team);
+        $this->assertInstanceOf(Collection::class, $team[0]->skills);
+        $this->assertSame(['PB S1', 'PB S2'], $team[0]->skills->pluck('label')->all());
+        $this->assertInstanceOf(GroupValue::class, $team[0]->meta);
+        $this->assertSame('PB note A', $team[0]->meta->note);
+        $this->assertSame('PB Ann', $team[0]->name);
+        $this->assertSame('PB Cy', $team[1]->name);
+        $this->assertTrue($team[1]->skills->isEmpty());
+        $this->assertSame('PB note C', $team[1]->meta->note);
+        $this->assertSame(
+            [
+                ['name' => 'PB Ann', 'skills' => [['label' => 'PB S1'], ['label' => 'PB S2']], 'meta' => ['note' => 'PB note A']],
+                ['name' => 'PB Cy', 'skills' => [], 'meta' => ['note' => 'PB note C']],
+            ],
+            json_decode((string) json_encode($team), true)
+        );
+    }
+
+    /**
+     * Without any definition, the typed helper builds rows from the count,
+     * each value keyed by the rest of its name.
+     *
+     * @group TC-136
+     */
+    #[Group('TC-136')]
+    public function test_typed_helper_without_definition(): void
+    {
+        Acf::forgetFieldGroups();
+
+        $acf = self::reader(self::teamMeta());
+        $team = $acf->repeater('pbp_team');
+
+        $this->assertInstanceOf(Collection::class, $team);
+        $this->assertCount(2, $team);
+        $this->assertSame('PB Ann', $team[0]->name);
+        $this->assertSame('PB Cy', $team[1]->name);
+        $this->assertSame('PB S1', $team[0]->skills_0_label);
+        $this->assertSame('2', $acf->pbp_team, 'without a definition, __get gives the stored count');
+    }
+
+    /**
+     * The helper still uses the definition when the reference finds one.
+     *
+     * @group TC-136
+     */
+    #[Group('TC-136')]
+    public function test_typed_helper_uses_the_definition(): void
+    {
+        $team = self::reader(self::teamMeta())->repeater('pbp_team');
+
+        $this->assertInstanceOf(Collection::class, $team);
+        $this->assertSame(['PB S1', 'PB S2'], $team[0]->skills->pluck('label')->all());
+    }
+
+    /**
+     * Review focus: a custom caster for a sub-field type applies inside
+     * rows and never sees the reader's internal keys.
+     *
+     * @group TC-095
+     */
+    #[Group('TC-095')]
+    public function test_custom_type_applies_inside_rows_without_internal_keys(): void
+    {
+        Acf::registerType('text', static fn (mixed $raw, ?array $field): array => [$raw, array_key_exists('_pb_path', $field ?? [])]);
+
+        $team = self::reader(self::teamMeta())->pbp_team;
+
+        $this->assertInstanceOf(Collection::class, $team);
+        $this->assertSame(['PB Ann', false], $team[0]->name);
+        $this->assertSame(['PB S1', false], $team[0]->skills[0]->label);
+        $this->assertSame(['PB note A', false], $team[0]->meta->note);
+    }
+
+    /**
+     * A custom caster registered for a container type, reached inside a
+     * row, gets the definition with the full storage name and without the
+     * internal path key.
+     *
+     * @group TC-138
+     */
+    #[Group('TC-138')]
+    public function test_registered_container_type_never_sees_internal_keys(): void
+    {
+        $seen = [];
+        Acf::registerType('group', static function (mixed $raw, ?array $field) use (&$seen): string {
+            $seen[] = $field;
+
+            return 'custom';
+        });
+
+        $team = self::reader(self::teamMeta())->pbp_team;
+
+        $this->assertInstanceOf(Collection::class, $team);
+        $this->assertSame('custom', $team[0]->meta);
+        $this->assertCount(2, $seen);
+        $this->assertIsArray($seen[0]);
+        $this->assertArrayNotHasKey('_pb_path', $seen[0]);
+        $this->assertSame('pbp_team_0_meta', $seen[0]['name']);
+    }
+
+    /**
+     * @group TC-094
+     */
+    #[Group('TC-094')]
+    public function test_group_behaviour_unchanged(): void
+    {
+        $post = new Post;
+        $post->setRelation('meta', new MetaCollection([
+            self::meta('hero_title', 'Hi'),
+            self::meta('hero_count', '7'),
+        ]));
+        $reader = new AdvancedCustomFields($post);
+
+        $group = Types::cast('group', '', ['key' => 'field_hero', 'name' => 'hero', 'type' => 'group', 'sub_fields' => [
+            ['key' => 'field_hero_title', 'name' => 'title', 'type' => 'text'],
+            ['key' => 'field_hero_count', 'name' => 'count', 'type' => 'number'],
+        ]], $post, $reader);
+
+        $this->assertInstanceOf(GroupValue::class, $group);
+        $this->assertNotInstanceOf(Row::class, $group);
+        $this->assertSame(['title' => 'Hi', 'count' => 7], $group->toArray());
+    }
+
+    /**
+     * Containers nested more than 32 deep return their stored value.
+     *
+     * @group TC-124
+     */
+    #[Group('TC-124')]
+    public function test_container_depth_is_bounded(): void
+    {
+        $field = ['key' => 'field_l40', 'name' => 'l40', 'type' => 'repeater', 'sub_fields' => [
+            ['key' => 'field_l40_t', 'name' => 't', 'type' => 'text'],
+        ]];
+
+        for ($level = 39; $level >= 1; $level--) {
+            $field = ['key' => "field_l{$level}", 'name' => "l{$level}", 'type' => 'repeater', 'sub_fields' => [$field]];
+        }
+
+        Acf::registerFieldGroup(['key' => 'group_deep', 'fields' => [$field]]);
+
+        $meta = ['_l1' => 'field_l1'];
+        $path = 'l1';
+
+        for ($level = 1; $level <= 40; $level++) {
+            $meta[$path] = '1';
+            $path .= '_0_l'.($level + 1);
+        }
+
+        $value = self::reader($meta)->l1;
+
+        for ($level = 2; $level <= 32; $level++) {
+            $this->assertInstanceOf(Collection::class, $value, "level {$level}");
+            $value = $value[0]->{"l{$level}"};
+        }
+
+        $this->assertInstanceOf(Collection::class, $value, 'level 32');
+        $this->assertSame('1', $value[0]->l33);
+    }
+
+    /**
+     * A type registered for "repeater" wins over the built-in one.
+     *
+     * @group TC-138
+     */
+    #[Group('TC-138')]
+    public function test_registered_repeater_type_wins(): void
+    {
+        Acf::registerType('repeater', static fn (mixed $raw): mixed => $raw);
+
+        $acf = self::reader(['pbp_team' => '3', '_pbp_team' => 'field_pbp_team']);
+
+        $this->assertSame('3', $acf->pbp_team);
+        $this->assertSame('3', $acf->repeater('pbp_team'));
+    }
+
+    public function test_row_reads_like_a_group(): void
+    {
+        $row = new Row(['t' => 'A'], 4);
+
+        $this->assertInstanceOf(GroupValue::class, $row);
+        $this->assertSame(4, $row->index());
+        $this->assertSame('A', $row->t);
+        $this->assertSame('{"t":"A"}', json_encode($row));
+    }
+
+    /**
+     * @param  array<string, string>  $meta
+     */
+    private static function reader(array $meta): AdvancedCustomFields
+    {
+        $rows = [];
+
+        foreach ($meta as $key => $value) {
+            $rows[] = self::meta($key, $value);
+        }
+
+        $post = new Post;
+        $post->setRelation('meta', new MetaCollection($rows));
+
+        return new AdvancedCustomFields($post);
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private static function teamMeta(): array
+    {
+        return [
+            'pbp_team_0_name' => 'PB Ann', '_pbp_team_0_name' => 'field_pbp_team_name',
+            'pbp_team_0_skills_0_label' => 'PB S1', '_pbp_team_0_skills_0_label' => 'field_pbp_team_skills_label',
+            'pbp_team_0_skills_1_label' => 'PB S2', '_pbp_team_0_skills_1_label' => 'field_pbp_team_skills_label',
+            'pbp_team_0_skills' => '2', '_pbp_team_0_skills' => 'field_pbp_team_skills',
+            'pbp_team_0_meta_note' => 'PB note A', '_pbp_team_0_meta_note' => 'field_pbp_team_meta_note',
+            'pbp_team_0_meta' => '', '_pbp_team_0_meta' => 'field_pbp_team_meta',
+            'pbp_team_1_name' => 'PB Cy', '_pbp_team_1_name' => 'field_pbp_team_name',
+            'pbp_team_1_skills' => '', '_pbp_team_1_skills' => 'field_pbp_team_skills',
+            'pbp_team_1_meta_note' => 'PB note C', '_pbp_team_1_meta_note' => 'field_pbp_team_meta_note',
+            'pbp_team_1_meta' => '', '_pbp_team_1_meta' => 'field_pbp_team_meta',
+            'pbp_team' => '2', '_pbp_team' => 'field_pbp_team',
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private static function teamDefinition(): array
+    {
+        return ['key' => 'field_pbp_team', 'name' => 'pbp_team', 'type' => 'repeater', 'sub_fields' => [
+            ['key' => 'field_pbp_team_name', 'name' => 'name', 'type' => 'text'],
+            ['key' => 'field_pbp_team_skills', 'name' => 'skills', 'type' => 'repeater', 'sub_fields' => [
+                ['key' => 'field_pbp_team_skills_label', 'name' => 'label', 'type' => 'text'],
+            ]],
+            ['key' => 'field_pbp_team_meta', 'name' => 'meta', 'type' => 'group', 'sub_fields' => [
+                ['key' => 'field_pbp_team_meta_note', 'name' => 'note', 'type' => 'text'],
+            ]],
+        ]];
+    }
+
+    private static function meta(string $key, string $value): PostMeta
+    {
+        $meta = new PostMeta;
+        $meta->setRawAttributes(['meta_key' => $key, 'meta_value' => $value], true);
+
+        return $meta;
+    }
+}

@@ -113,13 +113,24 @@ class AdvancedCustomFields
 
     /**
      * A field's value: typed by its definition when $type is null, else cast
-     * as $type without a definition lookup. Null when the name has no ACF
-     * reference row (and no type is given).
+     * as $type. Null when the name has no ACF reference row (and no type is
+     * given).
+     *
+     * A typed helper doesn't look the definition up, except for a built-in
+     * container type (group, repeater): its sub-fields come from the
+     * definition the reference row names, and without one its rows are
+     * read from the stored names.
      */
     public function get(string $name, ?string $type = null): mixed
     {
         if ($type !== null) {
-            return Types::cast($type, $this->raw($name), null, $this->owner, $this);
+            $field = null;
+
+            if (ContainerTypes::isNamed($type) && Types::isBuiltIn($type)) {
+                $field = ['name' => $name, 'type' => $type] + ($this->definition($name) ?? []);
+            }
+
+            return Types::cast($type, $this->raw($name), $field, $this->owner, $this);
         }
 
         $key = $this->reference($name);
@@ -134,6 +145,12 @@ class AdvancedCustomFields
 
         if ($field === null || ! is_string($fieldType)) {
             return $raw;
+        }
+
+        if (ContainerTypes::isNamed($fieldType)) {
+            // A container's rows are named after the name it was read by
+            // (a sub-field read by its full storage name reads its own rows).
+            $field['name'] = $name;
         }
 
         return Types::cast($fieldType, $raw, $field, $this->owner, $this);

@@ -27,8 +27,28 @@ final class GetFieldShape
 {
     public static function of(mixed $value): mixed
     {
+        $shape = self::shallow($value);
+
+        return self::holdsValues($value) && is_array($shape) ? array_map([self::class, 'of'], $shape) : $shape;
+    }
+
+    /**
+     * Whether the value holds other values to shape (a row, group, layout,
+     * Collection or array), as opposed to a value shaped whole.
+     */
+    public static function holdsValues(mixed $value): bool
+    {
+        return $value instanceof Group || $value instanceof Collection || is_array($value);
+    }
+
+    /**
+     * The shape of the value itself. The values a row, group, Collection or
+     * array holds are left as they are (of() shapes every level).
+     */
+    public static function shallow(mixed $value): mixed
+    {
         if ($value instanceof Group) {
-            $values = array_map([self::class, 'of'], $value->toArray());
+            $values = $value->toArray();
 
             if (method_exists($value, 'layout')) {
                 return ['acf_fc_layout' => $value->layout()] + $values;
@@ -38,7 +58,7 @@ final class GetFieldShape
         }
 
         if ($value instanceof Collection) {
-            return array_map([self::class, 'of'], $value->all());
+            return $value->all();
         }
 
         if ($value instanceof Image || $value instanceof File) {
@@ -59,10 +79,6 @@ final class GetFieldShape
 
         if (is_int($value) || is_float($value)) {
             return (string) $value;
-        }
-
-        if (is_array($value)) {
-            return array_map([self::class, 'of'], $value);
         }
 
         return $value;
