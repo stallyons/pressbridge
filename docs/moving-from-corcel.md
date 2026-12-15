@@ -91,11 +91,20 @@ If you have no `config/pressbridge.php` yet, PressBridge reads your old `config/
 - Standalone use with `Database::connect()`.
 
 ## 4. What is different (on purpose)
+
+**Check these five first; they can change results without an error:**
+
+1. `published()` no longer returns scheduled posts whose date has passed. Use `publishedIncludingOverdue()` for Corcel's behaviour.
+2. `toArray()` and JSON no longer include `terms`, `keywords`, `keywords_str`, `main_category` or `image`. Append them where your API needs them.
+3. `Order` no longer extends `Post`, and orders are read-only.
+4. ACF Pro fields return raw values. `corcel/acf` returned typed ones.
+5. "Remember me" users log in once more.
+
 | Area | Corcel | PressBridge | Why |
 |---|---|---|---|
 | `published()` | Also matched `future` posts whose date has passed | `post_status = 'publish'` only; use `publishedIncludingOverdue()` for the old behaviour | The old clause caused full-table scans (#509) |
-| Passwords | Only phpass `$P$` hashes | All formats, including WordPress 6.8+ `$wp$2y$` bcrypt, plain bcrypt, Argon2 and legacy MD5 | WordPress 6.8 changed hashing (#655) |
-| `PasswordService` | Accepted any MD5 "hash" of 32 characters or fewer, and relied on `hautelook/phpass` | Comparisons are constant time, MD5 hashes must be exactly 32 hex characters, every format is verified, and the `hautelook/phpass` dependency is gone | Security, and WordPress 6.8 support |
+| Passwords | phpass, plain bcrypt and MD5; not `$wp$2y$` (WordPress 6.8+) or Argon2 | All formats, including WordPress 6.8+ `$wp$2y$` bcrypt, plain bcrypt, Argon2 and legacy MD5 | WordPress 6.8 changed hashing (#655) |
+| `PasswordService` | Accepted any MD5 "hash" of 32 characters or fewer, and relied on `bordoni/phpass` | Comparisons are constant time, MD5 hashes must be exactly 32 hex characters, every format is verified, and the `bordoni/phpass` dependency is gone | Security, and WordPress 6.8 support |
 | New password hashes | phpass | `auto`: phpass unless the site is known to run WordPress 6.8+ (`pressbridge.auth.hash_format` and `pressbridge.auth.wordpress_version`), then `$wp$2y$` | Never lock users out of older WordPress |
 | `PasswordService::makeHash()` | Always wrote phpass | Follows `auto` and may write `$wp$2y$` on sites known to run 6.8+; pass a `WordPressHasher` to fix the format | Same rule as `User` |
 | `User` mass assignment | `create()` threw `MassAssignmentException` | `user_login`, `user_nicename`, `user_email`, `user_url`, `display_name`, `password`, `login`, `email`, `slug` and `url` are fillable (user input goes through `password`, which hashes plaintext and keeps a hash WordPress can read); `user_pass`, `user_activation_key`, `user_status` and `user_registered` stay guarded | Creating users is a common need |
@@ -143,7 +152,7 @@ If you have no `config/pressbridge.php` yet, PressBridge reads your old `config/
 | `Item::has('product')` | Not supported: the product ID is in meta | Still not supported, for the same reason; `with('product')` and `$item->product` work | Same as Corcel |
 | `Customer` | A `User` with `orders` (posts storage only), `order_count` and both addresses | The same, with `orders` on both storages; it works with `with()`, `has()`, `doesntHave()`, `whereHas()` and `withCount()`. One query reads one site's storage. `orders()` returns a `HasMany` on HPOS stores and a `HasManyByMeta` on posts stores (Corcel: always `HasMany`), so a type-hint on `HasMany` breaks on posts stores; declare `HasMany\|HasManyByMeta` or none. `toArray()` adds `order_count` and the addresses instead of `User`'s appended fields, as in Corcel | Works on HPOS stores too |
 | `Customer::$order_count` | `_order_count` usermeta, or `0` when it was missing | `_order_count` usermeta when it holds a number, else the `orders_count` that `withCount('orders')` loaded, else **null** | `0` claimed the customer had no orders when nobody had counted them |
-| ACF package | Separate `corcel/acf` package, unreleased since 2020, which only allows Corcel ^4 or ^5 | Built in: `$model->acf->field_name` and the typed helpers (`$post->acf->image('hero')`, `datePicker()`, ...), with the same class names. See [ACF fields](guide/acf.md) | Maintained, and works with Laravel 9 to 13 |
+| ACF package | Separate `corcel/acf` package, unreleased since 2020, which only allows Corcel ^4 or ^5. Maintained forks exist, for example `tbruckmaier/corcel-acf`. | Built in: `$model->acf->field_name` and the typed helpers (`$post->acf->image('hero')`, `datePicker()`, ...), with the same class names. See [ACF fields](guide/acf.md) | Maintained, and works with Laravel 9 to 13 |
 | ACF queries | One or two queries per field read | Values come from the model's `meta` relation: with `Post::with('meta')`, reading plain fields on a whole collection runs no extra queries. All field definitions are read in one query per connection and kept for the process (`Acf::flush()` forgets them) | Speed on lists (corcel/acf #24, #66) |
 | ACF numbers | `number` returned the stored string (`"42"`) | `int`, or `float` when the value has a decimal part; `null` when empty | Typed values |
 | ACF empty dates | An empty date or date-time field returned the current date (corcel/acf #77) | `null` | Bug fix |

@@ -24,6 +24,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - ACF gallery fields return an `Acf\Field\Gallery` (a Collection) instead of the stored list of IDs: the attachments in stored order, a `Field\Image` for each image and a `Field\File` for any other file (Corcel's ACF add-on dropped them), attachments that no longer exist left out. They load in two queries (attachments, then their meta) per 1,000 attachments. An empty gallery is an empty `Gallery`. `$gallery->get()` with no argument returns the gallery itself, as Corcel's `Field\Gallery::get()` did, and `Corcel\Acf\Field\Gallery` aliases to it.
 - ACF object fields inside a group, repeater, flexible content or clone value (image, file, gallery, post object, relationship, page link, taxonomy, user) now load their targets once per type for the whole value, instead of once per sub-field: two images in a group run 2 queries instead of 4, a post object and a relationship 1 instead of 2, and a repeater of 25 rows with an image and a relationship each 3. Sub-fields and rows of one value that point at the same row now share one model instance, as with Eloquent eager loading. Image and file values load their attachment's meta with the attachment (the same two queries as before).
 
+### Documentation
+
+- A new README that compares PressBridge with Corcel, lists what the tests run against and states the limits (ACF Pro fields are not supported yet). The performance and round-trip testing notes moved from the README to `CONTRIBUTING.md`.
+- The Corcel guide lists the five differences to check first and corrects what Corcel's password check accepts and which phpass package it uses; the WooCommerce guide no longer names a version for product writes and explains what the posts table holds on HPOS stores without sync.
+
 ## [2.0.0] - 2026-12-10
 
 The first stable release of the 2.x line (Laravel 9–13, PHP 8.0–8.5). It includes everything in 2.0.0-beta.1 plus the changes below: ACF (free), block rendering, WordPress-style excerpts and path lookup, post passwords, a `wordpress` Hash driver, WooCommerce lookup-table filters and the `pressbridge:from-corcel` command.
