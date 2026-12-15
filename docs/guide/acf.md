@@ -71,8 +71,11 @@ The reader behind `->acf` is `Stallyons\PressBridge\Acf\AdvancedCustomFields`, t
 | flexible_content | A Collection of `Stallyons\PressBridge\Acf\Value\Layout`, one per stored layout, keyed by row number. Rows hidden in the admin are left out and keep their gap in the keys, as in `get_field()` (`->values()` renumbers them) | Empty Collection |
 | clone | `Value\Group` of the cloned fields' values, keyed by the **source** field names, in both display modes (see below) | A group whose sub-fields are `null` |
 | gallery | `Field\Gallery`: a Collection of the attachments in stored order, `Field\Image` for an image and `Field\File` for any other file; attachments that no longer exist are skipped (see below) | Empty `Gallery` |
+| any type, never saved on this object or options post_id (no `_{name}` reference row) | `null`, where `get_field()` builds an empty value from the field group (`false`, `""`, or a group of empty sub-fields) | `null` |
 
-**Unknown types return the raw value.** A type PressBridge doesn't know (options pages, or a third-party add-on's type), or a field whose definition can't be found, returns the stored value, safely unserialized: never an exception, and never an object built from serialized data.
+**Unknown types return the raw value.** A type PressBridge doesn't know (a third-party add-on's type), or a field whose definition can't be found, returns the stored value, safely unserialized: never an exception, and never an object built from serialized data.
+
+**Options pages.** `Acf::options()` reads the fields ACF stores in the options table for an options page: `Acf::options()->footer_text` (post_id `options`, which `option` shares), `Acf::options('acme_settings')->phone` for a custom or sub-page post_id, and `Acf::options('options', 'wordpress')` to name the connection. Fields read as on posts. The reader loads all of the post_id's rows in one query on its first read, so keep it to read several fields. Numeric post_ids (`12`, `term_3`, `user_1`) are refused: read those through `$post->acf`, `$term->acf` and so on. A short post_id also loads the rows of longer post_ids that start with it (`pbp` loads `pbp_custom_…`), as ACF names them `{post_id}_{name}`: values are unaffected, it only adds rows and extra `all()` keys.
 
 **Dates and times are site-local wall time.** ACF stores them without a timezone, so they come back as Carbon in your app's default timezone with no conversion.
 
