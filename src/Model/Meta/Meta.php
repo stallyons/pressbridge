@@ -29,10 +29,13 @@ abstract class Meta extends Model
     protected $appends = ['value'];
 
     /**
-     * Changes each time the meta_key of a row that had one changes, so the
-     * key indexes of meta collections know to rebuild.
+     * Changes each time the meta_key of a row that a key index has read
+     * changes, so the key indexes of meta collections know to rebuild.
      */
     private static int $keyVersion = 0;
+
+    /** Whether a key index has read this row's meta_key. */
+    private bool $keyIndexed = false;
 
     /**
      * @internal Read by MetaCollection.
@@ -43,6 +46,19 @@ abstract class Meta extends Model
     }
 
     /**
+     * The row's meta_key, read for a key index: a later change to it
+     * makes every index rebuild.
+     *
+     * @internal Called by MetaCollection.
+     */
+    public function keyForIndex(): mixed
+    {
+        $this->keyIndexed = true;
+
+        return $this->getAttribute('meta_key');
+    }
+
+    /**
      * @param  string  $key
      * @param  mixed  $value
      * @return mixed
@@ -50,7 +66,7 @@ abstract class Meta extends Model
     public function setAttribute($key, $value)
     {
         if ($key === 'meta_key') {
-            self::$keyVersion++;
+            $this->keyChanged();
         }
 
         return parent::setAttribute($key, $value);
@@ -63,11 +79,23 @@ abstract class Meta extends Model
      */
     public function setRawAttributes(array $attributes, $sync = false)
     {
-        if (array_key_exists('meta_key', $this->attributes) && ($attributes['meta_key'] ?? null) !== $this->attributes['meta_key']) {
-            self::$keyVersion++;
+        if (($attributes['meta_key'] ?? null) !== ($this->attributes['meta_key'] ?? null)) {
+            $this->keyChanged();
         }
 
         return parent::setRawAttributes($attributes, $sync);
+    }
+
+    /**
+     * @return $this
+     */
+    public function discardChanges()
+    {
+        if (($this->original['meta_key'] ?? null) !== ($this->attributes['meta_key'] ?? null)) {
+            $this->keyChanged();
+        }
+
+        return parent::discardChanges();
     }
 
     /**
@@ -76,10 +104,21 @@ abstract class Meta extends Model
     public function offsetUnset($offset): void
     {
         if ($offset === 'meta_key') {
-            self::$keyVersion++;
+            $this->keyChanged();
         }
 
         parent::offsetUnset($offset);
+    }
+
+    /**
+     * Tells the key indexes that read this row to rebuild. Rows no index
+     * has read (being hydrated or created) change nothing.
+     */
+    private function keyChanged(): void
+    {
+        if ($this->keyIndexed) {
+            self::$keyVersion++;
+        }
     }
 
     /**

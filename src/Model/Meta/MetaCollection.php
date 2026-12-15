@@ -145,13 +145,17 @@ class MetaCollection extends Collection
     private function keyIndex(): array
     {
         if ($this->keyIndex !== null && $this->indexedKeyVersion === Meta::keyVersion() && $this->indexedItems === $this->items) {
+            // Equal rows in another array (an identity transform()): share
+            // it again, so the next comparison is free.
+            $this->indexedItems = $this->items;
+
             return $this->keyIndex;
         }
 
         $index = [];
 
         foreach ($this->items as $position => $row) {
-            $rowKey = $row->getAttribute('meta_key');
+            $rowKey = $row->keyForIndex();
 
             if (is_string($rowKey) && ! array_key_exists($rowKey, $index)) {
                 $index[$rowKey] = $position;
@@ -162,6 +166,17 @@ class MetaCollection extends Collection
         $this->indexedKeyVersion = Meta::keyVersion();
 
         return $this->keyIndex = $index;
+    }
+
+    /**
+     * A collection restored from a cache builds its index again: the
+     * change counter it was built against belongs to another process.
+     */
+    public function __wakeup(): void
+    {
+        $this->keyIndex = null;
+        $this->indexedItems = [];
+        $this->indexedKeyVersion = -1;
     }
 
     /**

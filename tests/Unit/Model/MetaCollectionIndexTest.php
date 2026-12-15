@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Stallyons\PressBridge\Tests\Unit\Model;
 
 use PHPUnit\Framework\Attributes\Group;
+use ReflectionProperty;
+use Stallyons\PressBridge\Model\Meta\Meta;
 use Stallyons\PressBridge\Model\Meta\MetaCollection;
 use Stallyons\PressBridge\Model\Meta\PostMeta;
 use Stallyons\PressBridge\Model\Post;
@@ -105,6 +107,65 @@ class MetaCollectionIndexTest extends TestCase
         $first->fill(['meta_key' => 'missing']);
         $this->assertSame('first', $meta->missing);
         $this->assertSame('later', $meta->k);
+    }
+
+    /**
+     * discardChanges() puts back a renamed row's meta_key, and a row that
+     * had no meta_key can get one through setRawAttributes(): reads see both.
+     *
+     * @group TC-028
+     */
+    #[Group('TC-028')]
+    public function test_discarded_renames_and_keys_set_later_are_seen(): void
+    {
+        $row = self::row('a', '1');
+        $blank = new PostMeta;
+        $meta = new MetaCollection([$row, $blank]);
+        $this->assertSame('1', $meta->a);
+
+        $row->meta_key = 'z';
+        $this->assertSame('1', $meta->z);
+        $this->assertNull($meta->a);
+
+        $row->discardChanges();
+        $this->assertSame('1', $meta->a);
+        $this->assertNull($meta->z);
+
+        $blank->setRawAttributes(['meta_key' => 'late', 'meta_value' => 'L']);
+        $this->assertSame('L', $meta->late);
+    }
+
+    /**
+     * A collection restored from a cache builds its index again: a stored
+     * index never answers for rows changed after the restore, even when the
+     * change counter of the new process reaches the value it was stored with.
+     *
+     * @group TC-028
+     */
+    #[Group('TC-028')]
+    public function test_an_unserialized_collection_rebuilds_its_index(): void
+    {
+        $meta = new MetaCollection([self::row('a', '1'), self::row('b', '2')]);
+        $this->assertSame('1', $meta->a);
+        $stored = serialize($meta);
+        $version = Meta::keyVersion();
+
+        $copy = unserialize($stored);
+        $this->assertInstanceOf(MetaCollection::class, $copy);
+        $row = $copy->first();
+        $this->assertInstanceOf(PostMeta::class, $row);
+
+        // A new process whose counter sits at (or, after a counted rename,
+        // reaches) the value the index was stored with.
+        $counter = new ReflectionProperty(Meta::class, 'keyVersion');
+        $counter->setAccessible(true);
+        $counter->setValue(null, $version - 1);
+        $row->meta_key = 'q';
+        $counter->setValue(null, $version);
+
+        $this->assertSame('1', $copy->q);
+        $this->assertNull($copy->a);
+        $this->assertSame('2', $copy->b);
     }
 
     /**
