@@ -199,6 +199,97 @@ class ProfileMapTest extends TestCase
     }
 
     /**
+     * @param  array<string, mixed>  $plugin
+     */
+    private static function pluginJson(array $plugin): string
+    {
+        return (string) json_encode(['profiles' => [['label' => 'x', 'branch' => '7.1', 'db' => 'mysql:5.7', 'plugins' => [$plugin]]]]);
+    }
+
+    /**
+     * @return array{slug:string,version:string,source?:'local',path_env?:string}
+     */
+    private static function localPlugin(): array
+    {
+        $plugins = ProfileMap::fromJson(self::pluginJson(['slug' => 'advanced-custom-fields-pro', 'version' => '6.8.13', 'source' => 'local', 'path_env' => 'PRESSBRIDGE_ACF_PRO_DIR']))->get('x')['plugins'];
+
+        return $plugins[0];
+    }
+
+    public function test_local_plugin_needs_path_env(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('path_env');
+
+        ProfileMap::fromJson(self::pluginJson(['slug' => 'advanced-custom-fields-pro', 'version' => '6.8.13', 'source' => 'local']));
+    }
+
+    public function test_path_env_without_local_source_is_refused(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('plugins[0]');
+
+        ProfileMap::fromJson(self::pluginJson(['slug' => 'advanced-custom-fields-pro', 'version' => '6.8.13', 'path_env' => 'PRESSBRIDGE_ACF_PRO_DIR']));
+    }
+
+    public function test_source_must_be_local(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('plugins[0]');
+
+        ProfileMap::fromJson(self::pluginJson(['slug' => 'advanced-custom-fields-pro', 'version' => '6.8.13', 'source' => 'remote', 'path_env' => 'PRESSBRIDGE_ACF_PRO_DIR']));
+    }
+
+    public function test_unknown_plugin_key_is_refused(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('plugins[0]');
+
+        ProfileMap::fromJson(self::pluginJson(['slug' => 'woocommerce', 'version' => '1.0', 'path' => '/tmp']));
+    }
+
+    public function test_local_plugin_is_kept(): void
+    {
+        $this->assertSame([
+            'slug' => 'advanced-custom-fields-pro',
+            'version' => '6.8.13',
+            'source' => 'local',
+            'path_env' => 'PRESSBRIDGE_ACF_PRO_DIR',
+        ], self::localPlugin());
+    }
+
+    public function test_path_env_must_be_an_env_name(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('path_env');
+
+        ProfileMap::fromJson(self::pluginJson(['slug' => 'advanced-custom-fields-pro', 'version' => '6.8.13', 'source' => 'local', 'path_env' => 'a b']));
+    }
+
+    public function test_local_plugin_dir(): void
+    {
+        $plugin = self::localPlugin();
+        $missing = sys_get_temp_dir().DIRECTORY_SEPARATOR.'pressbridge-no-such-dir-'.bin2hex(random_bytes(4));
+
+        $this->assertSame(sys_get_temp_dir(), ProfileMap::localPluginDir($plugin, ['PRESSBRIDGE_ACF_PRO_DIR' => sys_get_temp_dir()]));
+        $this->assertNull(ProfileMap::localPluginDir($plugin, ['PRESSBRIDGE_ACF_PRO_DIR' => false]));
+        $this->assertNull(ProfileMap::localPluginDir($plugin, []));
+        $this->assertNull(ProfileMap::localPluginDir($plugin, ['PRESSBRIDGE_ACF_PRO_DIR' => '']));
+        $this->assertNull(ProfileMap::localPluginDir($plugin, ['PRESSBRIDGE_ACF_PRO_DIR' => $missing]));
+        $this->assertNull(ProfileMap::localPluginDir(['slug' => 'woocommerce', 'version' => '11.3.1'], ['PRESSBRIDGE_ACF_PRO_DIR' => sys_get_temp_dir()]));
+    }
+
+    public function test_profile_availability(): void
+    {
+        $org = ProfileMap::fromJson(self::pluginJson(['slug' => 'woocommerce', 'version' => '11.3.1']))->get('x');
+        $local = ProfileMap::fromJson(self::pluginJson(['slug' => 'advanced-custom-fields-pro', 'version' => '6.8.13', 'source' => 'local', 'path_env' => 'PRESSBRIDGE_ACF_PRO_DIR']))->get('x');
+
+        $this->assertTrue(ProfileMap::isAvailable($org, []));
+        $this->assertFalse(ProfileMap::isAvailable($local, []));
+        $this->assertTrue(ProfileMap::isAvailable($local, ['PRESSBRIDGE_ACF_PRO_DIR' => sys_get_temp_dir()]));
+    }
+
+    /**
      * @return array<string, array{string, string}>
      */
     public static function badProfiles(): array

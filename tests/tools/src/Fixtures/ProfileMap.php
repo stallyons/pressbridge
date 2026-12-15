@@ -14,11 +14,18 @@ use InvalidArgumentException;
  * A profile uses its branch's WordPress, PHP and WP-CLI, and the branch's
  * database unless it sets "db". Profiles write no password hash vectors.
  *
- * @phpstan-type Profile array{label:string,branch:string,db:string,plugins:list<array{slug:string,version:string}>,multisite:bool,seed:list<string>,options:array<string,mixed>}
+ * A plugin comes from wordpress.org, or, with "source": "local" and
+ * "path_env", from a local folder named by that environment variable. A
+ * profile whose local folder is not available is skipped by a full build.
+ *
+ * @phpstan-type Plugin array{slug:string,version:string,source?:'local',path_env?:string}
+ * @phpstan-type Profile array{label:string,branch:string,db:string,plugins:list<Plugin>,multisite:bool,seed:list<string>,options:array<string,mixed>}
  */
 final class ProfileMap
 {
     private const KEYS = ['label', 'branch', 'db', 'plugins', 'multisite', 'seed', 'options'];
+
+    private const PLUGIN_KEYS = ['slug', 'version', 'source', 'path_env'];
 
     /**
      * @param  array<string, Profile>  $profiles
@@ -76,6 +83,42 @@ final class ProfileMap
     public function labels(): array
     {
         return array_map('strval', array_keys($this->profiles));
+    }
+
+    /**
+     * The folder holding a local plugin's copy: the value of its "path_env"
+     * variable when that names an existing directory; null for a
+     * wordpress.org plugin, an unset variable or a missing folder.
+     *
+     * @param  Plugin  $plugin
+     * @param  array<string, string|false>  $env  e.g. getenv()
+     */
+    public static function localPluginDir(array $plugin, array $env): ?string
+    {
+        if (($plugin['source'] ?? null) !== 'local' || ! isset($plugin['path_env'])) {
+            return null;
+        }
+
+        $dir = $env[$plugin['path_env']] ?? false;
+
+        return is_string($dir) && $dir !== '' && is_dir($dir) ? $dir : null;
+    }
+
+    /**
+     * False when a local plugin of the profile has no folder to read from.
+     *
+     * @param  Profile  $profile
+     * @param  array<string, string|false>  $env  e.g. getenv()
+     */
+    public static function isAvailable(array $profile, array $env): bool
+    {
+        foreach ($profile['plugins'] as $plugin) {
+            if (($plugin['source'] ?? null) === 'local' && self::localPluginDir($plugin, $env) === null) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**
@@ -153,7 +196,7 @@ final class ProfileMap
     }
 
     /**
-     * @return list<array{slug:string,version:string}>
+     * @return list<Plugin>
      */
     private static function plugins(string $where, mixed $raw): array
     {
@@ -164,15 +207,32 @@ final class ProfileMap
         $plugins = [];
 
         foreach (array_values($raw) as $j => $plugin) {
-            // A wordpress.org slug and an exact release, e.g. {"slug": "woocommerce", "version": "3.9.5"}.
+            // A wordpress.org slug and an exact release, e.g. {"slug": "woocommerce", "version": "3.9.5"},
+            // or a local copy: add "source": "local" and "path_env": "<ENV_VAR naming its folder>".
             if (! is_array($plugin)
+                || array_diff(array_keys($plugin), self::PLUGIN_KEYS) !== []
                 || ! isset($plugin['slug'], $plugin['version'])
                 || ! is_string($plugin['slug']) || preg_match('/^[a-z0-9][a-z0-9-]*$/', $plugin['slug']) !== 1
                 || ! is_string($plugin['version']) || preg_match('/^\d+(\.\d+)*$/', $plugin['version']) !== 1) {
-                throw new InvalidArgumentException("{$where} plugins[{$j}] must be {\"slug\": \"<wordpress.org slug>\", \"version\": \"<exact version>\"}.");
+                throw new InvalidArgumentException("{$where} plugins[{$j}] must be {\"slug\": \"<wordpress.org slug>\", \"version\": \"<exact version>\"}, optionally with \"source\": \"local\" and \"path_env\".");
             }
 
-            $plugins[] = ['slug' => $plugin['slug'], 'version' => $plugin['version']];
+            $entry = ['slug' => $plugin['slug'], 'version' => $plugin['version']];
+
+            if (array_key_exists('source', $plugin) || array_key_exists('path_env', $plugin)) {
+                if (($plugin['source'] ?? null) !== 'local') {
+                    throw new InvalidArgumentException("{$where} plugins[{$j}] \"source\" must be \"local\", given together with \"path_env\".");
+                }
+
+                if (! isset($plugin['path_env']) || ! is_string($plugin['path_env']) || preg_match('/^[A-Z][A-Z0-9_]*$/', $plugin['path_env']) !== 1) {
+                    throw new InvalidArgumentException("{$where} plugins[{$j}] with \"source\": \"local\" needs \"path_env\": the name of an environment variable (e.g. PRESSBRIDGE_ACF_PRO_DIR) holding the plugin folder.");
+                }
+
+                $entry['source'] = 'local';
+                $entry['path_env'] = $plugin['path_env'];
+            }
+
+            $plugins[] = $entry;
         }
 
         return $plugins;

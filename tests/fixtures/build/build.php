@@ -15,8 +15,11 @@ declare(strict_types=1);
  * A profile (profiles.json) builds on its branch's WordPress, then: converts
  * the site to a subdirectory network ("multisite": true), installs and
  * activates the pinned wordpress.org plugins, sets "options", and runs its
- * seed scripts after the common seed. Each profile script is called three
- * times, with the mode as its first argument:
+ * seed scripts after the common seed. A plugin with "source": "local" is
+ * mounted read-only from the folder its "path_env" variable names and
+ * activated, then its version is checked; --all skips a profile whose
+ * folder is not set, leaving its committed files as they are. Each profile
+ * script is called three times, with the mode as its first argument:
  *   seed                     after seed.php
  *   manifest <manifest.json> after manifest.php; adds its own top-level key
  *   normalise                after normalise.php
@@ -27,13 +30,16 @@ declare(strict_types=1);
  * Every build deletes options (and network options) holding long prose
  * written by WordPress or a plugin, and lists them; then it fails if a
  * post, comment or term description longer than 200 characters is in the
- * dump without our seed scripts having written it.
+ * dump without our seed scripts having written it. It also deletes plugin
+ * licence options before the dump, and fails when a licence-shaped name is
+ * still in it (LicenceScrub).
  *
  * Docker is always called with argument arrays (no shell).
  */
 
 use Stallyons\PressBridge\Tools\Fixtures\BuildPlan;
 use Stallyons\PressBridge\Tools\Fixtures\FixtureOutput;
+use Stallyons\PressBridge\Tools\Fixtures\LicenceScrub;
 use Stallyons\PressBridge\Tools\Fixtures\OptionProse;
 use Stallyons\PressBridge\Tools\Fixtures\ProfileMap;
 use Stallyons\PressBridge\Tools\Fixtures\ProseCheck;
@@ -161,7 +167,7 @@ function wp(string $container, array $args): bool
 
 /**
  * @param  array{branch:string,wordpress:string,php:string,wp_cli:string,db:string}  $entry  the branch, with the profile's db when it sets one
- * @param  array{label:string,branch:string,db:string,plugins:list<array{slug:string,version:string}>,multisite:bool,seed:list<string>,options:array<string,mixed>}|null  $profile
+ * @param  array{label:string,branch:string,db:string,plugins:list<array{slug:string,version:string,source?:'local',path_env?:string}>,multisite:bool,seed:list<string>,options:array<string,mixed>}|null  $profile
  */
 function build(string $root, array $entry, string $prefix, ?array $profile = null): bool
 {
@@ -229,11 +235,13 @@ function build(string $root, array $entry, string $prefix, ?array $profile = nul
 /**
  * Downloads WordPress without the bundled themes and plugins: the
  * "-no-content" package when WordPress publishes one, otherwise the full
- * package with wp-content/themes and wp-content/plugins emptied.
+ * package with wp-content/themes and wp-content/plugins emptied (except the
+ * mounted local plugins in $keep).
  *
  * @param  array{branch:string,wordpress:string,php:string,wp_cli:string,db:string}  $entry
+ * @param  list<string>  $keep  plugin slugs
  */
-function download(string $container, array $entry): bool
+function download(string $container, array $entry, array $keep = []): bool
 {
     if (wp($container, ['core', 'download', '--version='.$entry['wordpress'], '--skip-content', '--force'])) {
         echo 'Download path: no-content package.'.PHP_EOL;
@@ -247,7 +255,9 @@ function download(string $container, array $entry): bool
         return false;
     }
 
-    $clean = 'find '.WP_ROOT.'/wp-content/themes '.WP_ROOT.'/wp-content/plugins -mindepth 1 -maxdepth 1 ! -name index.php -exec rm -rf {} +';
+    $clean = 'find '.WP_ROOT.'/wp-content/themes '.WP_ROOT.'/wp-content/plugins -mindepth 1 -maxdepth 1 ! -name index.php'
+        .implode('', array_map(static fn (string $slug): string => ' ! -name '.$slug, $keep))
+        .' -exec rm -rf {} +';
 
     if (run(['docker', 'exec', $container, 'sh', '-c', $clean]) !== 0) {
         return false;
@@ -261,7 +271,7 @@ function download(string $container, array $entry): bool
 /**
  * @param  array{branch:string,wordpress:string,php:string,wp_cli:string,db:string}  $entry
  * @param  array{plain:string,hash:string}|null  $source
- * @param  array{label:string,branch:string,db:string,plugins:list<array{slug:string,version:string}>,multisite:bool,seed:list<string>,options:array<string,mixed>}|null  $profile
+ * @param  array{label:string,branch:string,db:string,plugins:list<array{slug:string,version:string,source?:'local',path_env?:string}>,multisite:bool,seed:list<string>,options:array<string,mixed>}|null  $profile
  */
 function buildIn(string $root, array $entry, string $prefix, string $label, string $service, string $container, string $scratch, bool $vectors, ?array $source, ?array $profile): bool
 {
@@ -274,17 +284,37 @@ function buildIn(string $root, array $entry, string $prefix, string $label, stri
     };
 
     // A fresh build database and a fresh builder container. WordPress lives
-    // only inside the container; our scripts are mounted read-only.
+    // only inside the container; our scripts and any local plugin copies are
+    // mounted read-only.
     run(['docker', 'rm', '-f', '-v', $container], true);
 
+    $mounts = [];
+    $localSlugs = [];
+
+    foreach ($profile === null ? [] : $profile['plugins'] as $plugin) {
+        if (($plugin['source'] ?? null) !== 'local') {
+            continue;
+        }
+
+        $dir = ProfileMap::localPluginDir($plugin, getenv());
+
+        if ($dir === null) {
+            return $step('find the local copy of '.$plugin['slug'].': set '.($plugin['path_env'] ?? '').' to a local copy of the plugin', false);
+        }
+
+        array_push($mounts, '-v', str_replace('\\', '/', $dir).':'.WP_ROOT.'/wp-content/plugins/'.$plugin['slug'].':ro');
+        $localSlugs[] = $plugin['slug'];
+    }
+
     if (! $step('create database', mysql($root, $service, 'DROP DATABASE IF EXISTS '.BUILD_DATABASE.'; CREATE DATABASE '.BUILD_DATABASE.' CHARACTER SET utf8mb4') === 0)
-        || ! $step('start builder container', run([
+        || ! $step('start builder container', run(array_merge([
             'docker', 'run', '-d', '--name', $container,
             '--network', COMPOSE_NETWORK,
             '-v', str_replace('\\', '/', $root).'/tests/fixtures/build:/pressbridge:ro',
+        ], $mounts, [
             'pressbridge-wpcli:'.$entry['php'],
             'sleep', 'infinity',
-        ], true) === 0)) {
+        ]), true) === 0)) {
         return false;
     }
 
@@ -294,7 +324,7 @@ function buildIn(string $root, array $entry, string $prefix, string $label, stri
         $salts[] = ['config', 'set', $name, $value, '--type=constant'];
     }
 
-    if (! $step('download WordPress', download($container, $entry))) {
+    if (! $step('download WordPress', download($container, $entry, $localSlugs))) {
         return false;
     }
 
@@ -321,7 +351,7 @@ function buildIn(string $root, array $entry, string $prefix, string $label, stri
     // the build is offline from the first plugin load (see
     // pressbridge-fixture.php). Recording pauses during activation.
     if (! $step('install the mu-plugins', run(['docker', 'exec', $container, 'sh', '-c', "mkdir -p {$mu} && cp /pressbridge/mu-plugins/pressbridge-fixture.php /pressbridge/mu-plugins/pressbridge-seeded.php {$mu}/ && rm -f ".SEEDED_FILE]) === 0)
-        || ($profile !== null && ! $step('set up the profile', setUpProfile($container, $profile, $url)))
+        || ($profile !== null && ! $step('set up the profile', setUpProfile($container, $profile, $url, $scratch)))
         || ! $step('seed', wp($container, array_merge(['eval-file', '/pressbridge/seed.php', '--user=admin'], $url)))) {
         return false;
     }
@@ -395,6 +425,10 @@ function buildIn(string $root, array $entry, string $prefix, string $label, stri
         return $step($e->getMessage(), false);
     }
 
+    if (! $step('delete licence options', scrubLicences($root, $service, $tables, $prefix))) {
+        return false;
+    }
+
     if (! $step('delete prose options', purgeOptionProse($root, $service, $tables, $prefix, $scratch))) {
         return false;
     }
@@ -418,6 +452,18 @@ function buildIn(string $root, array $entry, string $prefix, string $label, stri
     } catch (InvalidArgumentException $e) {
         return $step($e->getMessage(), false);
     }
+
+    // Checked before anything is written below tests/fixtures, so a failed
+    // check leaves the committed files as they are; the scratch dump goes.
+    $licences = LicenceScrub::findInDump($sql);
+
+    if ($licences !== []) {
+        @unlink($scratch.'/dump.sql');
+
+        return $step('Licence-shaped data found in the dump: '.implode(', ', $licences), false);
+    }
+
+    echo 'Licence check passed.'.PHP_EOL;
 
     $out = BuildPlan::outputDir($root, $label);
 
@@ -452,18 +498,31 @@ function buildIn(string $root, array $entry, string $prefix, string $label, stri
 
 /**
  * Turns the site into a subdirectory network, installs the pinned plugins
- * from wordpress.org and sets the profile's options.
+ * from wordpress.org (or activates the mounted local copies, after checking
+ * their version) and sets the profile's options.
  *
- * @param  array{label:string,branch:string,db:string,plugins:list<array{slug:string,version:string}>,multisite:bool,seed:list<string>,options:array<string,mixed>}  $profile
+ * @param  array{label:string,branch:string,db:string,plugins:list<array{slug:string,version:string,source?:'local',path_env?:string}>,multisite:bool,seed:list<string>,options:array<string,mixed>}  $profile
  * @param  list<string>  $url
  */
-function setUpProfile(string $container, array $profile, array $url): bool
+function setUpProfile(string $container, array $profile, array $url, string $scratch): bool
 {
     if ($profile['multisite'] && ! wp($container, ['core', 'multisite-convert', '--base=/'])) {
         return false;
     }
 
     foreach ($profile['plugins'] as $plugin) {
+        if (($plugin['source'] ?? null) === 'local') {
+            // Never print the folder or its contents: only the variable's name.
+            echo "Plugin {$plugin['slug']} {$plugin['version']}: local copy from \$".($plugin['path_env'] ?? '').PHP_EOL;
+
+            if (! wp($container, array_merge(['plugin', 'activate', $plugin['slug']], $profile['multisite'] ? ['--network'] : [], $url))
+                || ! localPluginVersion($container, $plugin, $url, $scratch)) {
+                return false;
+            }
+
+            continue;
+        }
+
         echo "Plugin {$plugin['slug']} {$plugin['version']}: https://downloads.wordpress.org/plugin/{$plugin['slug']}.{$plugin['version']}.zip".PHP_EOL;
 
         if (! wp($container, array_merge(['plugin', 'install', $plugin['slug'], '--version='.$plugin['version'], $profile['multisite'] ? '--activate-network' : '--activate'], $url))) {
@@ -478,6 +537,71 @@ function setUpProfile(string $container, array $profile, array $url): bool
     }
 
     return true;
+}
+
+/**
+ * Checks that the activated local plugin is the pinned release. For ACF
+ * (free or Pro) it reads ACF_VERSION and the ACF_PRO flag, so a free copy
+ * in a Pro folder fails; for any other plugin, WP-CLI's version header.
+ *
+ * @param  array{slug:string,version:string,source?:'local',path_env?:string}  $plugin
+ * @param  list<string>  $url
+ */
+function localPluginVersion(string $container, array $plugin, array $url, string $scratch): bool
+{
+    $acf = in_array($plugin['slug'], ['advanced-custom-fields', 'advanced-custom-fields-pro'], true);
+    $expected = $acf ? $plugin['version'].'|'.($plugin['slug'] === 'advanced-custom-fields-pro' ? 'pro' : 'free') : $plugin['version'];
+    $args = $acf
+        ? ['eval', 'echo ACF_VERSION, "|", (defined("ACF_PRO") && ACF_PRO) ? "pro" : "free";']
+        : ['plugin', 'get', $plugin['slug'], '--field=version'];
+    $file = $scratch.'/plugin-version.txt';
+
+    if (runToFile(array_merge(['docker', 'exec', '-w', WP_ROOT, $container, 'wp'], $args, $url), $file) !== 0) {
+        fwrite(STDERR, "Could not read the version of {$plugin['slug']}.".PHP_EOL);
+
+        return false;
+    }
+
+    $actual = trim((string) file_get_contents($file));
+    @unlink($file);
+
+    if ($actual !== $expected) {
+        $shown = preg_match('/^[\w.|-]{1,40}$/', $actual) === 1 ? "\"{$actual}\"" : 'something else';
+        fwrite(STDERR, "The local copy of {$plugin['slug']} is {$shown}, not \"{$expected}\". Point \$".($plugin['path_env'] ?? '').' at that release.'.PHP_EOL);
+
+        return false;
+    }
+
+    echo "Plugin {$plugin['slug']} is {$expected}.".PHP_EOL;
+
+    return true;
+}
+
+/**
+ * Deletes plugin licence options (LicenceScrub) from every options table
+ * of the site, network sites included. Prints no option value.
+ *
+ * @param  list<string>  $tables
+ */
+function scrubLicences(string $root, string $service, array $tables, string $prefix): bool
+{
+    $statements = [];
+    $scrubbed = [];
+
+    foreach ($tables as $table) {
+        if (preg_match('/^'.preg_quote($prefix, '/').'(\d+_)?options$/', $table) === 1) {
+            $statements[] = LicenceScrub::deleteSql(substr($table, 0, -strlen('options')));
+            $scrubbed[] = $table;
+        }
+    }
+
+    if ($statements === []) {
+        return true;
+    }
+
+    echo 'Deleting licence options from '.implode(', ', $scrubbed).'.'.PHP_EOL;
+
+    return mysql($root, $service, 'USE '.BUILD_DATABASE.'; '.implode('; ', $statements)) === 0;
 }
 
 /**
@@ -678,6 +802,27 @@ function hashVectors(string $container, string $scratch, ?array $source): bool
         && run(['docker', 'cp', $container.':/tmp/hashes.json', $scratch.'/hashes.json']) === 0;
 }
 
+/**
+ * The "path_env" of the first local plugin whose folder is not available,
+ * or null when the profile can be built.
+ *
+ * @param  array{label:string,branch:string,db:string,plugins:list<array{slug:string,version:string,source?:'local',path_env?:string}>,multisite:bool,seed:list<string>,options:array<string,mixed>}  $profile
+ */
+function missingPluginEnv(array $profile): ?string
+{
+    if (ProfileMap::isAvailable($profile, getenv())) {
+        return null;
+    }
+
+    foreach ($profile['plugins'] as $plugin) {
+        if (($plugin['source'] ?? null) === 'local' && ProfileMap::localPluginDir($plugin, getenv()) === null) {
+            return $plugin['path_env'] ?? '';
+        }
+    }
+
+    return null;
+}
+
 function usage(): int
 {
     fwrite(STDERR, implode(PHP_EOL, [
@@ -748,6 +893,22 @@ function main(string $root, array $args): int
             $entry = $map->get($b);
 
             if ($profile !== null) {
+                $missing = missingPluginEnv($profile);
+
+                if ($missing !== null) {
+                    $hint = "set {$missing} to a local copy of the plugin.";
+
+                    if (! $all) {
+                        fwrite(STDERR, "Cannot build profile {$profile['label']}: {$hint}".PHP_EOL);
+
+                        return 1;
+                    }
+
+                    echo "Skipping profile {$profile['label']}: {$hint} Its committed fixture files are left as they are.".PHP_EOL;
+
+                    continue;
+                }
+
                 $entry['db'] = $profile['db'];
 
                 foreach ($profile['seed'] as $script) {
