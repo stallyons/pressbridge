@@ -162,6 +162,38 @@ class OptionsStoreTest extends TestCase
     }
 
     /**
+     * The `_` and `-` a post_id may hold are matched literally in SQL (the
+     * LIKE patterns are escaped), so the query can use the option_name
+     * index and rows of look-alike post_ids are not loaded.
+     *
+     * @group TC-097
+     */
+    #[Group('TC-097')]
+    public function test_post_id_is_matched_literally_in_sql(): void
+    {
+        $this->options([
+            'a_b_t' => 'v', '_a_b_t' => 'field_t',
+            'axb_t' => 'leak', '_axb_t' => 'field_leak',
+            'a_bx_t' => 'leak too',
+            'xa_b_t' => 'leak', 'a%b_t' => 'leak',
+        ]);
+        $this->db()->enableQueryLog();
+
+        $store = self::store('a_b');
+
+        $this->assertSame('v', $store->raw('t'));
+        $this->assertSame(2, $store->size());
+        $log = $this->db()->getQueryLog();
+        $this->assertCount(1, $log);
+        $this->assertSame(2, substr_count(strtolower($log[0]['query']), "like ? escape '!'"));
+        $this->assertSame(['a!_b!_%', '!_a!_b!_%'], $log[0]['bindings']);
+
+        // Every row the query returned is one the store keeps.
+        $names = array_column($this->db()->select("select option_name from wp_options where option_name like 'a!_b!_%' escape '!' or option_name like '!_a!_b!_%' escape '!'"), 'option_name');
+        $this->assertEqualsCanonicalizing(['a_b_t', '_a_b_t'], $names);
+    }
+
+    /**
      * @group TC-097
      */
     #[Group('TC-097')]

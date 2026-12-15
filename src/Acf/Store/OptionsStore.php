@@ -108,9 +108,11 @@ final class OptionsStore implements ValueStore
     }
 
     /**
-     * The value and reference rows of the prefix, loaded once. LIKE reads a
-     * `_` in the prefix as any character, so the names it also matches are
-     * dropped here; no ESCAPE clause is needed.
+     * The value and reference rows of the prefix, loaded once. The LIKE
+     * patterns escape their wildcards (with `!`, which reads the same in
+     * MySQL, MariaDB and SQLite, unlike a backslash), so both start with a
+     * literal prefix and use the option_name index. Names are checked again
+     * here, byte for byte: LIKE ignores case under most collations.
      *
      * @return array<string, string>
      */
@@ -122,8 +124,8 @@ final class OptionsStore implements ValueStore
 
         $reference = '_'.$this->prefix;
         $found = $this->owner->newQuery()
-            ->where('option_name', 'like', $this->prefix.'%')
-            ->orWhere('option_name', 'like', $reference.'%')
+            ->whereRaw("option_name like ? escape '!'", [self::likePrefix($this->prefix)])
+            ->orWhereRaw("option_name like ? escape '!'", [self::likePrefix($reference)])
             ->orderBy('option_id')
             ->get(['option_name', 'option_value']);
 
@@ -138,5 +140,14 @@ final class OptionsStore implements ValueStore
         }
 
         return $this->rows = $rows;
+    }
+
+    /**
+     * A LIKE pattern for names starting with $prefix, its `!`, `%` and `_`
+     * escaped with `!`.
+     */
+    private static function likePrefix(string $prefix): string
+    {
+        return strtr($prefix, ['!' => '!!', '%' => '!%', '_' => '!_']).'%';
     }
 }

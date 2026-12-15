@@ -115,7 +115,9 @@ class OptionsTest extends AcfProTestCase
         $this->assertSame('PB custom text', $custom->pbp_opt_text);
         $this->assertMatchesGetField($this->expected('options', 'pbp_custom', 'pbp_opt_text'), $custom->pbp_opt_text);
         $this->assertMatchesGetField($this->expected('options', 'pbp_custom', 'pbp_opt_rows'), $custom->pbp_opt_rows);
-        $this->assertNull($custom->pbp_opt_gallery);
+        foreach (['pbp_opt_gallery', 'pbp_opt_box', 'pbp_opt_layouts', 'pbp_opt_seo'] as $neverSaved) {
+            $this->assertNull($custom->{$neverSaved}, $neverSaved);
+        }
         $this->assertSame(['pbp_opt_text', 'pbp_opt_rows'], array_keys($custom->all()));
 
         $sub = Acf::options('pbp_sub');
