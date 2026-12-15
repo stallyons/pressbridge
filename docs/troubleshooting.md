@@ -65,7 +65,7 @@ With `Model::preventLazyLoading()` on, Laravel throws when a post from a multi-r
 
 ### `hasMeta()` compares numbers as text
 
-Meta values are text, so without a cast `'7' >= '50'` is true. Pass a cast: `Post::hasMeta('price', 50, '>=', 'NUMERIC')`. See [Meta](guides/meta.md#meta).
+Meta values are text, so without a cast `'7' >= '50'` is true. Pass a cast: `Post::hasMeta('price', 50, '>=', 'NUMERIC')`. See [Meta](guides/meta.md).
 
 ## WooCommerce
 
