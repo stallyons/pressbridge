@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Stallyons\PressBridge\Tests\Support\Acf;
 
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\Collection;
 
 /**
@@ -21,8 +22,12 @@ trait MatchesGetField
      * GetFieldShape::of($actual) equals $expected, except that an expected
      * false or null matches an empty array, an expected "" or false matches
      * null (an empty sub-value), and an expected "", false or null matches
-     * an empty Collection (an empty container: PressBridge always returns a
-     * Collection for one). Map keys may come in any order; list items (and
+     * an empty container (repeater, flexible content, gallery: PressBridge
+     * always returns a Collection for one). A container is told apart by
+     * its class: containers are base Collections, while lists of models
+     * (relationship, taxonomy, user) are Eloquent Collections and stay
+     * strict. The manifest gives a type only for top-level fields, so it
+     * can't tell a sub-value's type. Map keys may come in any order; list items (and
      * lists of models) must come in the same order.
      */
     protected function assertMatchesGetField(mixed $expected, mixed $actual, string $path = ''): void
@@ -38,7 +43,7 @@ trait MatchesGetField
      */
     private function assertGetFieldShape(mixed $expected, mixed $actual, string $path, bool $shaped = false): void
     {
-        if (! $shaped && in_array($expected, ['', false, null], true) && $actual instanceof Collection && $actual->isEmpty()) {
+        if (! $shaped && in_array($expected, ['', false, null], true) && self::isEmptyContainer($actual)) {
             $this->addToAssertionCount(1);
 
             return;
@@ -80,6 +85,15 @@ trait MatchesGetField
         }
 
         $this->assertSame($expected, $actual, $path);
+    }
+
+    /**
+     * An empty repeater, flexible or gallery value: a base Collection, not
+     * an Eloquent Collection of models.
+     */
+    private static function isEmptyContainer(mixed $value): bool
+    {
+        return $value instanceof Collection && ! $value instanceof EloquentCollection && $value->isEmpty();
     }
 
     /**

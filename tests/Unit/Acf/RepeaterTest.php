@@ -138,21 +138,20 @@ class RepeaterTest extends TestCase
     #[Group('TC-124')]
     public function test_count_is_capped_at_store_size(): void
     {
-        $started = microtime(true);
-
         $rows = self::reader([
             'r' => '999999999', '_r' => 'field_r',
             'r_0_t' => 'A', '_r_0_t' => 'field_r_t',
         ])->r;
 
         $this->assertInstanceOf(Collection::class, $rows);
-        $this->assertLessThanOrEqual(6, $rows->count());
+        // 4 stored rows: the count is cut to the store size.
+        $this->assertCount(4, $rows);
         $this->assertSame('A', $rows[0]->t);
-        $this->assertLessThan(2.0, microtime(true) - $started);
+        $this->assertNull($rows[3]->t);
 
         $huge = self::reader(['r' => str_repeat('9', 40), '_r' => 'field_r'])->r;
         $this->assertInstanceOf(Collection::class, $huge);
-        $this->assertLessThanOrEqual(2, $huge->count());
+        $this->assertCount(2, $huge);
     }
 
     /**
@@ -348,6 +347,83 @@ class RepeaterTest extends TestCase
 
         $this->assertInstanceOf(Collection::class, $value, 'level 32');
         $this->assertSame('1', $value[0]->l33);
+    }
+
+    /**
+     * Groups count towards the same depth limit: a group nested 40 deep
+     * gives the stored value from level 33 on.
+     *
+     * @group TC-124
+     */
+    #[Group('TC-124')]
+    public function test_group_depth_is_bounded(): void
+    {
+        $field = ['key' => 'field_g40', 'name' => 'g40', 'type' => 'group', 'sub_fields' => [
+            ['key' => 'field_g40_t', 'name' => 't', 'type' => 'text'],
+        ]];
+
+        for ($level = 39; $level >= 1; $level--) {
+            $field = ['key' => "field_g{$level}", 'name' => "g{$level}", 'type' => 'group', 'sub_fields' => [$field]];
+        }
+
+        Acf::registerFieldGroup(['key' => 'group_deep_groups', 'fields' => [$field]]);
+
+        $meta = ['_g1' => 'field_g1'];
+        $path = 'g1';
+
+        for ($level = 1; $level <= 40; $level++) {
+            $meta[$path] = 'stored '.$level;
+            $path .= '_g'.($level + 1);
+        }
+
+        $value = self::reader($meta)->g1;
+
+        for ($level = 2; $level <= 33; $level++) {
+            $this->assertInstanceOf(GroupValue::class, $value, 'level '.($level - 1));
+            $value = $value->{"g{$level}"};
+        }
+
+        $this->assertSame('stored 33', $value);
+    }
+
+    /**
+     * Repeaters and groups share one depth count.
+     *
+     * @group TC-124
+     */
+    #[Group('TC-124')]
+    public function test_mixed_container_depth_is_bounded(): void
+    {
+        $field = ['key' => 'field_m40', 'name' => 'm40', 'type' => 'text'];
+
+        for ($level = 39; $level >= 1; $level--) {
+            $type = $level % 2 === 1 ? 'repeater' : 'group';
+            $field = ['key' => "field_m{$level}", 'name' => "m{$level}", 'type' => $type, 'sub_fields' => [$field]];
+        }
+
+        Acf::registerFieldGroup(['key' => 'group_deep_mixed', 'fields' => [$field]]);
+
+        $meta = ['_m1' => 'field_m1'];
+        $path = 'm1';
+
+        for ($level = 1; $level <= 40; $level++) {
+            $meta[$path] = $level % 2 === 1 ? '1' : '';
+            $path .= ($level % 2 === 1 ? '_0_m' : '_m').($level + 1);
+        }
+
+        $value = self::reader($meta)->m1;
+
+        for ($level = 1; $level <= 32; $level++) {
+            if ($level % 2 === 1) {
+                $this->assertInstanceOf(Collection::class, $value, "level {$level}");
+                $value = $value[0]->{'m'.($level + 1)};
+            } else {
+                $this->assertInstanceOf(GroupValue::class, $value, "level {$level}");
+                $value = $value->{'m'.($level + 1)};
+            }
+        }
+
+        $this->assertSame('1', $value, 'level 33 is the stored count');
     }
 
     /**

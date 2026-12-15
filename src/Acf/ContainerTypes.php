@@ -129,11 +129,11 @@ final class ContainerTypes
 
     /**
      * The value $cast builds, one container level deeper; past MAX_DEPTH
-     * levels, the stored value.
+     * levels (repeaters and groups counted together), the stored value.
      *
      * @param  callable(): mixed  $cast
      */
-    private static function nested(mixed $raw, callable $cast): mixed
+    public static function nested(mixed $raw, callable $cast): mixed
     {
         if (self::$depth >= self::MAX_DEPTH) {
             return $raw;

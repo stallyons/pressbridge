@@ -67,7 +67,10 @@ final class ObjectTypes
                 self::multiple($raw, $field),
                 static fn (array $ids): Collection => self::find($owner, User::class, 'ID', $ids)
             ),
-            'group' => static fn (mixed $raw, ?array $field, Model $owner, AdvancedCustomFields $reader): Group => self::group($field, $owner, $reader),
+            'group' => static fn (mixed $raw, ?array $field, Model $owner, AdvancedCustomFields $reader): mixed => ContainerTypes::nested(
+                $raw,
+                static fn (): Group => self::group($field, $owner, $reader)
+            ),
         ];
     }
 

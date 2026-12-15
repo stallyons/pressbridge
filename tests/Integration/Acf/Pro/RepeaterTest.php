@@ -24,8 +24,18 @@ class RepeaterTest extends AcfProTestCase
     {
         $post = $this->post('pbp-repeater');
         $team = $post->acf->pbp_team;
+        $expected = $this->expected('posts', 'pbp-repeater', 'pbp_team');
+        $this->assertIsArray($expected);
+        $this->assertIsArray($expected[1] ?? null);
 
-        $this->assertMatchesGetField($this->expected('posts', 'pbp-repeater', 'pbp_team'), $team);
+        // Row 1's relationship was saved empty: get_field() gives "", and a
+        // relationship reads as an empty Collection (the 2.0 rule).
+        $this->assertSame('', $expected[1]['links']);
+        $this->assertInstanceOf(Collection::class, $team[1]->links);
+        $this->assertTrue($team[1]->links->isEmpty());
+        $expected[1]['links'] = [];
+
+        $this->assertMatchesGetField($expected, $team);
         $this->assertInstanceOf(Collection::class, $team);
         $this->assertCount(3, $team);
         $this->assertInstanceOf(Row::class, $team[0]);

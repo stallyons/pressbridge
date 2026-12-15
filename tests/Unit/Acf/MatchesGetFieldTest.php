@@ -81,8 +81,8 @@ class MatchesGetFieldTest extends TestCase
     }
 
     /**
-     * An empty container (repeater, flexible, gallery, a relationship's
-     * Collection) matches get_field()'s "", false or null, at any depth.
+     * An empty container (repeater, flexible, gallery: a base Collection)
+     * matches get_field()'s "", false or null, at any depth.
      */
     public function test_empty_collection_matches_empty_get_field_values(): void
     {
@@ -104,6 +104,17 @@ class MatchesGetFieldTest extends TestCase
         $this->expectException(AssertionFailedError::class);
 
         $this->assertMatchesGetField('', []);
+    }
+
+    /**
+     * A list of models (relationship, taxonomy, user: an Eloquent
+     * Collection) is not a container: an empty one does not match "".
+     */
+    public function test_empty_model_collection_does_not_match_an_empty_string(): void
+    {
+        $this->expectException(AssertionFailedError::class);
+
+        $this->assertMatchesGetField('', (new Post)->newCollection());
     }
 
     public function test_scalar_empty_string_does_not_match_null(): void

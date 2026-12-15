@@ -18,7 +18,7 @@ $post->acf->details->venue;           // a group field: its sub-field "venue"
 
 A field is read by its name. ACF stores the value in a meta row named after the field and a reference row `_{name}` holding the field key (`field_…`). Without that reference row the name isn't an ACF field and reads as `null`, as in Corcel. With it, the value is typed by the field's definition (see [Field types](#field-types)).
 
-**Typed helpers** name the type to cast as and skip the definition lookup. The method is the type in camelCase, plus Corcel's short names (`img`, `boolean`, `post`, `term`, `editor`, `embed`):
+**Typed helpers** name the type to cast as, whatever the definition says. For most types they skip the definition lookup. The container helpers `group()` and `repeater()` still use the definition the reference row names, for their sub-fields; without one, `repeater()` builds its rows from the stored names. The method is the type in camelCase, plus Corcel's short names (`img`, `boolean`, `post`, `term`, `editor`, `embed`):
 
 ```php
 $post->acf->text('subtitle');

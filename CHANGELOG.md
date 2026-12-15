@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Fixed
+
+- ACF groups: the `group()` typed helper (`$post->acf->group('hero')`) returns the group's sub-field values, typed by the definition the reference row names; it used to return an empty group. A group read by its full storage name (`$post->acf->outer_inner` for a group inside a group) reads its own `outer_inner_{sub}` rows instead of `inner_{sub}`.
+
 ### Changed
 
 - ACF repeater fields return a Collection of `Acf\Value\Row` (rows `0..n-1` from the stored row count, each sub-field typed by its definition, nested repeaters and groups included) instead of the stored row count. An empty repeater is an empty Collection. `$post->acf->raw('name')` still gives the stored count, and a type registered with `Acf::registerType('repeater', ...)` still wins.
