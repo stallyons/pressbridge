@@ -1,0 +1,150 @@
+{
+    "key": "group_pbp_comment",
+    "title": "PBP Comment",
+    "fields": [
+        {
+            "key": "field_pbp_comment_rows",
+            "label": "PB pbp_comment_rows",
+            "name": "pbp_comment_rows",
+            "aria-label": "",
+            "type": "repeater",
+            "instructions": "",
+            "required": 0,
+            "conditional_logic": false,
+            "wrapper": {
+                "width": "",
+                "class": "",
+                "id": ""
+            },
+            "layout": "table",
+            "min": 0,
+            "max": 0,
+            "collapsed": "",
+            "button_label": "Add Row",
+            "pagination": 0,
+            "rows_per_page": 20,
+            "sub_fields": [
+                {
+                    "key": "field_pbp_comment_rows_t",
+                    "label": "PB t",
+                    "name": "t",
+                    "aria-label": "",
+                    "type": "text",
+                    "instructions": "",
+                    "required": 0,
+                    "conditional_logic": false,
+                    "wrapper": {
+                        "width": "",
+                        "class": "",
+                        "id": ""
+                    },
+                    "default_value": "",
+                    "maxlength": "",
+                    "placeholder": "",
+                    "prepend": "",
+                    "append": "",
+                    "parent_repeater": "field_pbp_comment_rows"
+                }
+            ]
+        },
+        {
+            "key": "field_pbp_comment_layouts",
+            "label": "PB pbp_comment_layouts",
+            "name": "pbp_comment_layouts",
+            "aria-label": "",
+            "type": "flexible_content",
+            "instructions": "",
+            "required": 0,
+            "conditional_logic": false,
+            "wrapper": {
+                "width": "",
+                "class": "",
+                "id": ""
+            },
+            "layouts": {
+                "layout_pbp_comment_a": {
+                    "key": "layout_pbp_comment_a",
+                    "name": "a",
+                    "label": "PB a",
+                    "display": "block",
+                    "sub_fields": [
+                        {
+                            "key": "field_pbp_comment_layouts_a_t",
+                            "label": "PB t",
+                            "name": "t",
+                            "aria-label": "",
+                            "type": "text",
+                            "instructions": "",
+                            "required": 0,
+                            "conditional_logic": false,
+                            "wrapper": {
+                                "width": "",
+                                "class": "",
+                                "id": ""
+                            },
+                            "default_value": "",
+                            "maxlength": "",
+                            "placeholder": "",
+                            "prepend": "",
+                            "append": ""
+                        }
+                    ],
+                    "min": "",
+                    "max": ""
+                }
+            },
+            "min": "",
+            "max": "",
+            "button_label": ""
+        },
+        {
+            "key": "field_pbp_comment_gallery",
+            "label": "PB pbp_comment_gallery",
+            "name": "pbp_comment_gallery",
+            "aria-label": "",
+            "type": "gallery",
+            "instructions": "",
+            "required": 0,
+            "conditional_logic": false,
+            "wrapper": {
+                "width": "",
+                "class": "",
+                "id": ""
+            },
+            "return_format": "id",
+            "preview_size": "medium",
+            "library": "all",
+            "insert": "append",
+            "mime_types": "",
+            "min": "",
+            "max": "",
+            "min_width": 0,
+            "min_height": 0,
+            "min_size": 0,
+            "max_width": 0,
+            "max_height": 0,
+            "max_size": 0
+        }
+    ],
+    "location": [
+        [
+            {
+                "param": "comment",
+                "operator": "==",
+                "value": "all"
+            }
+        ]
+    ],
+    "menu_order": 8,
+    "position": "normal",
+    "style": "default",
+    "label_placement": "top",
+    "instruction_placement": "label",
+    "hide_on_screen": [],
+    "active": true,
+    "description": "",
+    "show_in_rest": false,
+    "display_title": "",
+    "enable_acf_abilities": true,
+    "ai_description": ""
+}

@@ -8,6 +8,7 @@ use Illuminate\Container\Container;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Log;
 use InvalidArgumentException;
+use Stallyons\PressBridge\Acf\AdvancedCustomFields;
 use Stallyons\PressBridge\Content\Autop;
 use Stallyons\PressBridge\Model as PressBridgeModel;
 use Stallyons\PressBridge\Model\Post;
@@ -65,6 +66,16 @@ final class RenderContext
     public function post(): ?Model
     {
         return $this->post;
+    }
+
+    /**
+     * An ACF block's fields, typed as post fields are: `$context->acf($block)->members`.
+     * Definitions and linked objects are read on the rendered post's
+     * connection (the default one when none was given).
+     */
+    public function acf(Block $block): AdvancedCustomFields
+    {
+        return AdvancedCustomFields::forBlock($block, $this->post());
     }
 
     /**

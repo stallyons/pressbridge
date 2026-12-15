@@ -13,6 +13,7 @@ use Illuminate\Support\Carbon;
 use InvalidArgumentException;
 use Stallyons\PressBridge\Model\Post;
 use Stallyons\PressBridge\Model\Taxonomy;
+use Stallyons\PressBridge\Support\AcfKeyPattern;
 
 /**
  * Query scopes for posts.
@@ -530,6 +531,13 @@ class PostBuilder extends Builder
      * "!=" matches posts that have the field with another value, not posts
      * without the field. An unknown operator throws InvalidArgumentException.
      *
+     * A * in the name stands for a repeater or flexible content row number
+     * ("team_*_name", also nested), with every operator; the rest of the
+     * name is literal. It matches stored rows, so a row past the stored
+     * count or a hidden flexible row can match too. It needs MySQL, MariaDB
+     * (REGEXP) or SQLite (GLOB, where * is a digit followed by anything);
+     * other drivers throw InvalidArgumentException.
+     *
      * @return $this
      */
     public function whereAcf(string $name, mixed $operatorOrValue, mixed $value = null): static
@@ -539,7 +547,11 @@ class PostBuilder extends Builder
                 throw new InvalidArgumentException('whereAcf(): "contains" needs a value, the ID to find: whereAcf($name, \'contains\', $id).');
             }
 
-            $this->hasMeta($name, $operatorOrValue);
+            if (AcfKeyPattern::has($name)) {
+                $this->hasMetaPattern($name, $operatorOrValue);
+            } else {
+                $this->hasMeta($name, $operatorOrValue);
+            }
 
             return $this;
         }
@@ -549,7 +561,11 @@ class PostBuilder extends Builder
         }
 
         if (strtolower(trim($operatorOrValue)) !== 'contains') {
-            $this->hasMeta($name, $value, $operatorOrValue);
+            if (AcfKeyPattern::has($name)) {
+                $this->hasMetaPattern($name, $value, $operatorOrValue);
+            } else {
+                $this->hasMeta($name, $value, $operatorOrValue);
+            }
 
             return $this;
         }
@@ -560,7 +576,7 @@ class PostBuilder extends Builder
         // metacharacters or escapes; they are bound, never put in the SQL.
         return $this->whereHas('meta', static function (Builder $meta) use ($name, $id): void {
             $column = $meta->qualifyColumn('meta_value');
-            $meta->where($meta->qualifyColumn('meta_key'), $name);
+            AcfKeyPattern::apply($meta, $meta->qualifyColumn('meta_key'), $name);
             $connection = $meta->getConnection();
             $driver = $connection instanceof Connection ? $connection->getDriverName() : '';
 

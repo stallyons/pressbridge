@@ -741,7 +741,7 @@ final class CorcelReferenceScanner
         $lower = strtolower($name);
 
         if (strncmp($lower, 'corcel\\acf\\', 11) === 0) {
-            return 'PressBridge has no per-type ACF field classes; read values with $post->acf->... (custom types: Acf::registerType())';
+            return 'PressBridge has no class for this ACF name; read values with $post->acf->... (custom types: Acf::registerType())';
         }
 
         if ($lower === 'corcel\\concerns\\customtimestamps' || $lower === 'corcel\\traits\\timestampstrait') {

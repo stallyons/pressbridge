@@ -20,13 +20,9 @@ class DocLinksTest extends TestCase
     public static function docs(): array
     {
         $root = self::root();
-        $files = array_merge(
-            [$root.'/README.md', $root.'/docs/README.md', $root.'/docs/moving-from-corcel.md'],
-            glob($root.'/docs/guide/*.md') ?: []
-        );
 
         $docs = [];
-        foreach ($files as $file) {
+        foreach (DocCoverageTest::docFiles() as $file) {
             if (is_file($file)) {
                 $docs[substr($file, strlen($root) + 1)] = [$file];
             }
@@ -113,14 +109,14 @@ class DocLinksTest extends TestCase
     public function test_links_outside_code_are_found(): void
     {
         $markdown = implode("\n", [
-            'See [the guide](docs/guide/posts.md#scopes) and <a href="LICENSE">x</a> <img src="logo.png">.',
+            'See [the guide](docs/guides/posts.md#scopes) and <a href="LICENSE">x</a> <img src="logo.png">.',
             '```php',
             '$a = [$b](c.md);',
             '```',
             'Inline `[not](a-link.md)` code.',
         ]);
 
-        $this->assertSame(['docs/guide/posts.md#scopes', 'LICENSE', 'logo.png'], self::links($markdown));
+        $this->assertSame(['docs/guides/posts.md#scopes', 'LICENSE', 'logo.png'], self::links($markdown));
     }
 
     /**

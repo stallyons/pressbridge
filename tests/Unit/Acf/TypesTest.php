@@ -219,9 +219,10 @@ class TypesTest extends TestCase
 
     public function test_unknown_type_returns_raw(): void
     {
-        $this->assertSame('3', $this->cast('repeater', '3'));
-        $this->assertSame(['a'], $this->cast('gallery', ['a']));
-        $this->assertFalse(Types::has('repeater'));
+        $this->assertSame('3', $this->cast('pb_addon_type', '3'));
+        $this->assertSame(['a'], $this->cast('pb_other_addon_type', ['a']));
+        $this->assertFalse(Types::has('pb_addon_type'));
+        $this->assertTrue(Types::has('repeater'));
     }
 
     public function test_helper_names(): void

@@ -1,0 +1,314 @@
+{
+    "key": "group_pbp_clone",
+    "title": "PBP Clone",
+    "fields": [
+        {
+            "aria-label": "",
+            "type": "clone",
+            "instructions": "",
+            "required": 0,
+            "conditional_logic": false,
+            "wrapper": {
+                "width": "",
+                "class": "",
+                "id": ""
+            },
+            "clone": [
+                "group_pbp_clone_src"
+            ],
+            "display": "seamless",
+            "layout": "block",
+            "prefix_label": 0,
+            "prefix_name": 0,
+            "key": "field_pbp_seo",
+            "label": "PB pbp_seo",
+            "name": "pbp_seo"
+        },
+        {
+            "aria-label": "",
+            "type": "clone",
+            "instructions": "",
+            "required": 0,
+            "conditional_logic": false,
+            "wrapper": {
+                "width": "",
+                "class": "",
+                "id": ""
+            },
+            "clone": [
+                "field_pbp_c_text"
+            ],
+            "display": "seamless",
+            "layout": "block",
+            "prefix_label": 1,
+            "prefix_name": 1,
+            "key": "field_pbp_seo_pfx",
+            "label": "PB pbp_seo_pfx",
+            "name": "pbp_seo_pfx"
+        },
+        {
+            "aria-label": "",
+            "type": "clone",
+            "instructions": "",
+            "required": 0,
+            "conditional_logic": false,
+            "wrapper": {
+                "width": "",
+                "class": "",
+                "id": ""
+            },
+            "clone": [
+                "group_pbp_clone_src"
+            ],
+            "display": "group",
+            "layout": "block",
+            "prefix_label": 1,
+            "prefix_name": 1,
+            "key": "field_pbp_card",
+            "label": "PB pbp_card",
+            "name": "pbp_card"
+        },
+        {
+            "aria-label": "",
+            "type": "repeater",
+            "instructions": "",
+            "required": 0,
+            "conditional_logic": false,
+            "wrapper": {
+                "width": "",
+                "class": "",
+                "id": ""
+            },
+            "layout": "table",
+            "min": 0,
+            "max": 0,
+            "collapsed": "",
+            "button_label": "",
+            "pagination": 0,
+            "rows_per_page": 20,
+            "key": "field_pbp_rows",
+            "label": "PB pbp_rows",
+            "name": "pbp_rows",
+            "sub_fields": [
+                {
+                    "aria-label": "",
+                    "type": "clone",
+                    "instructions": "",
+                    "required": 0,
+                    "conditional_logic": false,
+                    "wrapper": {
+                        "width": "",
+                        "class": "",
+                        "id": ""
+                    },
+                    "clone": [
+                        "group_pbp_clone_src"
+                    ],
+                    "display": "seamless",
+                    "layout": "block",
+                    "prefix_label": 0,
+                    "prefix_name": 0,
+                    "key": "field_pbp_rows_rc",
+                    "label": "PB rc",
+                    "name": "rc"
+                },
+                {
+                    "aria-label": "",
+                    "type": "clone",
+                    "instructions": "",
+                    "required": 0,
+                    "conditional_logic": false,
+                    "wrapper": {
+                        "width": "",
+                        "class": "",
+                        "id": ""
+                    },
+                    "clone": [
+                        "group_pbp_clone_src"
+                    ],
+                    "display": "group",
+                    "layout": "block",
+                    "prefix_label": 1,
+                    "prefix_name": 1,
+                    "key": "field_pbp_rows_gc",
+                    "label": "PB gc",
+                    "name": "gc"
+                }
+            ]
+        },
+        {
+            "aria-label": "",
+            "type": "flexible_content",
+            "instructions": "",
+            "required": 0,
+            "conditional_logic": false,
+            "wrapper": {
+                "width": "",
+                "class": "",
+                "id": ""
+            },
+            "layouts": {
+                "layout_pbp_clone_flex_cl": {
+                    "key": "layout_pbp_clone_flex_cl",
+                    "name": "cl",
+                    "label": "PB cl",
+                    "display": "block",
+                    "min": "",
+                    "max": "",
+                    "sub_fields": [
+                        {
+                            "aria-label": "",
+                            "type": "clone",
+                            "instructions": "",
+                            "required": 0,
+                            "conditional_logic": false,
+                            "wrapper": {
+                                "width": "",
+                                "class": "",
+                                "id": ""
+                            },
+                            "clone": [
+                                "group_pbp_clone_src"
+                            ],
+                            "display": "seamless",
+                            "layout": "block",
+                            "prefix_label": 0,
+                            "prefix_name": 0,
+                            "parent_layout": "layout_pbp_clone_flex_cl",
+                            "key": "field_pbp_clone_flex_cl_lc",
+                            "label": "PB lc",
+                            "name": "lc"
+                        }
+                    ]
+                }
+            },
+            "min": "",
+            "max": "",
+            "button_label": "",
+            "key": "field_pbp_clone_flex",
+            "label": "PB pbp_clone_flex",
+            "name": "pbp_clone_flex"
+        },
+        {
+            "aria-label": "",
+            "type": "group",
+            "instructions": "",
+            "required": 0,
+            "conditional_logic": false,
+            "wrapper": {
+                "width": "",
+                "class": "",
+                "id": ""
+            },
+            "layout": "block",
+            "sub_fields": [
+                {
+                    "aria-label": "",
+                    "type": "text",
+                    "instructions": "",
+                    "required": 0,
+                    "conditional_logic": false,
+                    "wrapper": {
+                        "width": "",
+                        "class": "",
+                        "id": ""
+                    },
+                    "default_value": "",
+                    "maxlength": "",
+                    "placeholder": "",
+                    "prepend": "",
+                    "append": "",
+                    "key": "field_pbp_clone_grp_title",
+                    "label": "PB title",
+                    "name": "title"
+                },
+                {
+                    "aria-label": "",
+                    "type": "clone",
+                    "instructions": "",
+                    "required": 0,
+                    "conditional_logic": false,
+                    "wrapper": {
+                        "width": "",
+                        "class": "",
+                        "id": ""
+                    },
+                    "clone": [
+                        "group_pbp_clone_src"
+                    ],
+                    "display": "seamless",
+                    "layout": "block",
+                    "prefix_label": 0,
+                    "prefix_name": 0,
+                    "key": "field_pbp_clone_grp_gs",
+                    "label": "PB gs",
+                    "name": "gs"
+                }
+            ],
+            "key": "field_pbp_clone_grp",
+            "label": "PB pbp_clone_grp",
+            "name": "pbp_clone_grp"
+        },
+        {
+            "aria-label": "",
+            "type": "group",
+            "instructions": "",
+            "required": 0,
+            "conditional_logic": false,
+            "wrapper": {
+                "width": "",
+                "class": "",
+                "id": ""
+            },
+            "layout": "block",
+            "sub_fields": [
+                {
+                    "aria-label": "",
+                    "type": "clone",
+                    "instructions": "",
+                    "required": 0,
+                    "conditional_logic": false,
+                    "wrapper": {
+                        "width": "",
+                        "class": "",
+                        "id": ""
+                    },
+                    "clone": [
+                        "group_pbp_clone_src"
+                    ],
+                    "display": "seamless",
+                    "layout": "block",
+                    "prefix_label": 1,
+                    "prefix_name": 1,
+                    "key": "field_pbp_clone_grp_pfx_gp",
+                    "label": "PB gp",
+                    "name": "gp"
+                }
+            ],
+            "key": "field_pbp_clone_grp_pfx",
+            "label": "PB pbp_clone_grp_pfx",
+            "name": "pbp_clone_grp_pfx"
+        }
+    ],
+    "location": [
+        [
+            {
+                "param": "post_type",
+                "operator": "==",
+                "value": "post"
+            }
+        ]
+    ],
+    "menu_order": 3,
+    "position": "normal",
+    "style": "default",
+    "label_placement": "top",
+    "instruction_placement": "label",
+    "hide_on_screen": [],
+    "active": true,
+    "description": "",
+    "show_in_rest": false,
+    "display_title": "",
+    "enable_acf_abilities": true,
+    "ai_description": ""
+}

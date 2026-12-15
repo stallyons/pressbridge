@@ -1,0 +1,220 @@
+---
+title: ACF fields
+description: Read typed ACF field values on posts, terms, users and comments, and query posts by field, with PressBridge.
+---
+
+# ACF fields
+
+[Back to the docs index](../index.md)
+
+PressBridge reads Advanced Custom Fields (ACF) values straight from the database, typed by each field's definition. There is no extra package to install, and the public names are the ones `corcel/acf` used, so Corcel code keeps working. This page covers every field and the ACF (free) types; the ACF Pro types (repeater, flexible content, clone and gallery), options pages and ACF block values have their own page: [ACF Pro fields](acf-pro.md).
+
+## Reading fields
+
+Every post model (`Post`, `Page`, `Attachment`, your own post types, WooCommerce products), `Term`, `Taxonomy` (`Category`, `Tag` and your own), `User` and `Comment` has `->acf`:
+
+```php
+$post->acf->subtitle;                 // "A short subtitle"
+$post->acf->hero->url;                // an image field: Field\Image
+$post->acf->related;                  // a relationship field: Collection of posts, in stored order
+$post->acf->event_date;               // a date picker: Carbon at 00:00:00, or null when empty
+$post->acf->details->venue;           // a group field: its sub-field "venue"
+```
+
+A field is read by its name. ACF stores the value in a meta row named after the field and a reference row `_{name}` holding the field key (`field_…`). Without that reference row the name isn't an ACF field and reads as `null`, as in Corcel. With it, the value is typed by the field's definition (see [Field types](#field-types)).
+
+**Typed helpers** name the type to cast as, whatever the definition says. For most types they skip the definition lookup. The container helpers `group()`, `repeater()` and `flexibleContent()` (also `flexible()`) still use the definition the reference row names, for their sub-fields and layouts; without one, `repeater()` and `flexible()` build their rows from the stored names. The method is the type in camelCase, plus Corcel's short names (`img`, `boolean`, `post`, `term`, `editor`, `embed`):
+
+```php
+$post->acf->text('subtitle');
+$post->acf->image('hero');            // or ->img('hero')
+$post->acf->datePicker('event_date');
+$post->acf->number('capacity');
+$post->acf->postObject('landing');    // the post model, even for a page_link field
+```
+
+A helper called without a field name throws `Stallyons\PressBridge\Acf\Exception\MissingFieldNameException` (Corcel's class name). A method that names no known type throws `BadMethodCallException`.
+
+**Other reader methods:**
+
+```php
+$post->acf->get('subtitle');          // the same as $post->acf->subtitle
+$post->acf->raw('capacity');          // "42": the stored value, unserialized safely, no cast
+$post->acf->has('subtitle');          // true when the reference row exists
+$post->acf->definition('subtitle');   // the field definition array, or null
+$post->acf->all();                    // every ACF field on the model, by name, typed
+isset($post->acf->subtitle);          // true when the value isn't null
+```
+
+`all()` leaves a group's sub-fields out: they are read through their group. When a definition can't be found, `all()` returns that field's raw value, and a group's sub-fields then show up as their own top-level keys (`details_venue`), because nothing says they belong to a group.
+
+The reader behind `->acf` is `Stallyons\PressBridge\Acf\AdvancedCustomFields`, the class name Corcel used. The models get `->acf` from the trait `Stallyons\PressBridge\Concerns\AdvancedCustomFields` (`getAcfAttribute()`).
+
+## Field types
+
+| Type | Returns | Empty or missing |
+|---|---|---|
+| text, textarea, email, url, password, wysiwyg, oembed, color_picker | The string as stored | `null` when there is no value row; `''` stays `''` |
+| number, range | `int`, or `float` when the stored value has a decimal part | `null` for `''` |
+| true_false | `bool` | `false` |
+| select, radio, button_group | The stored value (a string); with "multiple", an array of strings | `null` / `[]` |
+| checkbox | An array of strings | `[]` |
+| link | An array (`title`, `url`, `target`) | `null` |
+| google_map | An array (`address`, `lat`, `lng`, `zoom`, and whatever else is stored) | `null` |
+| image | `Field\Image`: `url`, `width`, `height`, `filename`, `description`, `mime_type`, the `attachment` model, `size($name, $useOriginalFallback = false)`; as a string, its URL | `null` |
+| file | `Field\File`: `url`, `title`, `filename`, `description`, `caption`, `mime_type`, the `attachment` model; as a string, its URL | `null` |
+| post_object | The post model (its registered post type class); with "multiple", a Collection in stored order | `null` / empty Collection |
+| relationship | A Collection of post models in stored order; posts that no longer exist are skipped | Empty Collection |
+| page_link | WordPress's plain link: `{home}/?page_id={id}` for a page, `{home}/?p={id}` for other post types (`home` from the options table). A stored URL (an archive link) comes back as is. With "multiple", an array | `null` |
+| taxonomy | A Collection of `Term` models in stored order; a single `Term` when the field shows a select or radio list | Empty Collection / `null` |
+| user | The `User` model; with "multiple", a Collection | `null` / empty Collection |
+| date_picker | `Carbon` at 00:00:00 | `null` (not "now") |
+| date_time_picker | `Carbon` | `null` |
+| time_picker | `Carbon` today at the stored time | `null` |
+| group | `Value\Group` (see below) | A group whose sub-fields are `null` |
+| repeater (ACF Pro) | A Collection of `Value\Row`, keys `0..n-1`; each row reads like a group. See [Repeater](acf-pro.md#repeater) | Empty Collection |
+| flexible_content (ACF Pro) | A Collection of `Value\Layout`, keyed by row number; `$layout->layout()` gives the layout name. See [Flexible content](acf-pro.md#flexible-content) | Empty Collection |
+| clone (ACF Pro) | `Value\Group` keyed by the cloned fields' own names. See [Clone](acf-pro.md#clone) | A group whose sub-fields are `null` |
+| gallery (ACF Pro) | `Field\Gallery`: a Collection of `Field\Image` and `Field\File`, in stored order. See [Gallery](acf-pro.md#gallery) | Empty `Gallery` |
+| any type, never saved on this object or options post_id (no `_{name}` reference row) | `null`, where `get_field()` builds an empty value from the field group (`false`, `""`, or a group of empty sub-fields) | `null` |
+
+Where an empty value differs from `get_field()`, see [Empty and missing values](acf-pro.md#empty-and-missing-values).
+
+**Unknown types return the raw value.** A type PressBridge doesn't know (a third-party add-on's type), or a field whose definition can't be found, returns the stored value, safely unserialized: never an exception, and never an object built from serialized data.
+
+**Dates and times are site-local wall time.** ACF stores them without a timezone, so they come back as Carbon in your app's default timezone with no conversion.
+
+**Values are typed, not formatted.** PressBridge does not run WordPress, so a field's "return format", wysiwyg filters and "new lines" setting are not applied: a select returns the stored value, not its label; a wysiwyg returns the stored HTML; an image returns `Field\Image`, whatever the return format says.
+
+**Behaviour change from 2.0.** PressBridge 2.0 returned the raw stored value for the ACF Pro types (a repeater's row count, a flexible field's list of layout names, a gallery's list of IDs). They now come back typed. `$post->acf->raw('field')` still gives the stored value, and a type registered with `Acf::registerType()` still wins over the built-in one: see [Coming from PressBridge 2.0](acf-pro.md#coming-from-pressbridge-20).
+
+**Groups.** A group comes back as `Stallyons\PressBridge\Acf\Value\Group`. Each sub-field is typed by its own definition, read from the `{group}_{sub}` meta row. Read sub-fields as properties (`$group->venue`), as array keys (`$group['venue']`), by looping over it, or with `toArray()` / `json_encode()`. `toArray()` keeps the typed values as they are: an image sub-field is still a `Field\Image` and a post object still a model. A group is read-only. Repeater rows and flexible layouts read the same way (see [ACF Pro fields](acf-pro.md)).
+
+**Images and files** come back as `Stallyons\PressBridge\Acf\Field\Image` and `Stallyons\PressBridge\Acf\Field\File`, Corcel's class names. `$image->size('medium')` gives the image at a size recorded in the attachment metadata; an unknown size gives the thumbnail, or the original image when the second argument is `true`. `echo $image` prints its URL.
+
+## Terms, taxonomies, users and comments
+
+```php
+$term->acf->color;                    // termmeta
+$category->acf->color;                // a Taxonomy reads its term's fields
+$user->acf->twitter;                  // usermeta, under the plain field name
+$comment->acf->rating;                // commentmeta
+```
+
+## Loading fields for many posts
+
+The reader reads from the model's `meta` relation. Eager-load it, and reading any number of plain fields (text, number, select, date and so on) on every post runs no extra queries:
+
+```php
+$posts = Post::published()->with('meta')->get();
+
+foreach ($posts as $post) {
+    echo $post->acf->subtitle, $post->acf->capacity;
+}
+```
+
+Terms, taxonomies, users and comments load the same way: `Category::with('meta')->get()`, `Term::with('meta')`, `User::with('meta')`, `Comment::with('meta')`.
+
+Every read needs two rows: the value and its `_{name}` reference row. To load only some keys, name both: `Post::withMeta(['subtitle', '_subtitle'])`. A partial `withMeta('subtitle')` on its own makes each post run a query for the reference row, and throws `LazyLoadingViolationException` under `Model::preventLazyLoading()`. When in doubt, use `with('meta')`. A group read this way needs its own two rows and both rows of each sub-field: `Post::withMeta(['hero', '_hero', 'hero_title', '_hero_title'])`.
+
+Field definitions are read once per process (see below). A field that points at other rows (image, file, post object, relationship, taxonomy, user, page link), read on its own, runs one query each time it is read (one `whereIn` for a list), and none when it holds no ID. An image or file loads its attachment's meta with it (a second query), and a page link that found its posts runs a second query for the `home` option.
+
+Inside a group, repeater, flexible content or clone value, these rows load once per type for the whole value: one query for all the attachments (plus one for their meta), one for all the posts, one for the terms and one for the users, however many rows or sub-fields point at them. A repeater of 25 rows with an image and a relationship in each costs 3 queries. Rows of the value that point at the same post, attachment, term or user share one model instance, as Eloquent's eager loading does, so a change to that model in your code shows in every row of the value that holds it. Every row's targets load when the value is read, even if your code then uses only some rows. Containers that a clone copies are built when they are read, and their targets load then. See [Queries](acf-pro.md#queries) for the ACF Pro types.
+
+## Linked posts are not filtered by status
+
+Post object, relationship and page link fields return the posts they point at whatever their status, as Corcel did: drafts, private posts and trashed posts come back too. Filter them when that matters:
+
+```php
+$post->acf->related->where('post_status', 'publish');
+```
+
+## Querying posts by field
+
+`Post::whereAcf()` filters posts by a field's stored value. The field name is the meta key; a group's sub-field is `group_sub`.
+
+```php
+Post::whereAcf('color', 'green')->get();          // "=" with two arguments
+Post::whereAcf('capacity', '>', 40)->get();       // any hasMeta() operator, same meaning
+Post::whereAcf('related', 'contains', 42)->get(); // an ID in a stored list
+```
+
+`contains` takes an ID of 1 or more (an integer, a string of digits or a model) and finds it in a relationship, taxonomy, user or multiple post object list, whether it is stored as `"42"` or `42`. 142 never matches 42.
+
+- **MySQL and MariaDB:** `contains` looks for digit IDs in lists of IDs, and only matches list values, never list positions. A list that holds a non-digit value before the ID doesn't match.
+- **SQLite:** `contains N` can also match any list with more than N entries, whatever its values, because it can't tell a value from a list position. PressBridge uses SQLite for fast tests only; WordPress runs on MySQL or MariaDB.
+
+Other operators follow `hasMeta()`: `!=` matches posts that have the field with another value, not posts without it.
+
+A `*` in the name stands for a row number, to filter on a repeater or flexible content sub-field in any row: `Post::whereAcf('team_*_name', 'Ann')`. See [Querying rows with `whereAcf()`](acf-pro.md#querying-rows-with-whereacf) for nested rows and the limits.
+
+## Where field definitions come from
+
+To know a field's type, PressBridge looks up its definition by field key (`field_…`) in three places, in this order:
+
+1. **The database:** the `acf-field` posts ACF writes when you build field groups in the admin. All of them are read in one query the first time a definition is needed, then kept for the process, per connection and table prefix (each multisite site has its own).
+2. **Local JSON:** the field-group files ACF saves to an `acf-json` folder (one group per file), and files from ACF's Tools export (a list of groups in one file). Only `*.json` files are read; a missing folder or a file that isn't valid JSON is skipped.
+3. **PHP groups:** field groups you register in code, in the same array shape as ACF's local field groups.
+
+Point PressBridge at your JSON folders in `config/pressbridge.php`:
+
+```php
+'acf' => [
+    'json_paths' => [base_path('../wordpress/wp-content/themes/my-theme/acf-json')],
+],
+```
+
+Without Laravel, or to register groups in code, use the `Acf` class:
+
+```php
+use Stallyons\PressBridge\Acf\Acf;
+
+Acf::useJsonPaths(['/var/www/wordpress/wp-content/themes/my-theme/acf-json']);
+
+Acf::registerFieldGroup([
+    'key' => 'group_event',
+    'title' => 'Event',
+    'fields' => [
+        ['key' => 'field_event_date', 'name' => 'event_date', 'type' => 'date_picker'],
+    ],
+]);
+
+Acf::flush();             // forget cached definitions (long-running workers, tests)
+Acf::forgetFieldGroups(); // also forget the groups registered above (tests)
+```
+
+`Acf::flush()` makes the next read see field groups changed in the admin or in local JSON. Groups registered with `Acf::registerFieldGroup()` stay registered, so a worker can flush without losing the groups a service provider registered at boot. `Acf::forgetFieldGroups()` removes those too, for test teardown.
+
+When `json_paths` in the config lists folders, it wins over `Acf::useJsonPaths()`. `php artisan pressbridge:doctor` shows how many field definitions PressBridge finds and whether each JSON folder exists (see [Doctor](doctor.md)).
+
+## Custom field types
+
+Register a caster for your own type, or replace a built-in one. It receives the stored value (already unserialized, or `null` when there is no value row), the field definition, the model and the reader:
+
+```php
+use Illuminate\Database\Eloquent\Model;
+use Stallyons\PressBridge\Acf\Acf;
+
+Acf::registerType('table', fn ($raw, ?array $field, Model $owner) => json_decode((string) $raw, true));
+```
+
+Or give the name of a class implementing `FieldType`; in Laravel it is resolved through the container, so its constructor can take dependencies:
+
+```php
+use Stallyons\PressBridge\Acf\FieldType;
+
+Acf::registerType('table', TableType::class);
+```
+
+A registered type works as a typed helper too: `$post->acf->table('prices')`. The registry is process-wide. `Acf::resetTypes()` forgets custom types and restores the built-in ones (for tests).
+
+## Turning the reader off
+
+In Laravel, set `pressbridge.acf.enabled` to `false`. Without Laravel, call `Acf::enable(false)`; the config key wins when it is set. With the reader off, reading `->acf` throws `Stallyons\PressBridge\Acf\Exception\AcfDisabled`.
+
+## Limits
+
+- **Values are not formatted the way WordPress formats them for display**: no return formats, no wysiwyg filters, no "new lines" conversion, no shortcodes in text fields.
+- **Reading only.** Writing ACF values isn't supported, as in Corcel.
+- **A `*` in `whereAcf()` matches stored rows**, including a flexible content row hidden in the admin (see [the wildcard](acf-pro.md#querying-rows-with-whereacf)).
+- **Location rules are ignored.** A value is read whenever its reference row exists, wherever the field group applies.

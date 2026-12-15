@@ -36,7 +36,7 @@ class Group implements Arrayable, ArrayAccess, IteratorAggregate, JsonSerializab
      */
     public function __get(string $name): mixed
     {
-        return $this->values[$name] ?? null;
+        return $this->value($name);
     }
 
     /**
@@ -44,7 +44,7 @@ class Group implements Arrayable, ArrayAccess, IteratorAggregate, JsonSerializab
      */
     public function __isset(string $name): bool
     {
-        return isset($this->values[$name]);
+        return $this->value($name) !== null;
     }
 
     /**
@@ -54,7 +54,7 @@ class Group implements Arrayable, ArrayAccess, IteratorAggregate, JsonSerializab
      */
     public function offsetExists($offset): bool
     {
-        return is_string($offset) && isset($this->values[$offset]);
+        return is_string($offset) && $this->value($offset) !== null;
     }
 
     /**
@@ -64,7 +64,7 @@ class Group implements Arrayable, ArrayAccess, IteratorAggregate, JsonSerializab
      */
     public function offsetGet($offset): mixed
     {
-        return is_string($offset) ? ($this->values[$offset] ?? null) : null;
+        return is_string($offset) ? $this->value($offset) : null;
     }
 
     /**
@@ -99,7 +99,7 @@ class Group implements Arrayable, ArrayAccess, IteratorAggregate, JsonSerializab
      */
     public function getIterator(): Traversable
     {
-        return new ArrayIterator($this->values);
+        return new ArrayIterator($this->values());
     }
 
     /**
@@ -109,7 +109,7 @@ class Group implements Arrayable, ArrayAccess, IteratorAggregate, JsonSerializab
      */
     public function toArray(): array
     {
-        return $this->values;
+        return $this->values();
     }
 
     /**
@@ -119,6 +119,78 @@ class Group implements Arrayable, ArrayAccess, IteratorAggregate, JsonSerializab
      */
     public function jsonSerialize(): array
     {
+        return $this->values();
+    }
+
+    /**
+     * The sub-field values for serialize(), every value built.
+     *
+     * @return array<string, mixed>
+     */
+    public function __serialize(): array
+    {
+        return ['values' => $this->values()];
+    }
+
+    /**
+     * Restores the values serialize() kept.
+     *
+     * @param  array<array-key, mixed>  $data
+     */
+    public function __unserialize(array $data): void
+    {
+        $values = $data['values'] ?? [];
+        /** @var array<string, mixed> $values */
+        $values = is_array($values) ? $values : [];
+        $this->values = $values;
+    }
+
+    /**
+     * What var_dump(), print_r() and dd() show: toArray().
+     *
+     * @return array<string, mixed>
+     */
+    public function __debugInfo(): array
+    {
+        return $this->toArray();
+    }
+
+    /**
+     * Whether the value holds this sub-field (its value may be null).
+     */
+    protected function hasValue(string $name): bool
+    {
+        return array_key_exists($name, $this->values);
+    }
+
+    /**
+     * A sub-field's value (built now if it was deferred), or null when the
+     * group has no such sub-field.
+     */
+    private function value(string $name): mixed
+    {
+        $value = $this->values[$name] ?? null;
+
+        if ($value instanceof Deferred) {
+            $value = $this->values[$name] = $value->value();
+        }
+
+        return $value;
+    }
+
+    /**
+     * Every sub-field value, deferred ones built.
+     *
+     * @return array<string, mixed>
+     */
+    private function values(): array
+    {
+        foreach ($this->values as $name => $value) {
+            if ($value instanceof Deferred) {
+                $this->values[$name] = $value->value();
+            }
+        }
+
         return $this->values;
     }
 }

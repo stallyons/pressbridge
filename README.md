@@ -2,72 +2,96 @@
 
 <p align="center"><strong>Use WordPress as the backend of your Laravel or PHP app.</strong></p>
 
-<p align="center">Eloquent models for WordPress databases, in Laravel 9 to 13 and plain PHP. The maintained, Corcel-compatible successor.<br>
-Posts, pages, meta, taxonomies, users, comments, menus and WooCommerce (including HPOS orders). Your WordPress users can log in to Laravel with every password format WordPress has ever used, including WordPress 6.8+ bcrypt.</p>
+<p align="center">Eloquent models for WordPress databases, in Laravel 9 to 13 and plain PHP.<br>
+Keeps Corcel's class and method names, so Corcel apps can move over.</p>
 
 <p align="center">
 <a href="https://packagist.org/packages/stallyons/pressbridge"><img src="https://img.shields.io/packagist/v/stallyons/pressbridge.svg?style=flat-square&label=packagist" alt="Latest Version on Packagist"></a>
 <a href="https://github.com/stallyons/pressbridge/actions/workflows/tests.yml"><img src="https://img.shields.io/github/actions/workflow/status/stallyons/pressbridge/tests.yml?branch=develop&label=tests&style=flat-square" alt="Tests"></a>
-<a href="https://github.com/stallyons/pressbridge/actions/workflows/static-analysis.yml"><img src="https://img.shields.io/github/actions/workflow/status/stallyons/pressbridge/static-analysis.yml?branch=develop&label=phpstan&style=flat-square" alt="PHPStan"></a>
-<a href="https://packagist.org/packages/stallyons/pressbridge"><img src="https://img.shields.io/packagist/dt/stallyons/pressbridge.svg?style=flat-square" alt="Total Downloads"></a>
 <a href="https://packagist.org/packages/stallyons/pressbridge"><img src="https://img.shields.io/packagist/dependency-v/stallyons/pressbridge/php?style=flat-square" alt="PHP Version"></a>
 <img src="https://img.shields.io/badge/Laravel-9%20%E2%86%92%2013-FF2D20?style=flat-square&logo=laravel&logoColor=white" alt="Laravel 9 to 13">
-<img src="https://img.shields.io/badge/WordPress-4.4%20%E2%86%92%207.1-21759B?style=flat-square&logo=wordpress&logoColor=white" alt="WordPress 4.4 to 7.1">
-<img src="https://img.shields.io/badge/WooCommerce-HPOS%20ready-96588A?style=flat-square&logo=woocommerce&logoColor=white" alt="WooCommerce HPOS ready">
 <a href="LICENSE"><img src="https://img.shields.io/github/license/stallyons/pressbridge?style=flat-square" alt="License: MIT"></a>
-<a href="CONTRIBUTING.md"><img src="https://img.shields.io/badge/PRs-welcome-brightgreen?style=flat-square" alt="PRs welcome"></a>
 </p>
 
 ---
 
-> **Status:** stable. 2.0.0 supports Laravel 9–13 on PHP 8.0–8.5; see the [changelog](CHANGELOG.md). Using it? [Tell us how it went](https://github.com/stallyons/pressbridge/issues/new/choose).
-
-## Why PressBridge?
-
-[Corcel](https://github.com/corcel/corcel) made it easy to read WordPress data from Laravel, but it has not had a release since March 2025. PressBridge picks up where it left off:
-
-| | Corcel | PressBridge |
-|---|---|---|
-| Laravel 13 | ❌ | ✅ |
-| WordPress 6.8+ password logins (`$wp$2y$`) | ❌ ([#655](https://github.com/corcel/corcel/issues/655)) | ✅ |
-| WooCommerce HPOS orders | ❌ | ✅ |
-| ACF fields | separate package, last released 2020 | ACF (free) built in, [typed values](#acf) |
-| Application-password API auth | ❌ | ✅ |
-| Rendering block content (`$post->rendered_content`) | ❌ ([#398](https://github.com/corcel/corcel/issues/398), [#530](https://github.com/corcel/corcel/issues/530)) | ✅ [blocks, ACF blocks, reusable blocks](docs/guide/content.md) |
-| `deleteMeta`, `orderByMeta`, meta casts | ❌ | ✅ |
-| Roles and capabilities | ❌ | ✅ |
-| Same class and method names as Corcel | | ✅ [switch in minutes](docs/moving-from-corcel.md) |
-
-## Installation
-
-PressBridge 2.x needs PHP 8.0 or later and Laravel 9 to 13 (or no framework at all).
+PressBridge supports **Laravel 13**, **WordPress 6.8+ password logins** and **WooCommerce HPOS orders**, along with posts, pages, meta, taxonomies, comments, menus and ACF fields, free and Pro.
 
 ```bash
 composer require stallyons/pressbridge
 ```
 
-**Laravel:** the service provider is discovered automatically. Publishing the config is optional; every key you leave out keeps its default:
+Documentation: https://docs.stallyons.com/projects/pressbridge/
+
+> **Status:** 2.1.0 is stable, released 16 December 2026, and adds ACF Pro support. New project: try it on a copy of your database first. [Tell us how it went](https://github.com/stallyons/pressbridge/issues/new/choose).
+
+## PressBridge and Corcel
+
+[Corcel](https://github.com/corcel/corcel) made it easy to read WordPress data from Laravel, and PressBridge follows its API. Corcel's last release was in March 2025. This is how the two compare today:
+
+| | Corcel 9 | PressBridge 2 |
+|---|---|---|
+| Laravel 13 | No release yet ([#660](https://github.com/corcel/corcel/issues/660)) | ✅ |
+| WordPress 6.8+ password logins (`$wp$2y$`) | ❌ ([#655](https://github.com/corcel/corcel/issues/655)) | ✅ |
+| WooCommerce orders on HPOS stores | ❌ in `corcel/woocommerce` ([#42](https://github.com/corcel/woocommerce/issues/42)) | ✅ read-only |
+| ACF fields, free and Pro (repeater, flexible content, clone, gallery, options pages) | Through add-ons such as [tbruckmaier/corcel-acf](https://github.com/tbruckmaier/corcel-acf) | ✅ ACF free and Pro built in, [typed values](#acf); [ACF Pro 6.8.13 tested](docs/guides/acf-pro.md) |
+| Block content as HTML | ❌ ([#398](https://github.com/corcel/corcel/issues/398)) | ✅ static and reusable blocks; [dynamic and ACF blocks](docs/guides/content.md) through renderers you write |
+| Application-password API auth | ❌ | ✅ |
+| Roles and capabilities | Raw meta only | ✅ `hasRole()`, `hasCapability()` |
+| `deleteMeta`, `orderByMeta`, meta casts | ❌ | ✅ |
+| Laravel 5.1 to 8 | ✅ older releases | ❌ |
+| Track record | 2 million installs | New: first release December 2026 |
+
+**Stay on Corcel for now if** you run Laravel 8 or older, or write WooCommerce orders through the models.
+
+> On Laravel 13, `composer require jgrossi/corcel` installs v1.4.1 from January 2017, which stops with a "Declaration of Corcel\Model::belongsToMany() must be compatible" error. Composer is picking the newest Corcel release that sets no upper Laravel limit. It is not a mistake in your app.
+
+## Tested against real WordPress
+
+The tests run on databases that WordPress, WooCommerce and ACF created themselves in Docker, not on hand-written SQL.
+
+| What | Versions |
+|---|---|
+| WordPress | 4.4, 4.9, 5.0, 5.6, 5.9, 6.4, 6.8, 6.9, 7.0, 7.1 |
+| WooCommerce orders as posts | WooCommerce 3.9 and 11.3 |
+| WooCommerce orders on HPOS | WooCommerce 11.3, with order sync off and on |
+| ACF | 6.8 (free); ACF Pro 6.8.13 tested (repeater, flexible content, clone, gallery, options pages) |
+| Databases | MySQL 5.7 and 8.4, MariaDB 10.11 and 11 |
+| PHP and Laravel | 19 combinations of PHP 8.0 to 8.5, Laravel 9 to 13 and database, on every push to `develop` |
+
+- **Orders:** WooCommerce's own PHP API created the test shop's orders. The tests compare totals, taxes, items, coupons and customers with what WooCommerce recorded, on both storages.
+- **Passwords:** the test hashes come from each WordPress version, along with that version's own answer on whether it accepts them.
+- **Writes:** on 4.4, 5.9, 6.8 and 7.1, WordPress itself reads back the posts, meta, terms, comments and passwords that PressBridge wrote.
+
+See the [version matrix](tests/docker/matrix.json), the [fixtures](tests/fixtures/wp) and the [latest runs](https://github.com/stallyons/pressbridge/actions/workflows/tests.yml).
+
+## Coming from Corcel?
 
 ```bash
-php artisan vendor:publish --tag=pressbridge-config
+composer require stallyons/pressbridge
+php artisan pressbridge:from-corcel --dry-run   # lists every reference in your app, changes nothing
+php artisan pressbridge:from-corcel             # rewrites the safe ones, after you confirm
 ```
 
-**Plain PHP:** the same `composer require`, then connect once at startup and use the models (see [Connections](docs/guide/connections.md#without-laravel)):
+The command also lists what you need to change by hand. Then read the [behaviour changes](docs/moving-from-corcel.md#4-what-is-different-on-purpose) before you deploy: `published()`, JSON output and the `Order` model differ, and "remember me" users log in once more.
+
+**Prefer to keep your `Corcel\` imports for now?** Delete any `CorcelServiceProvider` line from `config/app.php` or `bootstrap/providers.php`, run `php artisan vendor:publish --tag=pressbridge-config`, copy your `connection` from `config/corcel.php` into it, turn on the aliases, then delete `config/corcel.php` and remove Corcel:
 
 ```php
-use Stallyons\PressBridge\Database;
-use Stallyons\PressBridge\Model\Post;
-
-Database::connect(['host' => '127.0.0.1', 'database' => 'wordpress', 'username' => 'root', 'password' => '', 'prefix' => 'wp_']);
-
-echo Post::published()->count();
+// config/pressbridge.php
+'connection' => 'corcel',          // the connection your config/corcel.php named
+'compat' => [
+    'corcel_aliases' => true,
+],
 ```
+
+[Moving from Corcel](docs/moving-from-corcel.md) covers every step, the `corcel` auth driver, and every deliberate difference.
 
 ## Quick start
 
 These steps take a new Laravel app to a page that lists your WordPress posts. They need nothing but the app and your WordPress database.
 
-**1. Install the package** in your Laravel app. There is no config to publish for this:
+**1. Install the package** in your Laravel app. It needs PHP 8.0 or later and Laravel 9 to 13. The service provider is discovered automatically, and there is no config to publish for this:
 
 ```bash
 composer require stallyons/pressbridge
@@ -101,7 +125,7 @@ WP_DB_PREFIX=wp_
 ],
 ```
 
-Keep `'strict' => false` on this connection. WordPress stores `0000-00-00 00:00:00` in date columns that have no date (a draft's `post_date_gmt`, for example), and MySQL's strict mode rejects that value, so saving such a post would fail. WordPress itself turns those SQL modes off for its own connections. `Database::connect()` ([without Laravel](docs/guide/connections.md#without-laravel)) does this for you.
+Keep `'strict' => false` on this connection. WordPress stores `0000-00-00 00:00:00` in date columns that have no date (a draft's `post_date_gmt`, for example), and MySQL's strict mode rejects that value, so saving such a post would fail. WordPress itself turns those SQL modes off for its own connections. `Database::connect()` ([without Laravel](docs/guides/connections.md#without-laravel)) does this for you.
 
 **4. Read your posts.** Add these lines to the end of `routes/web.php` (a new app's file already imports `Route`, so don't import it again):
 
@@ -136,54 +160,67 @@ foreach ($posts as $post) {
 }
 ```
 
+### Without Laravel
+
+Run the same `composer require`, then connect once at startup and use the models (see [Connections](docs/guides/connections.md#without-laravel)):
+
+```php
+use Stallyons\PressBridge\Database;
+use Stallyons\PressBridge\Model\Post;
+
+Database::connect(['host' => '127.0.0.1', 'database' => 'wordpress', 'username' => 'root', 'password' => '', 'prefix' => 'wp_']);
+
+echo Post::published()->count();
+```
+
 ## Feature tour
 
-Each area has its own page in the [guide](docs/README.md).
+Each area has its own page in the [guide](docs/index.md).
 
-**[Posts](docs/guide/posts.md):** Corcel's scopes, post types as their own classes, `Post::compose()` to write a post the way WordPress would, and shortcode handlers.
+**[Posts](docs/guides/posts.md):** Corcel's scopes, post types as their own classes, `Post::compose()` to write a post the way WordPress would, and shortcode handlers.
 
 ```php
 Post::compose()->title('Hello')->content('<p>Body</p>')->terms('category', ['News'], create: true)->status('publish')->save();
 ```
 
-**[Content and blocks](docs/guide/content.md):** `$post->rendered_content` gives HTML ready to display: blocks rendered, shortcodes processed and paragraphs added to classic posts, in a pipeline you can reorder. Dynamic and ACF blocks render through renderers you register.
+**[Content and blocks](docs/guides/content.md):** `$post->rendered_content` gives HTML ready to display: blocks rendered, shortcodes processed and paragraphs added to classic posts, in a pipeline you can reorder. Dynamic and ACF blocks render through renderers you register, and ACF block fields come typed.
 
 ```php
 use Stallyons\PressBridge\Blocks\Blocks;
 
 echo $post->rendered_content;
 
-Blocks::registerRenderer('acf/*', App\Blocks\AcfBlocks::class);   // reads $block->attrs['data']
+Blocks::registerRenderer('acf/*', App\Blocks\AcfBlocks::class);   // $context->acf($block) gives the typed fields
 ```
 
-**[Meta](docs/guide/meta.md):** read meta as properties, write it the way WordPress stores it, cast it, alias it, eager-load it and query it with operators and casts.
+**[Meta](docs/guides/meta.md):** read meta as properties, write it the way WordPress stores it, cast it, alias it, eager-load it and query it with operators and casts.
 
 ```php
 $post->saveMeta('subtitle', 'New');
 Post::hasMeta('price', 50, '>=', 'NUMERIC')->orderByMeta('price', 'asc', 'NUMERIC')->get();
 ```
 
-**[Media](docs/guide/media.md):** featured images, image sizes, `srcset`, alt text and a CDN base URL.
+**[Media](docs/guides/media.md):** featured images, image sizes, `srcset`, alt text and a CDN base URL.
 
 ```php
 $post->thumbnail?->url('large');
 Post::withThumbnail()->get();                   // no query per post
 ```
 
-**[Taxonomies](docs/guide/taxonomies.md):** categories, tags and custom taxonomies, category trees, post filters, and term writes that keep the counts right.
+**[Taxonomies](docs/guides/taxonomies.md):** categories, tags and custom taxonomies, category trees, post filters, and term writes that keep the counts right.
 
 ```php
 Post::inCategories('news', includeChildren: true)->get();
-$post->syncTerms('post_tag', ['laravel', 'php']);
+$post->syncTerms('post_tag', ['laravel', 'php'], create: true);
 ```
 
-**[Comments](docs/guide/comments.md):** comment threads, status scopes, and `Comment::compose()`, which keeps the post's `comment_count` right.
+**[Comments](docs/guides/comments.md):** comment threads, status scopes, and `Comment::compose()`, which keeps the post's `comment_count` right.
 
 ```php
 $post->comments()->approved()->topLevel()->get();
 ```
 
-**[Users and authentication](docs/guide/users-and-auth.md):** users, roles and capabilities, every WordPress password format, Laravel logins and application-password API auth.
+**[Users and authentication](docs/guides/users-and-auth.md):** users, roles and capabilities, WordPress password formats (phpass, `$wp$2y$`, bcrypt, Argon2 and MD5), Laravel logins and application-password API auth.
 
 ```php
 // config/auth.php: log in WordPress users
@@ -196,11 +233,11 @@ $post->comments()->approved()->topLevel()->get();
 ```
 
 ```php
-Auth::attempt(['email' => 'jane@example.com', 'password' => 'secret']); // any WordPress hash format
+Auth::attempt(['email' => 'jane@example.com', 'password' => 'secret']); // old and new WordPress hashes
 $user->hasCapability('edit_others_posts');
 ```
 
-**[WooCommerce](docs/guide/woocommerce.md):** products, variations, fast product filters (price, stock, on sale) through WooCommerce's lookup table, orders on HPOS or classic storage with the same code, items, coupons and customers.
+**[WooCommerce](docs/guides/woocommerce.md):** products, variations, fast product filters (price, stock, on sale) through WooCommerce's lookup table, orders on HPOS or classic storage with the same code, items, coupons and customers.
 
 ```php
 use Stallyons\PressBridge\WooCommerce\Model\Order;
@@ -210,14 +247,14 @@ Order::completed()->withDetails()->latest()->paginate(20); // storage detected p
 Product::published()->priceBetween(10, 50)->inStock()->onSale()->get();
 ```
 
-**[Options and menus](docs/guide/options-and-menus.md):** site options, and menus as the nested tree visitors see.
+**[Options and menus](docs/guides/options-and-menus.md):** site options, and menus as the nested tree visitors see.
 
 ```php
 Option::get('blogname');
 Menu::location('header')->first()?->tree();
 ```
 
-**[Connections](docs/guide/connections.md):** several WordPress databases, and PressBridge without Laravel.
+**[Connections](docs/guides/connections.md):** several WordPress databases, and PressBridge without Laravel.
 
 ```php
 Post::on('wordpress_blog')->published()->get();
@@ -225,7 +262,7 @@ Post::on('wordpress_blog')->published()->get();
 
 ## ACF
 
-ACF (free) fields are built in: `$model->acf->field_name` returns the value typed by its field definition, on posts, terms, users and comments, with the same class names `corcel/acf` used.
+ACF fields, free and Pro, are built in: `$model->acf->field_name` returns the value typed by its field definition, on posts, terms, users and comments, with the same class names `corcel/acf` used.
 
 ```php
 $post->acf->subtitle;                         // "A short subtitle"
@@ -234,18 +271,22 @@ $post->acf->related;                          // a relationship: Collection of p
 $post->acf->event_date;                       // Carbon, or null when empty
 $user->acf->twitter;
 
+$post->acf->team->first()->name;              // a repeater: Collection of rows
+$post->acf->sections->first()?->layout();     // flexible content: the layout name
+$post->acf->photos;                           // a gallery: Field\Gallery
+Acf::options()->footer_text;                  // an options page
+
 Post::with('meta')->get();                    // then ->acf on each post: no extra meta queries
 Post::whereAcf('related', 'contains', 42)->get();
 ```
 
-Definitions come from the database, from your `acf-json` folders and from groups registered in PHP. ACF Pro types (repeater, flexible content, clone, gallery and options pages) are not supported yet and return their raw stored values. See [ACF fields](docs/guide/acf.md) for every type, querying, custom types and the limits.
+Definitions come from the database, from your `acf-json` folders and from groups registered in PHP. See [ACF fields](docs/guides/acf.md) for every type, querying, custom types and the limits, and [ACF Pro fields](docs/guides/acf-pro.md) for repeater, flexible content, clone and gallery fields, options pages, ACF blocks and where results differ from `get_field()`. ACF Pro 6.8.13 is tested.
 
 ## Compatibility
 
 | PressBridge | Laravel | PHP | Status |
 |---|---|---|---|
 | 2.x | 9, 10, 11, 12, 13 | 8.0 – 8.5 | Active |
-| 1.x | 5.1 – 8 | 5.5.9 – 8.1 | Planned, after 2.0.0. Bug and security fixes only. These Laravel versions no longer get upstream security updates. |
 
 | Laravel | PHP tested |
 |---|---|
@@ -255,28 +296,9 @@ Definitions come from the database, from your `acf-json` folders and from groups
 | 12 | 8.2, 8.3, 8.4, 8.5 |
 | 13 | 8.3, 8.4, 8.5 |
 
-Laravel 9 and 10 no longer get upstream security fixes either, and recent Composer versions may refuse to install them because of published security advisories. PressBridge still supports them, but upgrading Laravel is the safer path.
+Laravel 9, 10 and 11 no longer get upstream security fixes, and recent Composer versions may refuse to install them because of published security advisories. PressBridge still supports them, but upgrading Laravel is the safer path.
 
-| Platform | Versions tested |
-|---|---|
-| WordPress | 4.4 → 7.1 |
-| WooCommerce | 3.9 and 11.3 with orders as posts; 11.3 with HPOS (the default for new stores since 8.2) |
-| ACF | 6.8 (free); ACF Pro field types not supported yet (raw values) |
-| Databases | MySQL 5.7 / 8.4, MariaDB 10.11 / 11 |
-
-## Coming from Corcel?
-
-Read **[Moving from Corcel](docs/moving-from-corcel.md)**. `php artisan pressbridge:from-corcel --dry-run` lists every Corcel reference in your app, and running it without `--dry-run` rewrites the safe ones and tells you what to change by hand. Or keep your `Corcel\` imports: publish `config/pressbridge.php`, copy your `connection` from `config/corcel.php` into it, turn on the aliases, then delete `config/corcel.php` and remove Corcel:
-
-```php
-// config/pressbridge.php
-'connection' => 'corcel',          // the connection your config/corcel.php named
-'compat' => [
-    'corcel_aliases' => true,
-],
-```
-
-The guide covers the aliases, the `corcel` auth driver, and every place where PressBridge behaves differently on purpose.
+The WordPress, WooCommerce, ACF and database versions are listed in [Tested against real WordPress](#tested-against-real-wordpress).
 
 ## Doctor
 
@@ -287,77 +309,45 @@ php artisan pressbridge:doctor
 php artisan pressbridge:doctor --connection=wordpress_shop
 ```
 
-See [Doctor](docs/guide/doctor.md) for every check and how to run it without Laravel.
+See [Doctor](docs/guides/doctor.md) for every check and how to run it without Laravel.
 
 ## Roadmap
 
 | Version | Scope |
 |---|---|
-| 2.0 | Core models, every password format, application passwords, WooCommerce including HPOS, ACF (free), roles, menus, block rendering, `rendered_content` and `pressbridge:from-corcel` |
-| 2.1 | Multisite, WooCommerce product writes |
-| Later | ACF Pro field types (repeater, flexible content, clone, gallery, options page) |
-| 1.0 | Legacy line for Laravel 5.1 – 8 |
-
-## Testing
-
-```bash
-composer test
-```
-
-The suite runs against real WordPress database fixtures from WordPress 4.4 to 7.1. The database tests need a MySQL or MariaDB server (`DB_HOST`, `DB_PORT`, `DB_USERNAME`, `DB_PASSWORD`) and are skipped without one; see [CONTRIBUTING.md](CONTRIBUTING.md) for the Docker setup.
-
-### Performance and compatibility testing
-
-Two opt-in suites stay out of `composer test`.
-
-**Benchmarks** hold the common read paths to fixed budgets, counted on a real fixture database:
-
-| Check | Budget |
-|---|---|
-| 100 posts with `with('meta')` | at most 3 queries |
-| A menu tree | at most 4 queries cold, 2 warm |
-| WooCommerce orders with `withDetails()` | the same number of queries for one order as for all of them (HPOS and posts storage) |
-| Password checks through PressBridge | fails only when the median of 15 runs is over the plain PHP primitive by more than 25% and more than 2 ms |
-
-```bash
-PRESSBRIDGE_BENCHMARKS=1 PRESSBRIDGE_REQUIRE_DB=1 composer benchmarks
-```
-
-**Round-trip:** WordPress itself reads back the data PressBridge writes, on 4.4, 5.9, 6.8 and 7.1. PressBridge writes posts (with dates in a non-UTC site time zone), meta, a featured image, terms and their counts, a comment with meta, a password and an option; then WP-CLI, running real WordPress in its own Docker container, reads each one back and must see the same values, and must accept the password.
-
-```bash
-composer roundtrip 7.1                     # needs Docker; starts the database and the WP-CLI container
-composer roundtrip 7.1 -- --db=mysql:8.4   # another local database service
-```
-
-Benchmarks run on one CI cell; the round-trip runs as its own job (4.4, 5.9, 6.8, 7.1) on every push to `develop` and on manual runs.
+| 2.0 (released) | Core models, WordPress password formats, application passwords, WooCommerce including HPOS, ACF (free), roles, menus, block rendering and `pressbridge:from-corcel` |
+| 2.1 (released) | ACF Pro field types, options pages, typed ACF block values, `whereAcf()` row wildcard |
+| Later | Multisite, WooCommerce product writes |
 
 ## Getting help
 
-- **How do I…?** The [guide](docs/README.md) covers each area in depth.
+- **How do I…?** The [guide](docs/index.md) covers each area in depth.
 - **Something broken or missing?** [Open an issue](https://github.com/stallyons/pressbridge/issues/new/choose) (bug report, feature request or feedback). Paste the output of `php artisan pressbridge:doctor`.
 - **Security problem?** Report it privately; see [Security](#security).
 
 ## Contributing
 
-Contributions are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) and our [Code of Conduct](CODE_OF_CONDUCT.md).
+Contributions are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) for the Docker test setup, and our [Code of Conduct](CODE_OF_CONDUCT.md). Run the tests with `composer test`; the database tests need MySQL or MariaDB and are skipped without one.
 
 ## Security
 
-Please report vulnerabilities privately; see [SECURITY.md](SECURITY.md). Don't open public issues for security problems.
+Please report vulnerabilities privately; see [SECURITY.md](SECURITY.md). Don't open public issues for security problems. The password and login code is in `src/Hashing` and `src/Laravel/Auth`, and reviews of it are very welcome.
+
+## Maintenance
+
+Maintained by Faizan Afzal ([@thefaizan](https://github.com/thefaizan)) at [STALLYONS TECHNOLOGIES](https://www.stallyons.com/?utm_source=github&utm_medium=readme&utm_campaign=pressbridge&utm_content=maintained-by). Issues get a first reply within 7 days, and pull requests a review within 14 days.
 
 ## Need help with Laravel and WordPress?
 
-PressBridge is built and maintained by [STALLYONS TECHNOLOGIES](https://www.stallyons.com/?utm_source=github&utm_medium=readme&utm_campaign=pressbridge). We build Laravel and WordPress applications: headless WordPress and WooCommerce, integrations between the two, and moves from WordPress to Laravel. If you need this built, or want priority help with PressBridge, [get in touch](https://www.stallyons.com/?utm_source=github&utm_medium=readme&utm_campaign=pressbridge) or email [hello@stallyons.com](mailto:hello@stallyons.com).
+STALLYONS TECHNOLOGIES builds Laravel and WordPress applications: headless WordPress and WooCommerce, integrations between the two, and moves from WordPress to Laravel. If you need this built, or want priority help with PressBridge, [get in touch](https://stallyons.com/contact/?utm_source=github&utm_medium=readme&utm_campaign=pressbridge&utm_content=get-in-touch) or email [hello@stallyons.com](mailto:hello@stallyons.com).
 
 ## Credits
 
-- Built and maintained by [STALLYONS TECHNOLOGIES](https://www.stallyons.com). Maintainer: Faizan Afzal ([@thefaizan](https://github.com/thefaizan)), about 3–4 hours a week. Issues get a first reply within 7 days, and pull requests a review within 14 days.
-- Inspired by and API-compatible with [Corcel](https://github.com/corcel/corcel) by Junior Grossi and contributors (MIT); see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)
+- Inspired by, and keeps the class and method names of, [Corcel](https://github.com/corcel/corcel) by Junior Grossi and contributors (MIT); see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)
 - [All contributors](https://github.com/stallyons/pressbridge/graphs/contributors)
 
 ## License
 
 The MIT License (MIT). See [LICENSE](LICENSE).
 
-PressBridge is an independent project and is not affiliated with or endorsed by the WordPress Foundation, Automattic, WooCommerce or WP Engine (ACF). WordPress® and WooCommerce® are trademarks of their respective owners.
+PressBridge is an independent project. It is not affiliated with or endorsed by Corcel, Laravel, the WordPress Foundation, Automattic, WooCommerce or WP Engine (ACF). WordPress® and WooCommerce® are trademarks of their respective owners.

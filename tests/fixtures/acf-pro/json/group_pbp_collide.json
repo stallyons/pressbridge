@@ -1,0 +1,112 @@
+{
+    "key": "group_pbp_collide",
+    "title": "PBP Clone Collision",
+    "fields": [
+        {
+            "key": "field_pbp_a_field_pbp_c_num",
+            "label": "PB c_num",
+            "name": "c_num",
+            "aria-label": "",
+            "type": "number",
+            "instructions": "",
+            "required": 0,
+            "conditional_logic": false,
+            "wrapper": {
+                "width": "",
+                "class": "",
+                "id": ""
+            },
+            "default_value": "",
+            "min": "",
+            "max": "",
+            "step": "",
+            "placeholder": "",
+            "prepend": "",
+            "append": "",
+            "_clone": "field_pbp_a",
+            "__key": "field_pbp_c_num",
+            "__name": "c_num",
+            "__label": "PB c_num"
+        },
+        {
+            "key": "field_pbp_b",
+            "label": "PB pbp_b",
+            "name": "pbp_b",
+            "aria-label": "",
+            "type": "clone",
+            "instructions": "",
+            "required": 0,
+            "conditional_logic": false,
+            "wrapper": {
+                "width": "",
+                "class": "",
+                "id": ""
+            },
+            "clone": [
+                "field_pbp_c_num"
+            ],
+            "display": "group",
+            "layout": "block",
+            "prefix_label": 0,
+            "prefix_name": 0,
+            "sub_fields": [
+                {
+                    "ID": 77,
+                    "key": "field_pbp_c_num",
+                    "label": "PB c_num",
+                    "name": "c_num",
+                    "aria-label": "",
+                    "prefix": "acf",
+                    "type": "number",
+                    "value": null,
+                    "menu_order": 1,
+                    "instructions": "",
+                    "required": 0,
+                    "id": "",
+                    "class": "",
+                    "conditional_logic": false,
+                    "parent": 75,
+                    "wrapper": {
+                        "width": "",
+                        "class": "",
+                        "id": ""
+                    },
+                    "default_value": "",
+                    "min": "",
+                    "max": "",
+                    "step": "",
+                    "placeholder": "",
+                    "prepend": "",
+                    "append": "",
+                    "_name": "c_num",
+                    "_valid": 1,
+                    "_clone": "field_pbp_b",
+                    "__key": "field_pbp_c_num",
+                    "__name": "c_num",
+                    "__label": "PB c_num"
+                }
+            ]
+        }
+    ],
+    "location": [
+        [
+            {
+                "param": "post_type",
+                "operator": "==",
+                "value": "post"
+            }
+        ]
+    ],
+    "menu_order": 4,
+    "position": "normal",
+    "style": "default",
+    "label_placement": "top",
+    "instruction_placement": "label",
+    "hide_on_screen": [],
+    "active": true,
+    "description": "",
+    "show_in_rest": false,
+    "display_title": "",
+    "enable_acf_abilities": true,
+    "ai_description": ""
+}

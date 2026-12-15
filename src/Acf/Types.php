@@ -21,7 +21,7 @@ use Throwable;
  */
 final class Types
 {
-    /** Corcel's typed-helper aliases, after snake-casing. */
+    /** Corcel's typed-helper aliases, after snake-casing, plus `flexible`. */
     private const ALIASES = [
         'img' => 'image',
         'boolean' => 'true_false',
@@ -29,10 +29,14 @@ final class Types
         'term' => 'taxonomy',
         'editor' => 'wysiwyg',
         'embed' => 'oembed',
+        'flexible' => 'flexible_content',
     ];
 
     /** @var array<string, callable|string>|null null until first use, then the defaults plus registrations */
     private static ?array $casters = null;
+
+    /** @var array<string, true> the types whose caster was registered (not built in) */
+    private static array $registered = [];
 
     /**
      * Registers the caster for a type, replacing any earlier one (built-in
@@ -55,6 +59,15 @@ final class Types
 
         self::casters();
         self::$casters[$type] = $caster;
+        self::$registered[$type] = true;
+    }
+
+    /**
+     * Whether the type's caster is PressBridge's own (not registered).
+     */
+    public static function isBuiltIn(string $type): bool
+    {
+        return self::has($type) && ! isset(self::$registered[$type]);
     }
 
     /**
@@ -66,7 +79,9 @@ final class Types
     }
 
     /**
-     * The value typed by the type's caster, or $raw unchanged for an unknown type.
+     * The value typed by the type's caster, or $raw unchanged for an unknown
+     * type. A registered caster gets the definition without the reader's
+     * internal keys.
      *
      * @param  mixed  $raw  the stored value, already unserialized safely, or null when the row is missing
      * @param  array<array-key, mixed>|null  $field  the field definition, or null when none was found
@@ -79,6 +94,10 @@ final class Types
             return $raw;
         }
 
+        if ($field !== null && isset(self::$registered[$type])) {
+            unset($field[ContainerTypes::PATH], $field[ContainerTypes::BUDGET], $field[ContainerTypes::ROWS], $field[FieldDefinitions::CLONE_CHAIN], $field[FieldDefinitions::EXPANDED]);
+        }
+
         return self::resolve($type, $caster)($raw, $field, $owner, $reader);
     }
 
@@ -88,6 +107,7 @@ final class Types
     public static function reset(): void
     {
         self::$casters = null;
+        self::$registered = [];
     }
 
     /**
@@ -140,7 +160,8 @@ final class Types
     /**
      * The built-in casters: the scalar types here, the object types (image,
      * file, post_object, relationship, page_link, taxonomy, user) and groups
-     * from ObjectTypes.
+     * from ObjectTypes, and the containers (repeater, flexible content,
+     * clone, gallery) from ContainerTypes.
      *
      * @return array<string, callable>
      */
@@ -174,7 +195,7 @@ final class Types
             'date_picker' => static fn (mixed $raw): ?Carbon => self::date('!Ymd', $raw),
             'date_time_picker' => static fn (mixed $raw): ?Carbon => self::date('!Y-m-d H:i:s', $raw),
             'time_picker' => static fn (mixed $raw): ?Carbon => self::date('H:i:s', $raw),
-        ] + ObjectTypes::casters();
+        ] + ObjectTypes::casters() + ContainerTypes::casters();
     }
 
     private static function number(mixed $raw): int|float|null
