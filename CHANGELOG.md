@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Changed
+- Documentation: a new README that compares PressBridge with Corcel, lists what the tests run against and states the limits (ACF Pro fields are not supported yet). The performance and round-trip testing notes moved from the README to `CONTRIBUTING.md`.
+- Documentation: the Corcel guide lists the five differences to check first and corrects what Corcel's password check accepts and which phpass package it uses; the WooCommerce guide no longer names a version for product writes and explains what the posts table holds on HPOS stores without sync.
+
 ## [2.0.0] - 2026-12-10
 
 The first stable release of the 2.x line (Laravel 9–13, PHP 8.0–8.5). It includes everything in 2.0.0-beta.1 plus the changes below: ACF (free), block rendering, WordPress-style excerpts and path lookup, post passwords, a `wordpress` Hash driver, WooCommerce lookup-table filters and the `pressbridge:from-corcel` command.

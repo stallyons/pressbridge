@@ -73,7 +73,7 @@ use Stallyons\PressBridge\Model\Post;
 Post::registerPostType('product', Product::class);
 ```
 
-Products are read-only for now: writing them is planned for 2.2. Don't write `$product->type`: as on any post, it sets the `post_type` column. The product type is a term.
+Products are read-only for now: writing them is planned. Don't write `$product->type`: as on any post, it sets the `post_type` column. The product type is a term.
 
 ## Fast product filters
 
@@ -163,7 +163,7 @@ OrderStorage::useStorage('posts'); // wins over the config; null goes back to it
 
 The detected storage is remembered in the PHP process (and in your app's cache store when one is bound) for five minutes. A long-running worker (queue worker, Octane) or a test suite that changes the option calls `OrderStorage::forget(new Order)` (`Stallyons\PressBridge\WooCommerce\Storage\OrderStorage`) to clear the answer for that site, in the process and in the cache store, or `OrderStorage::flush()` to clear everything the process remembers (the cache store keeps its copy until it expires).
 
-On an HPOS store with compatibility sync turned on, `posts` reads the synced post copies. Without sync, the posts table holds only placeholders, so `posts` finds no orders.
+On an HPOS store with compatibility sync turned on, `posts` reads the synced post copies. Without sync, the posts table holds placeholders and, on stores that switched from posts storage, old copies that no longer update. Don't use `posts` there.
 
 **Money:** amounts are decimal strings rounded to the store's price decimals (option `woocommerce_price_num_decimals`, 2 when missing), so both storages give `"57.00"` where one stores `57.00000000` and the other `57.00`. A missing or non-numeric amount is null. The stored value stays reachable with `getMeta('_order_total')` on posts and `getRawOriginal('total_amount')` on HPOS.
 
