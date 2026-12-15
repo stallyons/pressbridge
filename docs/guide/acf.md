@@ -18,7 +18,7 @@ $post->acf->details->venue;           // a group field: its sub-field "venue"
 
 A field is read by its name. ACF stores the value in a meta row named after the field and a reference row `_{name}` holding the field key (`field_…`). Without that reference row the name isn't an ACF field and reads as `null`, as in Corcel. With it, the value is typed by the field's definition (see [Field types](#field-types)).
 
-**Typed helpers** name the type to cast as, whatever the definition says. For most types they skip the definition lookup. The container helpers `group()` and `repeater()` still use the definition the reference row names, for their sub-fields; without one, `repeater()` builds its rows from the stored names. The method is the type in camelCase, plus Corcel's short names (`img`, `boolean`, `post`, `term`, `editor`, `embed`):
+**Typed helpers** name the type to cast as, whatever the definition says. For most types they skip the definition lookup. The container helpers `group()`, `repeater()` and `flexibleContent()` (also `flexible()`) still use the definition the reference row names, for their sub-fields and layouts; without one, `repeater()` and `flexible()` build their rows from the stored names. The method is the type in camelCase, plus Corcel's short names (`img`, `boolean`, `post`, `term`, `editor`, `embed`):
 
 ```php
 $post->acf->text('subtitle');
@@ -68,14 +68,17 @@ The reader behind `->acf` is `Stallyons\PressBridge\Acf\AdvancedCustomFields`, t
 | time_picker | `Carbon` today at the stored time | `null` |
 | group | `Value\Group` (see below) | A group whose sub-fields are `null` |
 | repeater | A Collection of `Stallyons\PressBridge\Acf\Value\Row`, keys `0..n-1`, rows from the stored row count; each row reads like a group and `$row->index()` gives its row number | Empty Collection (where `get_field()` gives `false`, `""` or `null`) |
+| flexible_content | A Collection of `Stallyons\PressBridge\Acf\Value\Layout`, one per stored layout, keyed by row number. Rows hidden in the admin are left out and keep their gap in the keys, as in `get_field()` (`->values()` renumbers them) | Empty Collection |
 
-**Unknown types return the raw value.** A type PressBridge doesn't know (the ACF Pro types other than repeater, or a third-party add-on's type), or a field whose definition can't be found, returns the stored value, safely unserialized: never an exception, and never an object built from serialized data.
+**Unknown types return the raw value.** A type PressBridge doesn't know (the ACF Pro types other than repeater and flexible content, or a third-party add-on's type), or a field whose definition can't be found, returns the stored value, safely unserialized: never an exception, and never an object built from serialized data.
 
 **Dates and times are site-local wall time.** ACF stores them without a timezone, so they come back as Carbon in your app's default timezone with no conversion.
 
 **Values are typed, not formatted.** PressBridge does not run WordPress, so a field's "return format", wysiwyg filters and "new lines" setting are not applied: a select returns the stored value, not its label; a wysiwyg returns the stored HTML; an image returns `Field\Image`, whatever the return format says.
 
 **Groups.** A group comes back as `Stallyons\PressBridge\Acf\Value\Group`. Each sub-field is typed by its own definition, read from the `{group}_{sub}` meta row. Read sub-fields as properties (`$group->venue`), as array keys (`$group['venue']`), by looping over it, or with `toArray()` / `json_encode()`. `toArray()` keeps the typed values as they are: an image sub-field is still a `Field\Image` and a post object still a model. A group is read-only.
+
+**Flexible content.** Each `Value\Layout` is a repeater row (`$layout->heading`, `$layout['heading']`, `$layout->index()`) that also knows its layout: `$layout->layout()` and `$layout->getType()` give the layout name. `toArray()` and `json_encode()` start with `acf_fc_layout` (the layout name), then the sub-field values, the keys `get_field()` gives. A row whose layout was deleted from the field keeps its place, with its name and no values. For code written for Corcel's ACF add-on, `$layout->type` gives the layout name and `$layout->fields` a `Value\Group` of its values, unless the layout has a sub-field named `type` or `fields`: a sub-field always wins, while `layout()` always gives the name.
 
 **Images and files** come back as `Stallyons\PressBridge\Acf\Field\Image` and `Stallyons\PressBridge\Acf\Field\File`, Corcel's class names. `$image->size('medium')` gives the image at a size recorded in the attachment metadata; an unknown size gives the thumbnail, or the original image when the second argument is `true`. `echo $image` prints its URL.
 

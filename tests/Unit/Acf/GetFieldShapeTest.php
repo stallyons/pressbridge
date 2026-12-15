@@ -21,8 +21,6 @@ class GetFieldShapeTest extends TestCase
 {
     public function test_layout_shape(): void
     {
-        $this->markTestIncomplete('needs Value\Layout (Task 6)');
-
         $this->assertSame(
             ['acf_fc_layout' => 'hero', 'heading' => 'PB Welcome'],
             GetFieldShape::of(new Layout('hero', ['heading' => 'PB Welcome'], 0))

@@ -21,7 +21,7 @@ use Throwable;
  */
 final class Types
 {
-    /** Corcel's typed-helper aliases, after snake-casing. */
+    /** Corcel's typed-helper aliases, after snake-casing, plus `flexible`. */
     private const ALIASES = [
         'img' => 'image',
         'boolean' => 'true_false',
@@ -29,6 +29,7 @@ final class Types
         'term' => 'taxonomy',
         'editor' => 'wysiwyg',
         'embed' => 'oembed',
+        'flexible' => 'flexible_content',
     ];
 
     /** @var array<string, callable|string>|null null until first use, then the defaults plus registrations */
@@ -159,7 +160,8 @@ final class Types
     /**
      * The built-in casters: the scalar types here, the object types (image,
      * file, post_object, relationship, page_link, taxonomy, user) and groups
-     * from ObjectTypes, and the containers (repeater) from ContainerTypes.
+     * from ObjectTypes, and the containers (repeater, flexible content) from
+     * ContainerTypes.
      *
      * @return array<string, callable>
      */

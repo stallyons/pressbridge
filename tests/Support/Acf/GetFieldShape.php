@@ -8,6 +8,7 @@ use Illuminate\Support\Collection;
 use Stallyons\PressBridge\Acf\Field\File;
 use Stallyons\PressBridge\Acf\Field\Image;
 use Stallyons\PressBridge\Acf\Value\Group;
+use Stallyons\PressBridge\Acf\Value\Layout;
 use Stallyons\PressBridge\Model\Post;
 use Stallyons\PressBridge\Model\Term;
 use Stallyons\PressBridge\Model\User;
@@ -47,14 +48,12 @@ final class GetFieldShape
      */
     public static function shallow(mixed $value): mixed
     {
+        if ($value instanceof Layout) {
+            return ['acf_fc_layout' => $value->layout()] + $value->toArray();
+        }
+
         if ($value instanceof Group) {
-            $values = $value->toArray();
-
-            if (method_exists($value, 'layout')) {
-                return ['acf_fc_layout' => $value->layout()] + $values;
-            }
-
-            return $values;
+            return $value->toArray();
         }
 
         if ($value instanceof Collection) {
