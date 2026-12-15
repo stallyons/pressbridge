@@ -129,7 +129,9 @@ class AutopTest extends TestCase
         $output = Autop::apply($content);
         $elapsed = microtime(true) - $start;
 
-        $this->assertLessThan(2.0, $elapsed, sprintf('Formatting took %.3f s', $elapsed));
+        // Ten times what a slow coverage run needs: a quadratic regression
+        // on this much content takes minutes, so the limit still catches it.
+        $this->assertLessThan(20.0, $elapsed, sprintf('Formatting took %.3f s', $elapsed));
         $this->assertSame(4000, substr_count($output, '<pre>code'."\n\n".'more</pre>'));
         $this->assertSame(4000, substr_count($output, '<p>Some <strong>'));
     }
@@ -149,7 +151,9 @@ class AutopTest extends TestCase
         $output = Autop::apply($content);
         $elapsed = microtime(true) - $start;
 
-        $this->assertLessThan(2.0, $elapsed, sprintf('Formatting took %.3f s', $elapsed));
+        // Ten times what a slow coverage run needs: a quadratic regression
+        // on this much content takes minutes, so the limit still catches it.
+        $this->assertLessThan(20.0, $elapsed, sprintf('Formatting took %.3f s', $elapsed));
         $this->assertStringContainsString($opener.'a', $output);
     }
 

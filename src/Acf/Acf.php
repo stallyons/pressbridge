@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Stallyons\PressBridge\Acf;
 
+use InvalidArgumentException;
 use Stallyons\PressBridge\Support\ContainerConfig;
 
 /**
@@ -19,6 +20,23 @@ final class Acf
     private static array $jsonPaths = [];
 
     private static bool $enabled = true;
+
+    /**
+     * The fields of an options page, by its post_id: "options" (the
+     * default) and "option" read the same rows; a custom or sub-page
+     * post_id reads its own. `Acf::options()->footer_text`. The connection
+     * name is optional (the one models use by default); the table prefix
+     * comes from it. Keep the reader to read several fields: it loads the
+     * post_id's rows in one query.
+     *
+     * @throws InvalidArgumentException when the post_id is empty, holds
+     *                                  characters outside A-Z a-z 0-9 _ -, or names a post, term, user or
+     *                                  comment (read those through $post->acf and the like)
+     */
+    public static function options(string $postId = 'options', ?string $connection = null): AdvancedCustomFields
+    {
+        return AdvancedCustomFields::forOptions($postId, $connection);
+    }
 
     /**
      * Registers a field group in PHP, with the same array shape ACF's local

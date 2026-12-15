@@ -1,0 +1,258 @@
+{
+    "key": "group_pbp_options",
+    "title": "PBP Options",
+    "fields": [
+        {
+            "key": "field_pbp_opt_text",
+            "label": "PB pbp_opt_text",
+            "name": "pbp_opt_text",
+            "aria-label": "",
+            "type": "text",
+            "instructions": "",
+            "required": 0,
+            "conditional_logic": false,
+            "wrapper": {
+                "width": "",
+                "class": "",
+                "id": ""
+            },
+            "default_value": "",
+            "maxlength": "",
+            "placeholder": "",
+            "prepend": "",
+            "append": ""
+        },
+        {
+            "key": "field_pbp_opt_rows",
+            "label": "PB pbp_opt_rows",
+            "name": "pbp_opt_rows",
+            "aria-label": "",
+            "type": "repeater",
+            "instructions": "",
+            "required": 0,
+            "conditional_logic": false,
+            "wrapper": {
+                "width": "",
+                "class": "",
+                "id": ""
+            },
+            "layout": "table",
+            "min": 0,
+            "max": 0,
+            "collapsed": "",
+            "button_label": "Add Row",
+            "pagination": 0,
+            "rows_per_page": 20,
+            "sub_fields": [
+                {
+                    "key": "field_pbp_opt_rows_t",
+                    "label": "PB t",
+                    "name": "t",
+                    "aria-label": "",
+                    "type": "text",
+                    "instructions": "",
+                    "required": 0,
+                    "conditional_logic": false,
+                    "wrapper": {
+                        "width": "",
+                        "class": "",
+                        "id": ""
+                    },
+                    "default_value": "",
+                    "maxlength": "",
+                    "placeholder": "",
+                    "prepend": "",
+                    "append": "",
+                    "parent_repeater": "field_pbp_opt_rows"
+                }
+            ]
+        },
+        {
+            "key": "field_pbp_opt_layouts",
+            "label": "PB pbp_opt_layouts",
+            "name": "pbp_opt_layouts",
+            "aria-label": "",
+            "type": "flexible_content",
+            "instructions": "",
+            "required": 0,
+            "conditional_logic": false,
+            "wrapper": {
+                "width": "",
+                "class": "",
+                "id": ""
+            },
+            "layouts": {
+                "layout_pbp_opt_a": {
+                    "key": "layout_pbp_opt_a",
+                    "name": "a",
+                    "label": "PB a",
+                    "display": "block",
+                    "sub_fields": [
+                        {
+                            "key": "field_pbp_opt_layouts_a_t",
+                            "label": "PB t",
+                            "name": "t",
+                            "aria-label": "",
+                            "type": "text",
+                            "instructions": "",
+                            "required": 0,
+                            "conditional_logic": false,
+                            "wrapper": {
+                                "width": "",
+                                "class": "",
+                                "id": ""
+                            },
+                            "default_value": "",
+                            "maxlength": "",
+                            "placeholder": "",
+                            "prepend": "",
+                            "append": ""
+                        }
+                    ],
+                    "min": "",
+                    "max": ""
+                }
+            },
+            "min": "",
+            "max": "",
+            "button_label": ""
+        },
+        {
+            "key": "field_pbp_opt_box",
+            "label": "PB pbp_opt_box",
+            "name": "pbp_opt_box",
+            "aria-label": "",
+            "type": "group",
+            "instructions": "",
+            "required": 0,
+            "conditional_logic": false,
+            "wrapper": {
+                "width": "",
+                "class": "",
+                "id": ""
+            },
+            "layout": "block",
+            "sub_fields": [
+                {
+                    "key": "field_pbp_opt_box_x",
+                    "label": "PB x",
+                    "name": "x",
+                    "aria-label": "",
+                    "type": "text",
+                    "instructions": "",
+                    "required": 0,
+                    "conditional_logic": false,
+                    "wrapper": {
+                        "width": "",
+                        "class": "",
+                        "id": ""
+                    },
+                    "default_value": "",
+                    "maxlength": "",
+                    "placeholder": "",
+                    "prepend": "",
+                    "append": ""
+                }
+            ]
+        },
+        {
+            "key": "field_pbp_opt_gallery",
+            "label": "PB pbp_opt_gallery",
+            "name": "pbp_opt_gallery",
+            "aria-label": "",
+            "type": "gallery",
+            "instructions": "",
+            "required": 0,
+            "conditional_logic": false,
+            "wrapper": {
+                "width": "",
+                "class": "",
+                "id": ""
+            },
+            "return_format": "id",
+            "preview_size": "medium",
+            "library": "all",
+            "insert": "append",
+            "mime_types": "",
+            "min": "",
+            "max": "",
+            "min_width": 0,
+            "min_height": 0,
+            "min_size": 0,
+            "max_width": 0,
+            "max_height": 0,
+            "max_size": 0
+        },
+        {
+            "key": "field_pbp_opt_seo_field_pbp_c_text",
+            "label": "PB pbp_opt_seo PB c_text",
+            "name": "pbp_opt_seo_c_text",
+            "aria-label": "",
+            "type": "text",
+            "instructions": "",
+            "required": 0,
+            "conditional_logic": false,
+            "wrapper": {
+                "width": "",
+                "class": "",
+                "id": ""
+            },
+            "default_value": "",
+            "maxlength": "",
+            "placeholder": "",
+            "prepend": "",
+            "append": "",
+            "_clone": "field_pbp_opt_seo",
+            "__key": "field_pbp_c_text",
+            "__name": "c_text",
+            "__label": "PB c_text"
+        },
+        {
+            "key": "field_pbp_opt_seo_field_pbp_c_num",
+            "label": "PB pbp_opt_seo PB c_num",
+            "name": "pbp_opt_seo_c_num",
+            "aria-label": "",
+            "type": "number",
+            "instructions": "",
+            "required": 0,
+            "conditional_logic": false,
+            "wrapper": {
+                "width": "",
+                "class": "",
+                "id": ""
+            },
+            "default_value": "",
+            "min": "",
+            "max": "",
+            "step": "",
+            "placeholder": "",
+            "prepend": "",
+            "append": "",
+            "_clone": "field_pbp_opt_seo",
+            "__key": "field_pbp_c_num",
+            "__name": "c_num",
+            "__label": "PB c_num"
+        }
+    ],
+    "location": [
+        [
+            {
+                "param": "options_page",
+                "operator": "==",
+                "value": "pbp-settings"
+            }
+        ]
+    ],
+    "menu_order": 9,
+    "position": "normal",
+    "style": "default",
+    "label_placement": "top",
+    "instruction_placement": "label",
+    "hide_on_screen": [],
+    "active": true,
+    "description": "",
+    "show_in_rest": false,
+    "display_title": "",
+    "enable_acf_abilities": true,
+    "ai_description": ""
+}

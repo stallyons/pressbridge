@@ -122,6 +122,12 @@ class CorcelReferenceScannerTest extends TestCase
                 null,
                 [$m],
             ],
+            'acf gallery field' => [
+                'app/A.php',
+                "<?php\nuse Corcel\\Acf\\Field\\Gallery;\n",
+                "<?php\nuse Stallyons\\PressBridge\\Acf\\Field\\Gallery;\n",
+                [$r],
+            ],
             'acf field factory' => [
                 'app/A.php',
                 "<?php\n\$f = \\Corcel\\Acf\\FieldFactory::make('x', \$post);\n",

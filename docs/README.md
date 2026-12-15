@@ -11,7 +11,8 @@ Start with the [README](../README.md) for installation and the quick start.
 - [Comments](guide/comments.md): reading comments and writing them with `Comment::compose()`.
 - [Users and authentication](guide/users-and-auth.md): users, roles and capabilities, passwords, Laravel logins, application passwords.
 - [WooCommerce](guide/woocommerce.md): products, orders on HPOS or classic storage, items, coupons, customers.
-- [ACF fields](guide/acf.md): typed ACF (free) values on posts, terms, users and comments, field types, `whereAcf()`, local JSON and PHP field groups, custom types.
+- [ACF fields](guide/acf.md): typed ACF values on posts, terms, users and comments, field types, `whereAcf()`, local JSON and PHP field groups, custom types.
+- [ACF Pro fields](guide/acf-pro.md): repeater, flexible content, clone and gallery fields, options pages, ACF block values, the `whereAcf()` row wildcard, and how results differ from `get_field()`.
 - [Options and menus](guide/options-and-menus.md): site options and navigation menus.
 - [Connections](guide/connections.md): several WordPress databases, and PressBridge without Laravel.
 - [Content and blocks](guide/content.md): `$post->rendered_content`, the content pipeline, parsing and rendering blocks (ACF and reusable blocks included), paragraphs for classic content.

@@ -197,6 +197,54 @@ class GroupTest extends TestCase
     }
 
     /**
+     * The group() helper uses the definition the reference row names (2.0
+     * gave an empty group), and a group read by its full storage name reads
+     * its own rows (2.0 read {inner}_{sub}).
+     *
+     * @group TC-097
+     */
+    #[Group('TC-097')]
+    public function test_group_helper_and_storage_name_read_the_group_values(): void
+    {
+        Database::reset();
+        Database::connect(['driver' => 'sqlite', 'database' => ':memory:']);
+        FieldDefinitions::ignoreDatabaseFor((new Post)->getConnectionName());
+        Acf::registerFieldGroup(['key' => 'group_nested', 'fields' => [self::nestedDefinition()]]);
+
+        $post = new Post;
+        $post->setRelation('meta', new MetaCollection([
+            self::meta('outer', ''),
+            self::meta('_outer', 'field_outer'),
+            self::meta('outer_title', 'T'),
+            self::meta('_outer_title', 'field_outer_title'),
+            self::meta('outer_inner', ''),
+            self::meta('_outer_inner', 'field_outer_inner'),
+            self::meta('outer_inner_leaf', 'LEAF'),
+            self::meta('_outer_inner_leaf', 'field_outer_inner_leaf'),
+            self::meta('outer_inner_count', '5'),
+            self::meta('_outer_inner_count', 'field_outer_inner_count'),
+            self::meta('inner_leaf', 'WRONG'),
+            self::meta('inner_count', '99'),
+        ]));
+        $acf = new AdvancedCustomFields($post);
+
+        $outer = $acf->group('outer');
+        $this->assertInstanceOf(GroupValue::class, $outer);
+        $this->assertSame('T', $outer->title);
+        $this->assertInstanceOf(GroupValue::class, $outer->inner);
+        $this->assertSame('LEAF', $outer->inner->leaf);
+
+        $inner = $acf->outer_inner;
+        $this->assertInstanceOf(GroupValue::class, $inner);
+        $this->assertSame('LEAF', $inner->leaf);
+        $this->assertSame(5, $inner->count);
+
+        $helper = $acf->group('outer_inner');
+        $this->assertInstanceOf(GroupValue::class, $helper);
+        $this->assertSame('LEAF', $helper->leaf);
+    }
+
+    /**
      * Without reference rows, nested groups are typed by the sub-field
      * definitions the outer group holds, and still read the full prefix.
      *

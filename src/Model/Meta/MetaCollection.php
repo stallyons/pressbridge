@@ -10,7 +10,8 @@ use Illuminate\Database\Eloquent\Model;
 /**
  * Meta rows of one object. Reading a property gives the value of the first
  * row with that meta_key (null when there is none), as WordPress's
- * single-value read does.
+ * single-value read does. Reads go through an index of the keys, built on
+ * the first read and rebuilt when the rows, or a row's meta_key, change.
  *
  * A collection loaded by withMeta() with a list of keys holds only those
  * rows. Reading a key outside the list loads all of the owner's meta once,
@@ -29,7 +30,28 @@ class MetaCollection extends Collection
     /** @var list<string>|null */
     private ?array $loadedKeys = null;
 
+    /** @var array<array-key, true> the loaded keys, as keys */
+    private array $loadedKeySet = [];
+
     private ?Model $owner = null;
+
+    /**
+     * The position of the first row of each meta_key, built on the first
+     * read and rebuilt when the rows or a row's meta_key change.
+     *
+     * @var array<array-key, array-key>|null
+     */
+    private ?array $keyIndex = null;
+
+    /**
+     * The rows the index was built from. Comparing it with the current rows
+     * costs nothing while they are the same array.
+     *
+     * @var array<array-key, mixed>
+     */
+    private array $indexedItems = [];
+
+    private int $indexedKeyVersion = -1;
 
     /**
      * Whether this collection was left whole: false only for a collection
@@ -67,6 +89,7 @@ class MetaCollection extends Collection
     public function markPartial(array $keys, Model $owner): static
     {
         $this->loadedKeys = array_values($keys);
+        $this->loadedKeySet = array_fill_keys($this->loadedKeys, true);
         $this->owner = $owner;
 
         return $this;
@@ -104,11 +127,56 @@ class MetaCollection extends Collection
      */
     private function findByKey(string $key): ?Meta
     {
-        if ($this->loadedKeys !== null && ! in_array($key, $this->loadedKeys, true)) {
+        if ($this->loadedKeys !== null && ! isset($this->loadedKeySet[$key])) {
             $this->loadMissingRows();
         }
 
-        return $this->first(static fn (Meta $meta): bool => $meta->meta_key === $key);
+        $position = $this->keyIndex()[$key] ?? null;
+        $row = $position === null ? null : ($this->items[$position] ?? null);
+
+        return $row instanceof Meta ? $row : null;
+    }
+
+    /**
+     * The position of the first row of each meta_key.
+     *
+     * @return array<array-key, array-key>
+     */
+    private function keyIndex(): array
+    {
+        if ($this->keyIndex !== null && $this->indexedKeyVersion === Meta::keyVersion() && $this->indexedItems === $this->items) {
+            // Equal rows in another array (an identity transform()): share
+            // it again, so the next comparison is free.
+            $this->indexedItems = $this->items;
+
+            return $this->keyIndex;
+        }
+
+        $index = [];
+
+        foreach ($this->items as $position => $row) {
+            $rowKey = $row->keyForIndex();
+
+            if (is_string($rowKey) && ! array_key_exists($rowKey, $index)) {
+                $index[$rowKey] = $position;
+            }
+        }
+
+        $this->indexedItems = $this->items;
+        $this->indexedKeyVersion = Meta::keyVersion();
+
+        return $this->keyIndex = $index;
+    }
+
+    /**
+     * A collection restored from a cache builds its index again: the
+     * change counter it was built against belongs to another process.
+     */
+    public function __wakeup(): void
+    {
+        $this->keyIndex = null;
+        $this->indexedItems = [];
+        $this->indexedKeyVersion = -1;
     }
 
     /**
@@ -127,6 +195,7 @@ class MetaCollection extends Collection
         }
 
         $this->loadedKeys = null;
+        $this->loadedKeySet = [];
         $this->owner = null;
     }
 }

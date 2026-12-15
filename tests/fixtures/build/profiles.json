@@ -6,6 +6,7 @@
         {"label": "woo-hpos", "branch": "7.1", "db": "mysql:5.7", "plugins": [{"slug": "woocommerce", "version": "11.3.1"}], "multisite": false, "seed": ["profiles/woocommerce.php"], "options": {"pb_woo_storage": "hpos"}},
         {"label": "woo-hpos-sync", "branch": "7.1", "db": "mysql:5.7", "plugins": [{"slug": "woocommerce", "version": "11.3.1"}], "multisite": false, "seed": ["profiles/woocommerce.php"], "options": {"pb_woo_storage": "hpos-sync"}},
         {"label": "acf", "branch": "7.1", "db": "mysql:5.7", "plugins": [{"slug": "advanced-custom-fields", "version": "6.8.12"}], "multisite": false, "seed": ["profiles/acf.php", "profiles/acf-manifest.php"], "options": {}},
+        {"label": "acf-pro", "branch": "7.1", "db": "mysql:5.7", "plugins": [{"slug": "advanced-custom-fields-pro", "version": "6.8.13", "source": "local", "path_env": "PRESSBRIDGE_ACF_PRO_DIR"}], "multisite": false, "seed": ["profiles/acf-pro.php", "profiles/acf-pro-manifest.php"], "options": {}},
         {"label": "content", "branch": "7.1", "db": "mysql:5.7", "plugins": [], "multisite": false, "seed": ["profiles/content.php"], "options": {}}
     ]
 }

@@ -272,4 +272,13 @@ class BuildPlanTest extends TestCase
 
         BuildPlan::target('9.9-nope', $versions, $profiles);
     }
+
+    public function test_mu_plugins_of_a_build(): void
+    {
+        $common = ['pressbridge-fixture.php', 'pressbridge-seeded.php'];
+
+        $this->assertSame($common, BuildPlan::muPlugins(null));
+        $this->assertSame($common, BuildPlan::muPlugins('acf'));
+        $this->assertSame([...$common, 'pressbridge-acf-pro-block.php'], BuildPlan::muPlugins('acf-pro'));
+    }
 }

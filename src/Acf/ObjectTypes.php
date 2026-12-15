@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Stallyons\PressBridge\Acf\Field\File;
 use Stallyons\PressBridge\Acf\Field\Image;
+use Stallyons\PressBridge\Acf\Support\Prefetch;
 use Stallyons\PressBridge\Acf\Value\Group;
 use Stallyons\PressBridge\Model as PressBridgeModel;
 use Stallyons\PressBridge\Model\Attachment;
@@ -24,6 +25,8 @@ use Stallyons\PressBridge\Support\SiteOptions;
  * filtered by status: one query per field value for the targets, plus one
  * for the attachment's meta on an image or file, and the home option on a
  * page link. Lists keep the stored order and skip IDs that no longer exist.
+ * Within a container value, the targets of all its rows are loaded first
+ * (see Prefetch) and the casters read them from there.
  *
  * @internal
  */
@@ -31,6 +34,62 @@ final class ObjectTypes
 {
     /** The taxonomy field appearances that hold one term. */
     private const SINGLE_TERM_APPEARANCES = ['select', 'radio'];
+
+    /**
+     * The most IDs one query binds: well under the bound parameter limits
+     * of SQLite (32,766) and MySQL / MariaDB (65,535).
+     */
+    private const CHUNK = 1000;
+
+    /**
+     * How each target class is read: its key column and the relations
+     * loaded with it (an attachment's meta, which images and files read).
+     * The casters and the prefetch both read targets this way, so a
+     * prefetched row is always one the caster can use.
+     */
+    private const LOADS = [
+        Attachment::class => ['ID', ['meta']],
+        Post::class => ['ID', []],
+        Term::class => ['term_id', []],
+        User::class => ['ID', []],
+    ];
+
+    /** The class each built-in object type reads its targets as. */
+    private const TARGETS = [
+        'image' => Attachment::class,
+        'file' => Attachment::class,
+        'gallery' => Attachment::class,
+        'post_object' => Post::class,
+        'relationship' => Post::class,
+        'page_link' => Post::class,
+        'taxonomy' => Term::class,
+        'user' => User::class,
+    ];
+
+    /** The types that hold one target, never a list. */
+    private const SINGLE = ['image', 'file'];
+
+    /**
+     * The target class and IDs a stored value of a built-in object type
+     * points at (the IDs its caster would look up), or null for any other
+     * type.
+     *
+     * @return array{class-string<PressBridgeModel>, list<int>}|null
+     */
+    public static function targets(string $type, mixed $raw): ?array
+    {
+        $class = self::TARGETS[$type] ?? null;
+
+        if ($class === null || ! Types::isBuiltIn($type)) {
+            return null;
+        }
+
+        if (in_array($type, self::SINGLE, true) && is_array($raw)) {
+            return [$class, []];
+        }
+
+        return [$class, self::ids($raw)];
+    }
 
     /**
      * @return array<string, callable>
@@ -51,23 +110,26 @@ final class ObjectTypes
             'post_object' => static fn (mixed $raw, ?array $field, Model $owner): mixed => self::oneOrMany(
                 $raw,
                 self::multiple($raw, $field),
-                static fn (array $ids): Collection => self::find($owner, Post::class, 'ID', $ids)
+                static fn (array $ids): Collection => self::find($owner, Post::class, $ids)
             ),
-            'relationship' => static fn (mixed $raw, ?array $field, Model $owner): Collection => self::find($owner, Post::class, 'ID', self::ids($raw)),
+            'relationship' => static fn (mixed $raw, ?array $field, Model $owner): Collection => self::find($owner, Post::class, self::ids($raw)),
             'page_link' => static fn (mixed $raw, ?array $field, Model $owner): mixed => self::pageLink($raw, $field, $owner),
             'taxonomy' => static function (mixed $raw, ?array $field, Model $owner): mixed {
                 $single = $field === null
                     ? is_scalar($raw)
                     : in_array($field['field_type'] ?? null, self::SINGLE_TERM_APPEARANCES, true);
 
-                return self::oneOrMany($raw, ! $single, static fn (array $ids): Collection => self::find($owner, Term::class, 'term_id', $ids));
+                return self::oneOrMany($raw, ! $single, static fn (array $ids): Collection => self::find($owner, Term::class, $ids));
             },
             'user' => static fn (mixed $raw, ?array $field, Model $owner): mixed => self::oneOrMany(
                 $raw,
                 self::multiple($raw, $field),
-                static fn (array $ids): Collection => self::find($owner, User::class, 'ID', $ids)
+                static fn (array $ids): Collection => self::find($owner, User::class, $ids)
             ),
-            'group' => static fn (mixed $raw, ?array $field, Model $owner, AdvancedCustomFields $reader): Group => self::group($field, $owner, $reader),
+            'group' => static fn (mixed $raw, ?array $field, Model $owner, AdvancedCustomFields $reader): mixed => ContainerTypes::nested(
+                $raw,
+                static fn (): Group => self::group($field, $owner, $reader)
+            ),
         ];
     }
 
@@ -146,37 +208,41 @@ final class ObjectTypes
 
     /**
      * The rows with these IDs, in the given order; missing IDs are skipped.
-     * Read on the owner's connection and table prefix, with no status filter.
+     * Read on the owner's connection and table prefix, with no status filter,
+     * as LOADS says (key column, relations), CHUNK distinct IDs per query.
+     * Rows the current prefetch holds for the owner's connection and prefix
+     * are taken from it, and IDs it knows to be missing are not queried.
      *
      * @template TModel of PressBridgeModel
      *
-     * @param  class-string<TModel>  $class
+     * @param  class-string<TModel>  $class  a class in LOADS
      * @param  list<int>  $ids
      * @return Collection<int, TModel>
      */
-    private static function find(Model $owner, string $class, string $key, array $ids): Collection
+    private static function find(Model $owner, string $class, array $ids): Collection
     {
-        $model = new $class;
-        $model->setConnection($owner->getConnectionName());
-
-        if ($owner instanceof PressBridgeModel) {
-            $model->setTablePrefix($owner->getTablePrefix());
-        }
+        $model = self::target($owner, $class);
 
         if ($ids === []) {
             return $model->newCollection();
         }
 
         $found = [];
+        $unknown = [];
+        $prefetch = Prefetch::current();
+        $prefetch = $prefetch !== null && $prefetch->serves($owner) ? $prefetch : null;
 
-        foreach ($model->newQuery()->whereIn($key, array_values(array_unique($ids)))->get() as $row) {
-            $id = self::id($row->getAttribute($key));
+        foreach (array_values(array_unique($ids)) as $id) {
+            $hit = $prefetch?->lookup($class, $id);
 
-            if ($id !== null) {
-                $found[$id] = $row;
+            if ($hit instanceof $class) {
+                $found[$id] = $hit;
+            } elseif ($hit !== false) {
+                $unknown[] = $id;
             }
         }
 
+        $found += self::byId($owner, $class, $unknown);
         $ordered = [];
 
         foreach ($ids as $id) {
@@ -188,6 +254,79 @@ final class ObjectTypes
         return $model->newCollection($ordered);
     }
 
+    /**
+     * Whether targets of this class can be read (and so prefetched).
+     */
+    public static function reads(string $class): bool
+    {
+        return isset(self::LOADS[$class]);
+    }
+
+    /**
+     * The rows with these IDs, keyed by ID; missing IDs are left out.
+     * Read on the owner's connection and table prefix, with no status
+     * filter, by the class's key column with its relations (LOADS), CHUNK
+     * distinct IDs per query; no query when there are no IDs.
+     *
+     * @template TModel of PressBridgeModel
+     *
+     * @param  class-string<TModel>  $class  a class in LOADS
+     * @param  list<int>  $ids
+     * @return array<int, TModel>
+     */
+    public static function byId(Model $owner, string $class, array $ids): array
+    {
+        [$key, $with] = self::LOADS[$class];
+        $model = self::target($owner, $class);
+        $found = [];
+
+        // Chunked so a huge stored list stays under the drivers' bound
+        // parameter limits; each chunk eager-loads its own relations.
+        foreach (array_chunk(array_values(array_unique($ids)), self::CHUNK) as $chunk) {
+            foreach ($model->newQuery()->with($with)->whereIn($key, $chunk)->get() as $row) {
+                $id = self::id($row->getAttribute($key));
+
+                if ($id !== null) {
+                    $found[$id] = $row;
+                }
+            }
+        }
+
+        return $found;
+    }
+
+    /**
+     * A model of the class on the owner's connection and table prefix.
+     *
+     * @template TModel of PressBridgeModel
+     *
+     * @param  class-string<TModel>  $class
+     * @return TModel
+     */
+    private static function target(Model $owner, string $class): PressBridgeModel
+    {
+        $model = new $class;
+        $model->setConnection($owner->getConnectionName());
+
+        if ($owner instanceof PressBridgeModel) {
+            $model->setTablePrefix($owner->getTablePrefix());
+        }
+
+        return $model;
+    }
+
+    /**
+     * The attachments a stored list of IDs points to, in stored order,
+     * missing IDs skipped, with their meta: two queries per 1,000 distinct
+     * IDs, none when the list holds no ID.
+     *
+     * @return Collection<int, Attachment>
+     */
+    public static function attachments(Model $owner, mixed $raw): Collection
+    {
+        return self::find($owner, Attachment::class, self::ids($raw));
+    }
+
     private static function attachment(Model $owner, mixed $raw): ?Attachment
     {
         $id = self::ids(is_array($raw) ? null : $raw)[0] ?? null;
@@ -196,7 +335,7 @@ final class ObjectTypes
             return null;
         }
 
-        $attachment = self::find($owner, Attachment::class, 'ID', [$id])->first();
+        $attachment = self::find($owner, Attachment::class, [$id])->first();
 
         return $attachment instanceof Attachment ? $attachment : null;
     }
@@ -224,7 +363,7 @@ final class ObjectTypes
 
         $posts = [];
 
-        foreach (self::find($owner, Post::class, 'ID', $ids) as $post) {
+        foreach (self::find($owner, Post::class, $ids) as $post) {
             $posts[(int) $post->getAttribute('ID')] = $post;
         }
 
@@ -257,8 +396,10 @@ final class ObjectTypes
     /**
      * The group's sub-field values, read from the {group}_{sub} rows. Each
      * is typed by the definition its reference row names; when that does
-     * not resolve, by the sub-field definition the group holds. A group
-     * inside a group reads its rows by the full prefix ({outer}_{inner}_{sub}).
+     * not resolve, by the sub-field definition the group holds. A container
+     * inside a group reads its rows by the full prefix ({outer}_{inner}_{sub});
+     * a seamless clone puts its fields in the group (read at {group}_{source}
+     * without a prefix).
      *
      * @param  array<array-key, mixed>|null  $field
      */
@@ -272,33 +413,6 @@ final class ObjectTypes
             return new Group($values);
         }
 
-        foreach ($subFields as $sub) {
-            $subName = is_array($sub) ? ($sub['name'] ?? null) : null;
-
-            if (! is_array($sub) || ! is_string($subName) || $subName === '') {
-                continue;
-            }
-
-            $metaKey = $name.'_'.$subName;
-            $definition = $reader->definition($metaKey) ?? $sub;
-            $type = $definition['type'] ?? null;
-            $raw = $reader->raw($metaKey);
-
-            if (! is_string($type) || $type === '') {
-                $values[$subName] = $raw;
-
-                continue;
-            }
-
-            if ($type === 'group') {
-                // A group's rows are named after its full meta key
-                // (outer_inner_leaf), not its own short name.
-                $definition = array_merge($definition, ['name' => $metaKey]);
-            }
-
-            $values[$subName] = Types::cast($type, $raw, $definition, $owner, $reader);
-        }
-
-        return new Group($values);
+        return new Group(ContainerTypes::rowValues($subFields, $name.'_', $owner, $reader, $field ?? []));
     }
 }

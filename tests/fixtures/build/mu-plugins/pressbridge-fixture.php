@@ -5,10 +5,14 @@
  * It registers the custom post type "book" and the hierarchical taxonomy
  * "genre".
  *
- * On a profile build with plugins (none are active on a branch build), it
- * also keeps the build offline and quiet:
+ * It keeps the build offline and quiet (all but the first only on a profile
+ * build with plugins; none are active on a branch build):
+ *   - WordPress's update and version checks are refused on every build;
  *   - outgoing HTTP is refused, except the wordpress.org plugin API and
- *     downloads that `wp plugin install` uses;
+ *     downloads that `wp plugin install` uses, from the moment the first
+ *     plugin is activated (its activation hook included); every refused
+ *     request is logged with its host, so a build shows what a plugin
+ *     tried to reach;
  *   - no mail is sent;
  *   - WooCommerce's marketplace suggestions and remote admin features
  *     (remote inbox, extension and payment suggestions, shipping banner)
@@ -32,8 +36,18 @@ add_action('init', function () {
     ]);
 });
 
+// A plugin being activated is not in active_plugins yet: its activation
+// hook runs offline too.
+add_action('activate_plugin', function () {
+    $GLOBALS['pb_fixture_activating'] = true;
+});
+
 function pb_fixture_has_plugins()
 {
+    if (! empty($GLOBALS['pb_fixture_activating'])) {
+        return true;
+    }
+
     $active = get_option('active_plugins');
 
     if (! empty($active)) {
@@ -44,15 +58,24 @@ function pb_fixture_has_plugins()
 }
 
 add_filter('pre_http_request', function ($pre, $args, $url) {
-    if ($pre !== false || ! pb_fixture_has_plugins()) {
-        return $pre;
-    }
-
     $host = (string) parse_url($url, PHP_URL_HOST);
     $path = (string) parse_url($url, PHP_URL_PATH);
 
+    // WordPress's update and version checks (WP-CLI runs them before it
+    // activates a plugin) send the installed plugin list: never needed.
+    $updateCheck = $host === 'api.wordpress.org' && preg_match('#^/(core/version-check|plugins/update-check|themes/update-check)/#', $path) === 1;
+
+    if ($pre !== false || (! $updateCheck && ! pb_fixture_has_plugins())) {
+        return $pre;
+    }
+
     if ($host === 'downloads.wordpress.org' || ($host === 'api.wordpress.org' && strpos($path, '/plugins/info/') === 0)) {
         return $pre;
+    }
+
+    // On stderr, so it never mixes with output a build step reads.
+    if (defined('STDERR')) {
+        fwrite(STDERR, 'Fixture build: refused outgoing HTTP to '.$host.'.'.PHP_EOL);
     }
 
     return new WP_Error('pb_offline', 'Fixture build: outgoing HTTP to '.$host.' is disabled.');

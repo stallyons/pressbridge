@@ -6,12 +6,14 @@ namespace Stallyons\PressBridge\Tests\Unit\Acf;
 
 use Illuminate\Database\Capsule\Manager as Capsule;
 use Illuminate\Database\Connection;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use PHPUnit\Framework\Attributes\Group;
 use Stallyons\PressBridge\Acf\Acf;
 use Stallyons\PressBridge\Acf\AdvancedCustomFields;
 use Stallyons\PressBridge\Acf\Types;
 use Stallyons\PressBridge\Database;
 use Stallyons\PressBridge\Model\Post;
+use Stallyons\PressBridge\Tests\Support\WordPressSchema;
 use Stallyons\PressBridge\Tests\TestCase;
 
 /**
@@ -71,6 +73,37 @@ class ObjectTypesTest extends TestCase
         $this->assertStringContainsString('"wp_2_terms"', $sql[1]);
         $this->assertStringContainsString('"wp_2_users"', $sql[2]);
         $this->assertStringContainsString('"wp_2_posts"', $sql[3]);
+    }
+
+    /**
+     * A relationship of more IDs than a query may bind (SQLite: 32,766)
+     * reads them 1,000 per query, in stored order, duplicates kept.
+     *
+     * @group TC-094
+     */
+    #[Group('TC-094')]
+    public function test_huge_relationship_is_read_in_chunks(): void
+    {
+        $count = 40500;
+        $pdo = $this->db()->getPdo();
+        WordPressSchema::create($pdo);
+        $pdo->beginTransaction();
+        $insert = $pdo->prepare("INSERT INTO wp_posts (ID, post_type) VALUES (?, 'post')");
+        for ($id = 1; $id <= $count; $id++) {
+            $insert->execute([$id]);
+        }
+        $pdo->commit();
+
+        $ids = array_map('strval', array_merge(range($count, 1), [7]));
+        $this->db()->enableQueryLog();
+
+        $posts = $this->cast(new Post, 'relationship', $ids);
+
+        $this->assertInstanceOf(EloquentCollection::class, $posts);
+        $this->assertCount($count + 1, $posts);
+        $this->assertSame($count, (int) $posts->first()->ID);
+        $this->assertSame(7, (int) $posts->last()->ID);
+        $this->assertCount((int) ceil($count / 1000), $this->db()->getQueryLog());
     }
 
     /**
