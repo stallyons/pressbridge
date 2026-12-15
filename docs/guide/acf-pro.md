@@ -43,7 +43,7 @@ $team[0]['name'];                       // array access works too
 $post->acf->repeater('team');           // the typed helper
 ```
 
-The rows come from the row count ACF stores under the field's name, in order. Rows past that count (left behind by a direct database edit) are never read.
+The rows come from the row count ACF stores under the field's name, in order. Rows past that count (left behind by a direct database edit) are never read. A count larger than the model's meta can hold (a corrupt or hand-edited count) is cut down: all the repeaters within one value, nested ones included, build no more rows in all than the model has meta rows, so a bad count can't make a read hang.
 
 A `Row` reads like a [group](acf.md#field-types): sub-fields as properties (`$row->name`) or array keys (`$row['name']`), `foreach` over its values, `isset()`, and `index()` for its row number.
 
@@ -190,7 +190,8 @@ Post::whereAcf('team_*_links', 'contains', 42)->get();
 
 ## Queries
 
-- **Meta.** Values come from the model's `meta` relation. With `Post::with('meta')`, reading repeater, flexible content and clone values of plain fields on a whole collection runs no meta queries. Without it, each model loads its meta once, as for any field.
+- **Meta.** Values come from the model's `meta` relation. With `Post::with('meta')`, reading repeater, flexible content and clone values of plain fields on a whole collection runs no meta queries. Without it, each model loads its meta once, as for any field. With `withMeta()`, list every key the value stores (each row's sub-fields and their `_` reference keys) and reading it runs no meta query either. A repeater whose stored count is larger than the rows loaded loads the rest of the model's meta once, to check the count.
+- **Large values.** Each stored value is found through an index of the model's meta keys, so reading a repeater or flexible content value takes time in line with its number of rows.
 - **Linked rows.** Inside one repeater, flexible content, clone or group value, the images, files, galleries, posts, terms and users its rows point at load once per type for the whole value: one query for the attachments (plus one for their meta), one for the posts, one for the terms and one for the users. A repeater of 25 rows with an image and a relationship in each costs 3 queries, whatever the number of rows. A gallery loads in two queries (attachments, then their meta), per 1,000 attachments.
 - **Shared instances.** Rows of one value that point at the same post, attachment, term or user share one model instance, as Eloquent's eager loading does. A change you make to that model shows in every row of the value that holds it. Two separate reads (`$post->acf->team` twice) build separate values.
 - **Options.** One query per `Acf::options()` reader for all its fields.

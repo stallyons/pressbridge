@@ -110,7 +110,7 @@ foreach ($posts as $post) {
 
 Terms, taxonomies, users and comments load the same way: `Category::with('meta')->get()`, `Term::with('meta')`, `User::with('meta')`, `Comment::with('meta')`.
 
-Every read needs two rows: the value and its `_{name}` reference row. To load only some keys, name both: `Post::withMeta(['subtitle', '_subtitle'])`. A partial `withMeta('subtitle')` on its own makes each post run a query for the reference row, and throws `LazyLoadingViolationException` under `Model::preventLazyLoading()`. When in doubt, use `with('meta')`.
+Every read needs two rows: the value and its `_{name}` reference row. To load only some keys, name both: `Post::withMeta(['subtitle', '_subtitle'])`. A partial `withMeta('subtitle')` on its own makes each post run a query for the reference row, and throws `LazyLoadingViolationException` under `Model::preventLazyLoading()`. When in doubt, use `with('meta')`. A group read this way needs its own two rows and both rows of each sub-field: `Post::withMeta(['hero', '_hero', 'hero_title', '_hero_title'])`.
 
 Field definitions are read once per process (see below). A field that points at other rows (image, file, post object, relationship, taxonomy, user, page link), read on its own, runs one query each time it is read (one `whereIn` for a list), and none when it holds no ID. An image or file loads its attachment's meta with it (a second query), and a page link that found its posts runs a second query for the `home` option.
 
