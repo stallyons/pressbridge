@@ -1,6 +1,6 @@
 ---
 title: Content and blocks
-description: Turn WordPress post content into HTML ready to display: render blocks, process shortcodes and add paragraphs to classic content.
+description: "Turn WordPress post content into HTML ready to display: render blocks, process shortcodes and add paragraphs to classic content."
 ---
 
 # Content and blocks
