@@ -5,6 +5,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Changed
+- The documentation is published at https://docs.stallyons.com/projects/pressbridge/. The guide pages moved from `docs/guide/` to `docs/guides/`, and `docs/README.md` is now `docs/index.md`. New pages: installation, quick start, configuration, classes, Artisan commands and compatibility references, how PressBridge works, upgrading and troubleshooting.
+
 ## [2.0.0] - 2026-12-10
 
 The first stable release of the 2.x line (Laravel 9–13, PHP 8.0–8.5). It includes everything in 2.0.0-beta.1 plus the changes below: ACF (free), block rendering, WordPress-style excerpts and path lookup, post passwords, a `wordpress` Hash driver, WooCommerce lookup-table filters and the `pressbridge:from-corcel` command.

@@ -1,6 +1,11 @@
+---
+title: Content and blocks
+description: "Turn WordPress post content into HTML ready to display: render blocks, process shortcodes and add paragraphs to classic content."
+---
+
 # Content and blocks
 
-[Back to the docs index](../README.md)
+[Back to the docs index](../index.md)
 
 Since WordPress 5.0, `post_content` holds block markup: HTML wrapped in `<!-- wp:name {json} -->` comments. Older posts hold classic content, which WordPress turns into paragraphs only when it displays them. PressBridge gives you HTML ready to show for both, without running WordPress:
 
@@ -281,7 +286,7 @@ A reusable block (a synced pattern, `<!-- wp:block {"ref":37} /-->`) renders the
 
 Some core blocks have no saved HTML because WordPress builds them on every page view: latest posts, navigation, query loops, archives and so on. PressBridge never runs WordPress code, so these render as `''` until you register a renderer for them. In Laravel, each unrendered block name is also logged once per render, at debug level:
 
-```
+```text
 PressBridge: no renderer for block core/latest-posts
 ```
 
@@ -291,7 +296,7 @@ A block counts as dynamic when it has a name, no inner blocks and no saved HTML 
 
 WordPress 6.6 lets a synced pattern override some of its content per use; the overrides are stored in the `content` attribute of the `core/block` comment. PressBridge doesn't apply them: it renders the pattern's own content, and logs once per render, at debug level:
 
-```
+```text
 PressBridge: synced pattern overrides are not applied for block core/block (ref 7)
 ```
 

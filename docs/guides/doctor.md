@@ -1,6 +1,11 @@
+---
+title: Doctor
+description: Check your PressBridge setup with the pressbridge:doctor command, or run the same checks in plain PHP.
+---
+
 # Doctor
 
-[Back to the docs index](../README.md)
+[Back to the docs index](../index.md)
 
 `pressbridge:doctor` checks your setup and prints a table you can paste into a bug report:
 

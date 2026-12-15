@@ -1,6 +1,11 @@
+---
+title: Connections
+description: Connect PressBridge to several WordPress databases, or use it in plain PHP without Laravel.
+---
+
 # Connections
 
-[Back to the docs index](../README.md)
+[Back to the docs index](../index.md)
 
 Several WordPress databases, and PressBridge without Laravel.
 
