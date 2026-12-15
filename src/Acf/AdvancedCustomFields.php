@@ -7,9 +7,9 @@ namespace Stallyons\PressBridge\Acf;
 use BadMethodCallException;
 use Illuminate\Database\Eloquent\Model;
 use Stallyons\PressBridge\Acf\Exception\MissingFieldNameException;
+use Stallyons\PressBridge\Acf\Store\MetaStore;
+use Stallyons\PressBridge\Acf\Store\ValueStore;
 use Stallyons\PressBridge\Model as PressBridgeModel;
-use Stallyons\PressBridge\Model\Meta\Meta;
-use Stallyons\PressBridge\Model\Meta\MetaCollection;
 
 /**
  * Reads a model's ACF fields: `$post->acf->field_name` and the typed helpers.
@@ -32,12 +32,18 @@ class AdvancedCustomFields
 {
     private Model $owner;
 
+    private ValueStore $store;
+
     /**
-     * A reader for the fields stored on this model (a post, term, user or comment).
+     * A reader for the fields stored on this model (a post, term, user or
+     * comment). The values come from the model's meta rows unless another
+     * store is given; the model still gives the connection for definitions
+     * and linked objects.
      */
-    public function __construct(Model $owner)
+    public function __construct(Model $owner, ?ValueStore $store = null)
     {
         $this->owner = $owner;
+        $this->store = $store ?? new MetaStore($owner);
     }
 
     /**
@@ -46,6 +52,16 @@ class AdvancedCustomFields
     public function owner(): Model
     {
         return $this->owner;
+    }
+
+    /**
+     * Where this reader finds its stored values.
+     *
+     * @internal
+     */
+    public function store(): ValueStore
+    {
+        return $this->store;
     }
 
     /**
@@ -124,18 +140,12 @@ class AdvancedCustomFields
     }
 
     /**
-     * The stored meta value of the field, unserialized safely, or null when
+     * The stored value of the field, unserialized safely, or null when
      * there is no row. No type cast.
      */
     public function raw(string $name): mixed
     {
-        if (method_exists($this->owner, 'getRawMeta')) {
-            return $this->owner->getRawMeta($name);
-        }
-
-        $meta = $this->meta();
-
-        return $meta?->__get($name);
+        return $this->store->raw($name);
     }
 
     /**
@@ -169,16 +179,8 @@ class AdvancedCustomFields
     {
         $values = [];
 
-        foreach ($this->completeMeta() ?? [] as $row) {
-            $metaKey = $row->getAttribute('meta_key');
-
-            if (! is_string($metaKey) || strlen($metaKey) < 2 || $metaKey[0] !== '_') {
-                continue;
-            }
-
-            $name = substr($metaKey, 1);
-
-            if (array_key_exists($name, $values) || ! self::isFieldKey($row->getAttribute('meta_value'))) {
+        foreach ($this->store->referenceNames() as $name) {
+            if (array_key_exists($name, $values)) {
                 continue;
             }
 
@@ -223,35 +225,5 @@ class AdvancedCustomFields
         }
 
         return FieldDefinitions::forModel($this->owner)->find($key);
-    }
-
-    /**
-     * The owner's meta rows as loaded (loading them once when they are not).
-     *
-     * @return MetaCollection<array-key, Meta>|null
-     */
-    private function meta(): ?MetaCollection
-    {
-        $meta = $this->owner->getRelationValue('meta');
-
-        return $meta instanceof MetaCollection ? $meta : null;
-    }
-
-    /**
-     * Every meta row of the owner: a partial withMeta() load is completed first.
-     *
-     * @return MetaCollection<array-key, Meta>|null
-     */
-    private function completeMeta(): ?MetaCollection
-    {
-        $meta = $this->meta();
-
-        if ($meta !== null && ! $meta->isComplete() && method_exists($this->owner, 'resolveMissingMeta')) {
-            $complete = $this->owner->resolveMissingMeta();
-
-            return $complete instanceof MetaCollection ? $complete : $meta;
-        }
-
-        return $meta;
     }
 }
