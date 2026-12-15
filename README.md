@@ -21,6 +21,8 @@ PressBridge supports **Laravel 13**, **WordPress 6.8+ password logins** and **Wo
 composer require stallyons/pressbridge
 ```
 
+Documentation: https://docs.stallyons.com/projects/pressbridge/
+
 > **Status:** 2.1.0 is stable, released 16 December 2026, and adds ACF Pro support. New project: try it on a copy of your database first. [Tell us how it went](https://github.com/stallyons/pressbridge/issues/new/choose).
 
 ## PressBridge and Corcel
@@ -32,8 +34,8 @@ composer require stallyons/pressbridge
 | Laravel 13 | No release yet ([#660](https://github.com/corcel/corcel/issues/660)) | ✅ |
 | WordPress 6.8+ password logins (`$wp$2y$`) | ❌ ([#655](https://github.com/corcel/corcel/issues/655)) | ✅ |
 | WooCommerce orders on HPOS stores | ❌ in `corcel/woocommerce` ([#42](https://github.com/corcel/woocommerce/issues/42)) | ✅ read-only |
-| ACF fields, free and Pro (repeater, flexible content, clone, gallery, options pages) | Through add-ons such as [tbruckmaier/corcel-acf](https://github.com/tbruckmaier/corcel-acf) | ✅ ACF free and Pro built in, [typed values](#acf); [ACF Pro 6.8.13 tested](docs/guide/acf-pro.md) |
-| Block content as HTML | ❌ ([#398](https://github.com/corcel/corcel/issues/398)) | ✅ static and reusable blocks; [dynamic and ACF blocks](docs/guide/content.md) through renderers you write |
+| ACF fields, free and Pro (repeater, flexible content, clone, gallery, options pages) | Through add-ons such as [tbruckmaier/corcel-acf](https://github.com/tbruckmaier/corcel-acf) | ✅ ACF free and Pro built in, [typed values](#acf); [ACF Pro 6.8.13 tested](docs/guides/acf-pro.md) |
+| Block content as HTML | ❌ ([#398](https://github.com/corcel/corcel/issues/398)) | ✅ static and reusable blocks; [dynamic and ACF blocks](docs/guides/content.md) through renderers you write |
 | Application-password API auth | ❌ | ✅ |
 | Roles and capabilities | Raw meta only | ✅ `hasRole()`, `hasCapability()` |
 | `deleteMeta`, `orderByMeta`, meta casts | ❌ | ✅ |
@@ -123,7 +125,7 @@ WP_DB_PREFIX=wp_
 ],
 ```
 
-Keep `'strict' => false` on this connection. WordPress stores `0000-00-00 00:00:00` in date columns that have no date (a draft's `post_date_gmt`, for example), and MySQL's strict mode rejects that value, so saving such a post would fail. WordPress itself turns those SQL modes off for its own connections. `Database::connect()` ([without Laravel](docs/guide/connections.md#without-laravel)) does this for you.
+Keep `'strict' => false` on this connection. WordPress stores `0000-00-00 00:00:00` in date columns that have no date (a draft's `post_date_gmt`, for example), and MySQL's strict mode rejects that value, so saving such a post would fail. WordPress itself turns those SQL modes off for its own connections. `Database::connect()` ([without Laravel](docs/guides/connections.md#without-laravel)) does this for you.
 
 **4. Read your posts.** Add these lines to the end of `routes/web.php` (a new app's file already imports `Route`, so don't import it again):
 
@@ -160,7 +162,7 @@ foreach ($posts as $post) {
 
 ### Without Laravel
 
-Run the same `composer require`, then connect once at startup and use the models (see [Connections](docs/guide/connections.md#without-laravel)):
+Run the same `composer require`, then connect once at startup and use the models (see [Connections](docs/guides/connections.md#without-laravel)):
 
 ```php
 use Stallyons\PressBridge\Database;
@@ -173,15 +175,15 @@ echo Post::published()->count();
 
 ## Feature tour
 
-Each area has its own page in the [guide](docs/README.md).
+Each area has its own page in the [guide](docs/index.md).
 
-**[Posts](docs/guide/posts.md):** Corcel's scopes, post types as their own classes, `Post::compose()` to write a post the way WordPress would, and shortcode handlers.
+**[Posts](docs/guides/posts.md):** Corcel's scopes, post types as their own classes, `Post::compose()` to write a post the way WordPress would, and shortcode handlers.
 
 ```php
 Post::compose()->title('Hello')->content('<p>Body</p>')->terms('category', ['News'], create: true)->status('publish')->save();
 ```
 
-**[Content and blocks](docs/guide/content.md):** `$post->rendered_content` gives HTML ready to display: blocks rendered, shortcodes processed and paragraphs added to classic posts, in a pipeline you can reorder. Dynamic and ACF blocks render through renderers you register, and ACF block fields come typed.
+**[Content and blocks](docs/guides/content.md):** `$post->rendered_content` gives HTML ready to display: blocks rendered, shortcodes processed and paragraphs added to classic posts, in a pipeline you can reorder. Dynamic and ACF blocks render through renderers you register, and ACF block fields come typed.
 
 ```php
 use Stallyons\PressBridge\Blocks\Blocks;
@@ -191,34 +193,34 @@ echo $post->rendered_content;
 Blocks::registerRenderer('acf/*', App\Blocks\AcfBlocks::class);   // $context->acf($block) gives the typed fields
 ```
 
-**[Meta](docs/guide/meta.md):** read meta as properties, write it the way WordPress stores it, cast it, alias it, eager-load it and query it with operators and casts.
+**[Meta](docs/guides/meta.md):** read meta as properties, write it the way WordPress stores it, cast it, alias it, eager-load it and query it with operators and casts.
 
 ```php
 $post->saveMeta('subtitle', 'New');
 Post::hasMeta('price', 50, '>=', 'NUMERIC')->orderByMeta('price', 'asc', 'NUMERIC')->get();
 ```
 
-**[Media](docs/guide/media.md):** featured images, image sizes, `srcset`, alt text and a CDN base URL.
+**[Media](docs/guides/media.md):** featured images, image sizes, `srcset`, alt text and a CDN base URL.
 
 ```php
 $post->thumbnail?->url('large');
 Post::withThumbnail()->get();                   // no query per post
 ```
 
-**[Taxonomies](docs/guide/taxonomies.md):** categories, tags and custom taxonomies, category trees, post filters, and term writes that keep the counts right.
+**[Taxonomies](docs/guides/taxonomies.md):** categories, tags and custom taxonomies, category trees, post filters, and term writes that keep the counts right.
 
 ```php
 Post::inCategories('news', includeChildren: true)->get();
 $post->syncTerms('post_tag', ['laravel', 'php'], create: true);
 ```
 
-**[Comments](docs/guide/comments.md):** comment threads, status scopes, and `Comment::compose()`, which keeps the post's `comment_count` right.
+**[Comments](docs/guides/comments.md):** comment threads, status scopes, and `Comment::compose()`, which keeps the post's `comment_count` right.
 
 ```php
 $post->comments()->approved()->topLevel()->get();
 ```
 
-**[Users and authentication](docs/guide/users-and-auth.md):** users, roles and capabilities, WordPress password formats (phpass, `$wp$2y$`, bcrypt, Argon2 and MD5), Laravel logins and application-password API auth.
+**[Users and authentication](docs/guides/users-and-auth.md):** users, roles and capabilities, WordPress password formats (phpass, `$wp$2y$`, bcrypt, Argon2 and MD5), Laravel logins and application-password API auth.
 
 ```php
 // config/auth.php: log in WordPress users
@@ -235,7 +237,7 @@ Auth::attempt(['email' => 'jane@example.com', 'password' => 'secret']); // old a
 $user->hasCapability('edit_others_posts');
 ```
 
-**[WooCommerce](docs/guide/woocommerce.md):** products, variations, fast product filters (price, stock, on sale) through WooCommerce's lookup table, orders on HPOS or classic storage with the same code, items, coupons and customers.
+**[WooCommerce](docs/guides/woocommerce.md):** products, variations, fast product filters (price, stock, on sale) through WooCommerce's lookup table, orders on HPOS or classic storage with the same code, items, coupons and customers.
 
 ```php
 use Stallyons\PressBridge\WooCommerce\Model\Order;
@@ -245,14 +247,14 @@ Order::completed()->withDetails()->latest()->paginate(20); // storage detected p
 Product::published()->priceBetween(10, 50)->inStock()->onSale()->get();
 ```
 
-**[Options and menus](docs/guide/options-and-menus.md):** site options, and menus as the nested tree visitors see.
+**[Options and menus](docs/guides/options-and-menus.md):** site options, and menus as the nested tree visitors see.
 
 ```php
 Option::get('blogname');
 Menu::location('header')->first()?->tree();
 ```
 
-**[Connections](docs/guide/connections.md):** several WordPress databases, and PressBridge without Laravel.
+**[Connections](docs/guides/connections.md):** several WordPress databases, and PressBridge without Laravel.
 
 ```php
 Post::on('wordpress_blog')->published()->get();
@@ -278,7 +280,7 @@ Post::with('meta')->get();                    // then ->acf on each post: no ext
 Post::whereAcf('related', 'contains', 42)->get();
 ```
 
-Definitions come from the database, from your `acf-json` folders and from groups registered in PHP. See [ACF fields](docs/guide/acf.md) for every type, querying, custom types and the limits, and [ACF Pro fields](docs/guide/acf-pro.md) for repeater, flexible content, clone and gallery fields, options pages, ACF blocks and where results differ from `get_field()`. ACF Pro 6.8.13 is tested.
+Definitions come from the database, from your `acf-json` folders and from groups registered in PHP. See [ACF fields](docs/guides/acf.md) for every type, querying, custom types and the limits, and [ACF Pro fields](docs/guides/acf-pro.md) for repeater, flexible content, clone and gallery fields, options pages, ACF blocks and where results differ from `get_field()`. ACF Pro 6.8.13 is tested.
 
 ## Compatibility
 
@@ -307,7 +309,7 @@ php artisan pressbridge:doctor
 php artisan pressbridge:doctor --connection=wordpress_shop
 ```
 
-See [Doctor](docs/guide/doctor.md) for every check and how to run it without Laravel.
+See [Doctor](docs/guides/doctor.md) for every check and how to run it without Laravel.
 
 ## Roadmap
 
@@ -319,7 +321,7 @@ See [Doctor](docs/guide/doctor.md) for every check and how to run it without Lar
 
 ## Getting help
 
-- **How do I…?** The [guide](docs/README.md) covers each area in depth.
+- **How do I…?** The [guide](docs/index.md) covers each area in depth.
 - **Something broken or missing?** [Open an issue](https://github.com/stallyons/pressbridge/issues/new/choose) (bug report, feature request or feedback). Paste the output of `php artisan pressbridge:doctor`.
 - **Security problem?** Report it privately; see [Security](#security).
 

@@ -1,0 +1,40 @@
+# When the package's docs/ change on main, or a release is tagged, it asks
+# stallyons/docs to rebuild https://docs.stallyons.com. The docs site also
+# rebuilds nightly, so a missed notification only delays an update.
+#
+# Needs two secrets (org secrets shared with the package repos):
+#   DOCS_APP_ID           the ID of the GitHub App installed on stallyons/docs only
+#   DOCS_APP_PRIVATE_KEY  a private key of that app
+name: Notify docs site
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+    paths: ['docs/**']
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  notify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Get a short-lived token for stallyons/docs
+        id: token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          app-id: ${{ secrets.DOCS_APP_ID }}
+          private-key: ${{ secrets.DOCS_APP_PRIVATE_KEY }}
+          owner: stallyons
+          repositories: docs
+
+      - name: Send docs-updated to stallyons/docs
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+        run: |
+          jq -n --arg repo "$GITHUB_REPOSITORY" --arg ref "$GITHUB_REF_NAME" --arg sha "$GITHUB_SHA" \
+            '{event_type: "docs-updated", client_payload: {repo: $repo, ref: $ref, sha: $sha}}' \
+            | gh api repos/stallyons/docs/dispatches --method POST --input -

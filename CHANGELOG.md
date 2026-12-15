@@ -11,7 +11,7 @@ ACF Pro support: repeater, flexible content, clone and gallery fields return typ
 
 ### Added
 
-- ACF Pro field types, typed by their definitions: repeater (a Collection of `Acf\Value\Row`), flexible content (a Collection of `Acf\Value\Layout`), clone (an `Acf\Value\Group`) and gallery (`Acf\Field\Gallery`), on posts, terms, taxonomies, users, comments, options pages and ACF blocks, with the typed helpers `repeater()`, `flexibleContent()` (also `flexible()`), `clone()` and `gallery()`. Tested against ACF Pro 6.8.13. See the new [ACF Pro guide](docs/guide/acf-pro.md).
+- ACF Pro field types, typed by their definitions: repeater (a Collection of `Acf\Value\Row`), flexible content (a Collection of `Acf\Value\Layout`), clone (an `Acf\Value\Group`) and gallery (`Acf\Field\Gallery`), on posts, terms, taxonomies, users, comments, options pages and ACF blocks, with the typed helpers `repeater()`, `flexibleContent()` (also `flexible()`), `clone()` and `gallery()`. Tested against ACF Pro 6.8.13. See the new [ACF Pro guide](docs/guides/acf-pro.md).
 - `Acf\Field\Gallery`, the value of an ACF gallery field: a Collection of `Field\Image` and `Field\File`, with Corcel's `get()` (no argument) returning the gallery itself. `Corcel\Acf\Field\Gallery` aliases to it.
 - `Acf::options()` reads the fields of an ACF options page from the options table: `Acf::options()->footer_text` (post_id `options`, which `option` shares), `Acf::options('acme_settings')->phone` for a custom or sub-page post_id, and an optional connection name as the second argument. One query per reader loads all of the post_id's fields. Numeric post_ids (`12`, `term_3`) are refused.
 - `RenderContext::acf($block)` gives a block renderer the ACF block's fields, typed as post fields are: `$context->acf($block)->members` is a Collection of rows, an image a `Field\Image`.
@@ -37,7 +37,8 @@ ACF Pro support: repeater, flexible content, clone and gallery fields return typ
 
 - A new README that compares PressBridge with Corcel, lists what the tests run against and states the limits. The performance and round-trip testing notes moved from the README to `CONTRIBUTING.md`.
 - The Corcel guide lists the five differences to check first and corrects what Corcel's password check accepts and which phpass package it uses; the WooCommerce guide no longer names a version for product writes and explains what the posts table holds on HPOS stores without sync.
-- A new [ACF Pro guide](docs/guide/acf-pro.md): each Pro type and what it returns, empty values compared with `get_field()`, options pages, ACF blocks, the `whereAcf()` row wildcard and query counts. The ACF, content and Corcel guides and the README now cover ACF Pro.
+- A new [ACF Pro guide](docs/guides/acf-pro.md): each Pro type and what it returns, empty values compared with `get_field()`, options pages, ACF blocks, the `whereAcf()` row wildcard and query counts. The ACF, content and Corcel guides and the README now cover ACF Pro.
+- The documentation is published at https://docs.stallyons.com/projects/pressbridge/. The guide pages moved to `docs/guides/`, and `docs/README.md` is now `docs/index.md`. New pages: installation, quick start, configuration, classes, Artisan commands and compatibility references, how PressBridge works, upgrading and troubleshooting.
 
 ## [2.0.0] - 2026-12-10
 

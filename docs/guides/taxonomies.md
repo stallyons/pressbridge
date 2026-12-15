@@ -1,6 +1,11 @@
+---
+title: Taxonomies
+description: Read categories, tags and custom taxonomies, walk category trees, filter posts and write terms with PressBridge.
+---
+
 # Taxonomies
 
-[Back to the docs index](../README.md)
+[Back to the docs index](../index.md)
 
 Categories, tags, custom taxonomies, category trees and writing terms.
 

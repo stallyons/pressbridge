@@ -1,6 +1,11 @@
+---
+title: Posts
+description: Read, find, write and password-check WordPress posts and pages, and render their shortcodes, with PressBridge.
+---
+
 # Posts
 
-[Back to the docs index](../README.md)
+[Back to the docs index](../index.md)
 
 Read posts with the scopes you know from Corcel, write them the way WordPress writes them, and render their shortcodes.
 

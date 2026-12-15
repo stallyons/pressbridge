@@ -1,6 +1,11 @@
+---
+title: ACF Pro fields
+description: "Read ACF Pro repeater, flexible content, clone and gallery fields, options pages and ACF block values with PressBridge."
+---
+
 # ACF Pro fields
 
-[Back to the docs index](../README.md) · [ACF fields](acf.md)
+[Back to the docs index](../index.md) · [ACF fields](acf.md)
 
 PressBridge reads the ACF Pro field types (repeater, flexible content, clone and gallery), options pages and ACF block values straight from the database, typed by each field's definition. They read like the [ACF (free) fields](acf.md): through `$model->acf`, with the same definitions, typed helpers and custom types. There is nothing extra to install or turn on.
 

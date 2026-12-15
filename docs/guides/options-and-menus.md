@@ -1,6 +1,11 @@
+---
+title: Options and menus
+description: Read and add site options, and read navigation menus as the nested tree visitors see, with PressBridge.
+---
+
 # Options and menus
 
-[Back to the docs index](../README.md)
+[Back to the docs index](../index.md)
 
 Site options and navigation menus.
 

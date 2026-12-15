@@ -1,6 +1,11 @@
+---
+title: Users and authentication
+description: Read users, roles and capabilities, check WordPress passwords, log WordPress users in to Laravel and accept application passwords.
+---
+
 # Users and authentication
 
-[Back to the docs index](../README.md)
+[Back to the docs index](../index.md)
 
 Users, roles and capabilities, WordPress passwords, Laravel logins and application passwords.
 
@@ -212,7 +217,7 @@ curl -u editor1:'abcd efgh ijkl mnop qrst uvwx' -H 'Accept: application/json' ht
 
 - `Auth::guard('api')` returns an `ApplicationPasswordGuard` (`Stallyons\PressBridge\Laravel\Auth\ApplicationPasswordGuard`).
 - The user name is the login name, or the email address.
-- Paste the password as WordPress shows it: the spaces (and any other character outside A–Z, a–z and 0–9) are ignored.
+- Paste the password as WordPress shows it: the spaces (and any other character outside A-Z, a-z and 0-9) are ignored.
 - Only application passwords are accepted. The user's account password is refused, as WordPress's REST API refuses it.
 - Users that a multisite network marked as spam or deleted are refused.
 - `applicationPassword()` returns the matched item (`uuid`, `app_id`, `name`, `created`, `last_used`, `last_ip`); `$user->applicationPasswords()` lists all of a user's items, also without hashes. Outside Laravel, `$user->checkApplicationPassword($plain)` does the same check.
@@ -222,7 +227,7 @@ curl -u editor1:'abcd efgh ijkl mnop qrst uvwx' -H 'Accept: application/json' ht
 - Plain HTTP requests are refused: Basic credentials travel in the clear, so the guard finds no user unless the request is HTTPS. WordPress makes the same exception for local sites only, and so does the guard: it accepts HTTP when the app environment is `local`, or when `pressbridge.auth.application_passwords.require_https` is `false`. Behind a proxy or load balancer that ends TLS, configure Laravel's `TrustProxies` middleware (trusted proxies and the `X-Forwarded-Proto` header) so `$request->isSecure()` reports HTTPS correctly. Otherwise every request is refused.
   - Trust only your own proxies. Trusting every proxy (`'*'`) on an app that clients can also reach directly lets any client send `X-Forwarded-Proto: https` over plain HTTP and pass the check.
   - `APP_ENV=local` turns the check off. Never run production with it.
-- A password longer than 64 characters, counted after every character outside A–Z, a–z and 0–9 is removed, is refused before the user lookup and before any stored application password is checked. The guard still does the work of an unknown user (one usermeta read and one fast dummy hash), so the refusal takes about as long as a miss. WordPress's are 24 characters.
+- A password longer than 64 characters, counted after every character outside A-Z, a-z and 0-9 is removed, is refused before the user lookup and before any stored application password is checked. The guard still does the work of an unknown user (one usermeta read and one fast dummy hash), so the refusal takes about as long as a miss. WordPress's are 24 characters.
 
 To record when and from where each password was last used, as WordPress shows it on the profile screen, turn on recording. It writes `last_used` and `last_ip` at most once a day per password, and never overwrites an item WordPress added or revoked in the meantime:
 

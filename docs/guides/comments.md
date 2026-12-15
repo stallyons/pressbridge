@@ -1,6 +1,11 @@
+---
+title: Comments
+description: Read comment threads and write comments that keep the post's comment count right with PressBridge.
+---
+
 # Comments
 
-[Back to the docs index](../README.md)
+[Back to the docs index](../index.md)
 
 Read comments and write them the way WordPress writes them.
 

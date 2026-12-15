@@ -120,24 +120,33 @@ class DocCoverageTest extends TestCase
         $this->assertContains('docs/moving-from-corcel.md', $relative);
 
         foreach ($relative as $file) {
-            $this->assertMatchesRegularExpression('~^(README\.md|docs/moving-from-corcel\.md|docs/guide/[^/]+\.md)$~', $file);
+            $this->assertMatchesRegularExpression('~^(README\.md|docs/(index|moving-from-corcel|upgrading|troubleshooting)\.md|docs/(getting-started|guides|reference|concepts)/[^/]+\.md)$~', $file);
         }
     }
 
     /**
-     * The files the mention check reads: the landing README, the migration
-     * guide and the guide pages.
+     * The files the mention check reads: the landing README and the pages
+     * published on the documentation site. Folders are listed by name, so
+     * other files under docs/ (the decision records included) are not read.
      *
      * @return list<string>
      */
     public static function docFiles(): array
     {
         $root = self::root();
+        $files = [$root.'/README.md'];
 
-        return array_values(array_merge(
-            [$root.'/README.md', $root.'/docs/moving-from-corcel.md'],
-            glob($root.'/docs/guide/*.md') ?: []
-        ));
+        foreach (['index', 'moving-from-corcel', 'upgrading', 'troubleshooting'] as $page) {
+            if (is_file($root.'/docs/'.$page.'.md')) {
+                $files[] = $root.'/docs/'.$page.'.md';
+            }
+        }
+
+        foreach (['getting-started', 'guides', 'reference', 'concepts'] as $folder) {
+            $files = array_merge($files, glob($root.'/docs/'.$folder.'/*.md') ?: []);
+        }
+
+        return $files;
     }
 
     /**
