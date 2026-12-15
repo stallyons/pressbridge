@@ -8,6 +8,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ### Changed
 
 - The Composer package description says PressBridge keeps Corcel's class and method names.
+- The Composer `homepage` and `support.docs` point to the documentation site, https://docs.stallyons.com/projects/pressbridge/.
+- The ACF guide comes before the ACF Pro guide in the documentation site's sidebar.
 - The docs-site notification job skips, instead of failing, until its app secrets are set.
 
 ## [2.1.0] - 2026-12-16
