@@ -100,7 +100,7 @@ final class ContainerTypes
      * What a clone defers (a container among its source fields, built when
      * it is read) is left out: it is built after this read, and its
      * targets are looked up then. The walk has its own depth limit and
-     * clone budget, so it never does more than the cast would.
+     * clone budget, the same limits the cast has.
      *
      * @param  array<array-key, mixed>  $definition  the container's definition as read by $storageName
      */

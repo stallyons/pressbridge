@@ -316,6 +316,88 @@ class PrefetchTest extends TestCase
         $this->assertCount(4, $this->db()->getQueryLog());
     }
 
+    /**
+     * An ACF free group: its object sub-fields load once per type, sub-fields
+     * pointing at the same row share one model, and an image reads the meta
+     * loaded with its attachment instead of querying again.
+     *
+     * @group TC-132
+     */
+    #[Group('TC-132')]
+    public function test_group_sub_fields_share_one_query_per_type(): void
+    {
+        Acf::registerFieldGroup(['key' => 'group_pf_hero', 'fields' => [
+            ['key' => 'field_pf_hero', 'name' => 'hero', 'type' => 'group', 'sub_fields' => [
+                ['key' => 'field_pf_hero_a', 'name' => 'a', 'type' => 'image'],
+                ['key' => 'field_pf_hero_b', 'name' => 'b', 'type' => 'image'],
+                ['key' => 'field_pf_hero_c', 'name' => 'c', 'type' => 'image'],
+            ]],
+        ]]);
+        $this->insertPost(7, 'attachment');
+        $this->insertPost(8, 'attachment');
+        $this->db()->getPdo()->exec("INSERT INTO wp_postmeta (post_id, meta_key, meta_value) VALUES (7, '_wp_attachment_metadata', '".serialize(['width' => 640, 'height' => 480])."')");
+        $reader = self::reader([
+            'hero' => '', '_hero' => 'field_pf_hero',
+            'hero_a' => '7', '_hero_a' => 'field_pf_hero_a',
+            'hero_b' => '7', '_hero_b' => 'field_pf_hero_b',
+            'hero_c' => '8', '_hero_c' => 'field_pf_hero_c',
+        ]);
+        $this->db()->enableQueryLog();
+
+        $hero = $reader->hero;
+
+        // The attachments 7 and 8, then their meta.
+        $this->assertCount(2, $this->db()->getQueryLog());
+        $this->assertInstanceOf(Image::class, $hero->a);
+        $this->assertInstanceOf(Image::class, $hero->b);
+        $this->assertSame($hero->a->attachment, $hero->b->attachment);
+        $this->assertSame(640, $hero->a->width);
+        $this->assertSame('https://example.test/8.jpg', $hero->c->url);
+        $this->assertCount(2, $this->db()->getQueryLog());
+
+        // Read on its own, an image still costs its attachment and its meta.
+        $this->db()->flushQueryLog();
+        $this->assertSame(640, $reader->image('hero_a')->width);
+        $this->assertCount(2, $this->db()->getQueryLog());
+    }
+
+    /**
+     * Rows hidden in the admin are left out of a flexible value, and so are
+     * their targets: they are not loaded.
+     *
+     * @group TC-132
+     */
+    #[Group('TC-132')]
+    public function test_hidden_flexible_rows_are_not_prefetched(): void
+    {
+        Acf::registerFieldGroup(['key' => 'group_pf_flex', 'fields' => [
+            ['key' => 'field_pf_flex', 'name' => 'flex', 'type' => 'flexible_content', 'layouts' => [
+                ['key' => 'layout_pf_pic', 'name' => 'pic', 'sub_fields' => [
+                    ['key' => 'field_pf_flex_p', 'name' => 'p', 'type' => 'image'],
+                ]],
+            ]],
+        ]]);
+        $this->insertPost(7, 'attachment');
+        $this->insertPost(9, 'attachment');
+        $reader = self::reader([
+            'flex' => serialize(['pic', 'pic']), '_flex' => 'field_pf_flex',
+            '_flex_layout_meta' => serialize(['disabled' => [1], 'renamed' => []]),
+            'flex_0_p' => '7', '_flex_0_p' => 'field_pf_flex_p',
+            'flex_1_p' => '9', '_flex_1_p' => 'field_pf_flex_p',
+        ]);
+        $this->db()->enableQueryLog();
+
+        $flex = $reader->flex;
+
+        $log = $this->db()->getQueryLog();
+        $this->assertCount(2, $log);
+        $this->assertEqualsCanonicalizing([7, 'attachment'], $log[0]['bindings']);
+        $this->assertInstanceOf(Collection::class, $flex);
+        $this->assertSame([0], $flex->keys()->all());
+        $this->assertSame('https://example.test/7.jpg', $flex[0]->p->url);
+        $this->assertCount(2, $this->db()->getQueryLog());
+    }
+
     private function cast(Post $owner, string $type, mixed $raw): mixed
     {
         return Types::cast($type, $raw, ['type' => $type], $owner, new AdvancedCustomFields($owner));

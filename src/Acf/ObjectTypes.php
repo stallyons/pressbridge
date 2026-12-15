@@ -41,6 +41,19 @@ final class ObjectTypes
      */
     private const CHUNK = 1000;
 
+    /**
+     * How each target class is read: its key column and the relations
+     * loaded with it (an attachment's meta, which images and files read).
+     * The casters and the prefetch both read targets this way, so a
+     * prefetched row is always one the caster can use.
+     */
+    private const LOADS = [
+        Attachment::class => ['ID', ['meta']],
+        Post::class => ['ID', []],
+        Term::class => ['term_id', []],
+        User::class => ['ID', []],
+    ];
+
     /** The class each built-in object type reads its targets as. */
     private const TARGETS = [
         'image' => Attachment::class,
@@ -97,21 +110,21 @@ final class ObjectTypes
             'post_object' => static fn (mixed $raw, ?array $field, Model $owner): mixed => self::oneOrMany(
                 $raw,
                 self::multiple($raw, $field),
-                static fn (array $ids): Collection => self::find($owner, Post::class, 'ID', $ids)
+                static fn (array $ids): Collection => self::find($owner, Post::class, $ids)
             ),
-            'relationship' => static fn (mixed $raw, ?array $field, Model $owner): Collection => self::find($owner, Post::class, 'ID', self::ids($raw)),
+            'relationship' => static fn (mixed $raw, ?array $field, Model $owner): Collection => self::find($owner, Post::class, self::ids($raw)),
             'page_link' => static fn (mixed $raw, ?array $field, Model $owner): mixed => self::pageLink($raw, $field, $owner),
             'taxonomy' => static function (mixed $raw, ?array $field, Model $owner): mixed {
                 $single = $field === null
                     ? is_scalar($raw)
                     : in_array($field['field_type'] ?? null, self::SINGLE_TERM_APPEARANCES, true);
 
-                return self::oneOrMany($raw, ! $single, static fn (array $ids): Collection => self::find($owner, Term::class, 'term_id', $ids));
+                return self::oneOrMany($raw, ! $single, static fn (array $ids): Collection => self::find($owner, Term::class, $ids));
             },
             'user' => static fn (mixed $raw, ?array $field, Model $owner): mixed => self::oneOrMany(
                 $raw,
                 self::multiple($raw, $field),
-                static fn (array $ids): Collection => self::find($owner, User::class, 'ID', $ids)
+                static fn (array $ids): Collection => self::find($owner, User::class, $ids)
             ),
             'group' => static fn (mixed $raw, ?array $field, Model $owner, AdvancedCustomFields $reader): mixed => ContainerTypes::nested(
                 $raw,
@@ -196,19 +209,17 @@ final class ObjectTypes
     /**
      * The rows with these IDs, in the given order; missing IDs are skipped.
      * Read on the owner's connection and table prefix, with no status filter,
-     * CHUNK distinct IDs per query (plus one query per relation in $with).
+     * as LOADS says (key column, relations), CHUNK distinct IDs per query.
      * Rows the current prefetch holds for the owner's connection and prefix
-     * (with the $with relations loaded) are taken from it, and IDs it knows
-     * to be missing are not queried.
+     * are taken from it, and IDs it knows to be missing are not queried.
      *
      * @template TModel of PressBridgeModel
      *
-     * @param  class-string<TModel>  $class
+     * @param  class-string<TModel>  $class  a class in LOADS
      * @param  list<int>  $ids
-     * @param  list<string>  $with  relations to eager-load with the rows
      * @return Collection<int, TModel>
      */
-    private static function find(Model $owner, string $class, string $key, array $ids, array $with = []): Collection
+    private static function find(Model $owner, string $class, array $ids): Collection
     {
         $model = self::target($owner, $class);
 
@@ -224,14 +235,14 @@ final class ObjectTypes
         foreach (array_values(array_unique($ids)) as $id) {
             $hit = $prefetch?->lookup($class, $id);
 
-            if ($hit instanceof $class && self::loaded($hit, $with)) {
+            if ($hit instanceof $class) {
                 $found[$id] = $hit;
             } elseif ($hit !== false) {
                 $unknown[] = $id;
             }
         }
 
-        $found += self::byId($owner, $class, $key, $unknown, $with);
+        $found += self::byId($owner, $class, $unknown);
         $ordered = [];
 
         foreach ($ids as $id) {
@@ -244,26 +255,34 @@ final class ObjectTypes
     }
 
     /**
-     * The rows with these distinct IDs, keyed by ID; missing IDs are left
-     * out. Read on the owner's connection and table prefix, with no status
-     * filter, CHUNK IDs per query (plus one query per relation in $with);
-     * no query when there are no IDs.
+     * Whether targets of this class can be read (and so prefetched).
+     */
+    public static function reads(string $class): bool
+    {
+        return isset(self::LOADS[$class]);
+    }
+
+    /**
+     * The rows with these IDs, keyed by ID; missing IDs are left out.
+     * Read on the owner's connection and table prefix, with no status
+     * filter, by the class's key column with its relations (LOADS), CHUNK
+     * distinct IDs per query; no query when there are no IDs.
      *
      * @template TModel of PressBridgeModel
      *
-     * @param  class-string<TModel>  $class
+     * @param  class-string<TModel>  $class  a class in LOADS
      * @param  list<int>  $ids
-     * @param  list<string>  $with  relations to eager-load with the rows
      * @return array<int, TModel>
      */
-    public static function byId(Model $owner, string $class, string $key, array $ids, array $with = []): array
+    public static function byId(Model $owner, string $class, array $ids): array
     {
+        [$key, $with] = self::LOADS[$class];
         $model = self::target($owner, $class);
         $found = [];
 
         // Chunked so a huge stored list stays under the drivers' bound
         // parameter limits; each chunk eager-loads its own relations.
-        foreach (array_chunk($ids, self::CHUNK) as $chunk) {
+        foreach (array_chunk(array_values(array_unique($ids)), self::CHUNK) as $chunk) {
             foreach ($model->newQuery()->with($with)->whereIn($key, $chunk)->get() as $row) {
                 $id = self::id($row->getAttribute($key));
 
@@ -297,22 +316,6 @@ final class ObjectTypes
     }
 
     /**
-     * Whether every relation in $with is loaded on the model.
-     *
-     * @param  list<string>  $with
-     */
-    private static function loaded(Model $model, array $with): bool
-    {
-        foreach ($with as $relation) {
-            if (! $model->relationLoaded($relation)) {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
-    /**
      * The attachments a stored list of IDs points to, in stored order,
      * missing IDs skipped, with their meta: two queries per 1,000 distinct
      * IDs, none when the list holds no ID.
@@ -321,7 +324,7 @@ final class ObjectTypes
      */
     public static function attachments(Model $owner, mixed $raw): Collection
     {
-        return self::find($owner, Attachment::class, 'ID', self::ids($raw), ['meta']);
+        return self::find($owner, Attachment::class, self::ids($raw));
     }
 
     private static function attachment(Model $owner, mixed $raw): ?Attachment
@@ -332,7 +335,7 @@ final class ObjectTypes
             return null;
         }
 
-        $attachment = self::find($owner, Attachment::class, 'ID', [$id])->first();
+        $attachment = self::find($owner, Attachment::class, [$id])->first();
 
         return $attachment instanceof Attachment ? $attachment : null;
     }
@@ -360,7 +363,7 @@ final class ObjectTypes
 
         $posts = [];
 
-        foreach (self::find($owner, Post::class, 'ID', $ids) as $post) {
+        foreach (self::find($owner, Post::class, $ids) as $post) {
             $posts[(int) $post->getAttribute('ID')] = $post;
         }
 

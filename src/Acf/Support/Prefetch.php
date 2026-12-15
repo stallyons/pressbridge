@@ -7,10 +7,6 @@ namespace Stallyons\PressBridge\Acf\Support;
 use Illuminate\Database\Eloquent\Model;
 use Stallyons\PressBridge\Acf\ObjectTypes;
 use Stallyons\PressBridge\Model as PressBridgeModel;
-use Stallyons\PressBridge\Model\Attachment;
-use Stallyons\PressBridge\Model\Post;
-use Stallyons\PressBridge\Model\Term;
-use Stallyons\PressBridge\Model\User;
 
 /**
  * The rows that one container value's object sub-fields point at, loaded
@@ -26,16 +22,6 @@ use Stallyons\PressBridge\Model\User;
  */
 final class Prefetch
 {
-    /**
-     * The key column and the relations to eager-load of each target class.
-     */
-    private const CLASSES = [
-        Attachment::class => ['ID', ['meta']],
-        Post::class => ['ID', []],
-        Term::class => ['term_id', []],
-        User::class => ['ID', []],
-    ];
-
     /** @var list<self> */
     private static array $stack = [];
 
@@ -101,7 +87,7 @@ final class Prefetch
      */
     public function add(string $class, array $ids): void
     {
-        if (! isset(self::CLASSES[$class])) {
+        if (! ObjectTypes::reads($class)) {
             return;
         }
 
@@ -113,8 +99,9 @@ final class Prefetch
     }
 
     /**
-     * Loads the queued IDs: one query per class (in chunks for very long
-     * lists), plus one for the attachments' meta. Nothing when the owner
+     * Loads the queued IDs as the casters read them (ObjectTypes::byId()):
+     * one query per class (in chunks for very long lists), plus one for
+     * the attachments' meta. Nothing when the owner
      * is on another connection or table prefix.
      */
     public function load(Model $owner): void
@@ -124,9 +111,8 @@ final class Prefetch
         }
 
         foreach ($this->pending as $class => $ids) {
-            [$key, $with] = self::CLASSES[$class];
             $ids = array_keys($ids);
-            $found = ObjectTypes::byId($owner, $class, $key, $ids, $with);
+            $found = ObjectTypes::byId($owner, $class, $ids);
 
             foreach ($ids as $id) {
                 $this->loaded[$class][$id] = $found[$id] ?? false;

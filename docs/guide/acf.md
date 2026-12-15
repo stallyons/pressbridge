@@ -113,7 +113,9 @@ Terms, taxonomies, users and comments load the same way: `Category::with('meta')
 
 Every read needs two rows: the value and its `_{name}` reference row. To load only some keys, name both: `Post::withMeta(['subtitle', '_subtitle'])`. A partial `withMeta('subtitle')` on its own makes each post run a query for the reference row, and throws `LazyLoadingViolationException` under `Model::preventLazyLoading()`. When in doubt, use `with('meta')`.
 
-Field definitions are read once per process (see below). Fields that point at other rows (image, file, post object, relationship, taxonomy, user, page link) run one query each time they are read (one `whereIn` for a list), and none when they hold no ID. An image or file then runs a second query for its attachment's meta, and a page link that found its posts runs a second query for the `home` option.
+Field definitions are read once per process (see below). A field that points at other rows (image, file, post object, relationship, taxonomy, user, page link), read on its own, runs one query each time it is read (one `whereIn` for a list), and none when it holds no ID. An image or file loads its attachment's meta with it (a second query), and a page link that found its posts runs a second query for the `home` option.
+
+Inside a group, repeater, flexible content or clone value, these rows load once per type for the whole value: one query for all the attachments (plus one for their meta), one for all the posts, one for the terms and one for the users, however many rows or sub-fields point at them. A repeater of 25 rows with an image and a relationship in each costs 3 queries. Rows of the value that point at the same post, attachment, term or user share one model instance, as Eloquent's eager loading does, so a change to that model in your code shows in every row of the value that holds it. Every row's targets load when the value is read, even if your code then uses only some rows. Containers that a clone copies are built when they are read, and their targets load then.
 
 ## Linked posts are not filtered by status
 
