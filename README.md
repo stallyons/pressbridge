@@ -15,7 +15,7 @@ Keeps Corcel's class and method names, so Corcel apps can move over.</p>
 
 ---
 
-PressBridge supports **Laravel 13**, **WordPress 6.8+ password logins** and **WooCommerce HPOS orders**, along with posts, pages, meta, taxonomies, comments, menus and ACF (free) fields.
+PressBridge supports **Laravel 13**, **WordPress 6.8+ password logins** and **WooCommerce HPOS orders**, along with posts, pages, meta, taxonomies, comments, menus and ACF fields, free and Pro.
 
 ```bash
 composer require stallyons/pressbridge
@@ -32,8 +32,7 @@ composer require stallyons/pressbridge
 | Laravel 13 | No release yet ([#660](https://github.com/corcel/corcel/issues/660)) | ✅ |
 | WordPress 6.8+ password logins (`$wp$2y$`) | ❌ ([#655](https://github.com/corcel/corcel/issues/655)) | ✅ |
 | WooCommerce orders on HPOS stores | ❌ in `corcel/woocommerce` ([#42](https://github.com/corcel/woocommerce/issues/42)) | ✅ read-only |
-| ACF free fields | Through add-ons | ✅ built in, [typed values](#acf) |
-| ACF Pro fields (repeater, flexible content) | ✅ through add-ons such as [tbruckmaier/corcel-acf](https://github.com/tbruckmaier/corcel-acf) | ❌ not yet, raw values only |
+| ACF fields, free and Pro (repeater, flexible content, clone, gallery, options pages) | Through add-ons such as [tbruckmaier/corcel-acf](https://github.com/tbruckmaier/corcel-acf) | ✅ ACF free and Pro built in, [typed values](#acf); [ACF Pro 6.8.13 tested](docs/guide/acf-pro.md) |
 | Block content as HTML | ❌ ([#398](https://github.com/corcel/corcel/issues/398)) | ✅ static and reusable blocks; [dynamic and ACF blocks](docs/guide/content.md) through renderers you write |
 | Application-password API auth | ❌ | ✅ |
 | Roles and capabilities | Raw meta only | ✅ `hasRole()`, `hasCapability()` |
@@ -41,7 +40,7 @@ composer require stallyons/pressbridge
 | Laravel 5.1 to 8 | ✅ older releases | ❌ |
 | Track record | 2 million installs | New: first release December 2026 |
 
-**Stay on Corcel for now if** you rely on ACF Pro fields, run Laravel 8 or older, or write WooCommerce orders through the models.
+**Stay on Corcel for now if** you run Laravel 8 or older, or write WooCommerce orders through the models.
 
 > On Laravel 13, `composer require jgrossi/corcel` installs v1.4.1 from January 2017, which stops with a "Declaration of Corcel\Model::belongsToMany() must be compatible" error. Composer is picking the newest Corcel release that sets no upper Laravel limit. It is not a mistake in your app.
 
@@ -54,7 +53,7 @@ The tests run on databases that WordPress, WooCommerce and ACF created themselve
 | WordPress | 4.4, 4.9, 5.0, 5.6, 5.9, 6.4, 6.8, 6.9, 7.0, 7.1 |
 | WooCommerce orders as posts | WooCommerce 3.9 and 11.3 |
 | WooCommerce orders on HPOS | WooCommerce 11.3, with order sync off and on |
-| ACF (free) | 6.8; ACF Pro field types are not supported yet |
+| ACF | 6.8 (free); ACF Pro 6.8.13 tested (repeater, flexible content, clone, gallery, options pages) |
 | Databases | MySQL 5.7 and 8.4, MariaDB 10.11 and 11 |
 | PHP and Laravel | 19 combinations of PHP 8.0 to 8.5, Laravel 9 to 13 and database, on every push to `develop` |
 
@@ -182,14 +181,14 @@ Each area has its own page in the [guide](docs/README.md).
 Post::compose()->title('Hello')->content('<p>Body</p>')->terms('category', ['News'], create: true)->status('publish')->save();
 ```
 
-**[Content and blocks](docs/guide/content.md):** `$post->rendered_content` gives HTML ready to display: blocks rendered, shortcodes processed and paragraphs added to classic posts, in a pipeline you can reorder. Dynamic and ACF blocks render through renderers you register.
+**[Content and blocks](docs/guide/content.md):** `$post->rendered_content` gives HTML ready to display: blocks rendered, shortcodes processed and paragraphs added to classic posts, in a pipeline you can reorder. Dynamic and ACF blocks render through renderers you register, and ACF block fields come typed.
 
 ```php
 use Stallyons\PressBridge\Blocks\Blocks;
 
 echo $post->rendered_content;
 
-Blocks::registerRenderer('acf/*', App\Blocks\AcfBlocks::class);   // reads $block->attrs['data']
+Blocks::registerRenderer('acf/*', App\Blocks\AcfBlocks::class);   // $context->acf($block) gives the typed fields
 ```
 
 **[Meta](docs/guide/meta.md):** read meta as properties, write it the way WordPress stores it, cast it, alias it, eager-load it and query it with operators and casts.
@@ -261,7 +260,7 @@ Post::on('wordpress_blog')->published()->get();
 
 ## ACF
 
-ACF (free) fields are built in: `$model->acf->field_name` returns the value typed by its field definition, on posts, terms, users and comments, with the same class names `corcel/acf` used.
+ACF fields, free and Pro, are built in: `$model->acf->field_name` returns the value typed by its field definition, on posts, terms, users and comments, with the same class names `corcel/acf` used.
 
 ```php
 $post->acf->subtitle;                         // "A short subtitle"
@@ -270,11 +269,16 @@ $post->acf->related;                          // a relationship: Collection of p
 $post->acf->event_date;                       // Carbon, or null when empty
 $user->acf->twitter;
 
+$post->acf->team->first()->name;              // a repeater: Collection of rows
+$post->acf->sections->first()?->layout();     // flexible content: the layout name
+$post->acf->photos;                           // a gallery: Field\Gallery
+Acf::options()->footer_text;                  // an options page
+
 Post::with('meta')->get();                    // then ->acf on each post: no extra meta queries
 Post::whereAcf('related', 'contains', 42)->get();
 ```
 
-Definitions come from the database, from your `acf-json` folders and from groups registered in PHP. ACF Pro types (repeater, flexible content, clone, gallery and options pages) are not supported yet and return their raw stored values. See [ACF fields](docs/guide/acf.md) for every type, querying, custom types and the limits.
+Definitions come from the database, from your `acf-json` folders and from groups registered in PHP. See [ACF fields](docs/guide/acf.md) for every type, querying, custom types and the limits, and [ACF Pro fields](docs/guide/acf-pro.md) for repeater, flexible content, clone and gallery fields, options pages, ACF blocks and where results differ from `get_field()`. ACF Pro 6.8.13 is tested.
 
 ## Compatibility
 
@@ -310,8 +314,8 @@ See [Doctor](docs/guide/doctor.md) for every check and how to run it without Lar
 | Version | Scope |
 |---|---|
 | 2.0 (released) | Core models, WordPress password formats, application passwords, WooCommerce including HPOS, ACF (free), roles, menus, block rendering and `pressbridge:from-corcel` |
-| 2.1 | ACF Pro field types, starting with repeater and flexible content |
-| Later | Multisite, WooCommerce product writes, the other ACF Pro types (clone, gallery, options page) |
+| 2.1 | ACF Pro field types, options pages, typed ACF block values, `whereAcf()` row wildcard |
+| Later | Multisite, WooCommerce product writes |
 
 ## Getting help
 

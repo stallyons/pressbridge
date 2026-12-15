@@ -216,7 +216,7 @@ ACF blocks have no saved HTML: the editor stores their field values in the block
 <!-- wp:acf/testimonial {"name":"acf/testimonial","data":{"quote":"PressBridge saved us a week.","_quote":"field_6650a1b2c3d4e","author":"Jane Doe","_author":"field_6650a1b2c3d4f"},"mode":"preview"} /-->
 ```
 
-Register one renderer for the whole `acf/*` namespace and send each block to a Blade view named after it:
+Register one renderer for the whole `acf/*` namespace and send each block to a Blade view named after it. `$context->acf($block)` reads the block's fields, typed as post fields are (see [ACF fields](acf.md)):
 
 ```php
 namespace App\Blocks;
@@ -229,20 +229,11 @@ final class AcfBlocks implements BlockRenderer
 {
     public function render(Block $block, RenderContext $context): string
     {
-        $data = $block->attrs['data'] ?? [];
-        $fields = [];
-
-        foreach ($data as $name => $value) {
-            if (! str_starts_with((string) $name, '_')) {
-                $fields[$name] = $value;   // "quote" => "PressBridge saved us a week."
-            }
-        }
-
         // acf/testimonial renders resources/views/blocks/testimonial.blade.php
         $view = 'blocks.'.substr((string) $block->name, strlen('acf/'));
 
         return view()->exists($view)
-            ? view($view, ['fields' => $fields, 'block' => $block, 'post' => $context->post()])->render()
+            ? view($view, ['fields' => $context->acf($block), 'block' => $block, 'post' => $context->post()])->render()
             : '';
     }
 }
@@ -251,21 +242,19 @@ final class AcfBlocks implements BlockRenderer
 ```blade
 {{-- resources/views/blocks/testimonial.blade.php --}}
 <blockquote class="testimonial">
-    <p>{{ $fields['quote'] ?? '' }}</p>
-    <cite>{{ $fields['author'] ?? '' }}</cite>
+    <p>{{ $fields->quote }}</p>
+    <cite>{{ $fields->author }}</cite>
 </blockquote>
 ```
 
-The values are as the editor stored them, not typed: an image field holds the attachment ID (`Attachment::find($fields['photo'])`), a true/false field `"1"` or `"0"`. ACF Pro fields such as repeaters store their rows in flattened keys (`items_0_title`).
+The values are typed by each field's definition: an image field is a `Field\Image`, a true/false field a `bool`, a repeater a Collection of rows (`@foreach ($fields->members as $member)`). The ACF Pro types work in blocks too; see [ACF blocks](acf-pro.md#acf-blocks). Definitions and linked posts are read on the rendered post's connection, and reading the fields runs no meta query. `$context->acf($block)->definition('quote')` gives a field's definition (its label, type and settings).
 
-To pair a value with its field definition (its label or type), look the `_name` key up among the `acf-field` posts, which store the key in `post_name` and the label in `post_title`:
+**Data without references.** A field stored without its `_name` reference (data written by a script, for example) has nothing that names its definition, so it reads as `null`. Its stored value stays in `$block->attrs['data']` and in `$context->acf($block)->raw('name')`:
 
 ```php
-$key = $data['_quote'] ?? null;                                                       // "field_6650a1b2c3d4e"
-$label = Post::type('acf-field')->where('post_name', $key)->value('post_title');      // "Quote"
+$data = $block->attrs['data'] ?? [];             // every value as the editor stored it, untyped
+$quote = $context->acf($block)->raw('quote');    // one stored value
 ```
-
-Fields defined only in local JSON or PHP have no `acf-field` post; read their definitions from your `acf-json` files.
 
 ### Reusable blocks
 
