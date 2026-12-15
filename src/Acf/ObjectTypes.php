@@ -33,6 +33,12 @@ final class ObjectTypes
     private const SINGLE_TERM_APPEARANCES = ['select', 'radio'];
 
     /**
+     * The most IDs one query binds: well under the bound parameter limits
+     * of SQLite (32,766) and MySQL / MariaDB (65,535).
+     */
+    private const CHUNK = 1000;
+
+    /**
      * @return array<string, callable>
      */
     public static function casters(): array
@@ -149,7 +155,8 @@ final class ObjectTypes
 
     /**
      * The rows with these IDs, in the given order; missing IDs are skipped.
-     * Read on the owner's connection and table prefix, with no status filter.
+     * Read on the owner's connection and table prefix, with no status filter,
+     * CHUNK distinct IDs per query (plus one query per relation in $with).
      *
      * @template TModel of PressBridgeModel
      *
@@ -173,11 +180,15 @@ final class ObjectTypes
 
         $found = [];
 
-        foreach ($model->newQuery()->with($with)->whereIn($key, array_values(array_unique($ids)))->get() as $row) {
-            $id = self::id($row->getAttribute($key));
+        // Chunked so a huge stored list stays under the drivers' bound
+        // parameter limits; each chunk eager-loads its own relations.
+        foreach (array_chunk(array_values(array_unique($ids)), self::CHUNK) as $chunk) {
+            foreach ($model->newQuery()->with($with)->whereIn($key, $chunk)->get() as $row) {
+                $id = self::id($row->getAttribute($key));
 
-            if ($id !== null) {
-                $found[$id] = $row;
+                if ($id !== null) {
+                    $found[$id] = $row;
+                }
             }
         }
 
@@ -194,8 +205,8 @@ final class ObjectTypes
 
     /**
      * The attachments a stored list of IDs points to, in stored order,
-     * missing IDs skipped, with their meta: two queries whatever the
-     * number, none when the list holds no ID.
+     * missing IDs skipped, with their meta: two queries per 1,000 distinct
+     * IDs, none when the list holds no ID.
      *
      * @return Collection<int, Attachment>
      */

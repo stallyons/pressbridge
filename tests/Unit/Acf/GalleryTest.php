@@ -152,6 +152,9 @@ class GalleryTest extends TestCase
             'not an id' => ['abc'],
             'null' => [null],
             'list of junk' => [['', 'x', 0, -3, null]],
+            'serialized object' => ['O:8:"stdClass":0:{}'],
+            'serialized list holding an object' => [serialize([new \stdClass, '5x'])],
+            'list holding an object' => [[new \stdClass]],
         ];
     }
 
@@ -232,6 +235,39 @@ class GalleryTest extends TestCase
         $this->assertCount(2, $queries);
         $this->assertStringContainsString('"wp_2_posts"', $queries[0]);
         $this->assertStringContainsString('"wp_2_postmeta"', $queries[1]);
+    }
+
+    /**
+     * A gallery of more IDs than a query may bind (SQLite: 32,766) reads
+     * them 1,000 per query, attachments and meta alike, in stored order.
+     *
+     * @group TC-096
+     */
+    #[Group('TC-096')]
+    public function test_huge_gallery_is_read_in_chunks(): void
+    {
+        $count = 40500;
+        $pdo = $this->db->getPdo();
+        $pdo->beginTransaction();
+        $insert = $pdo->prepare("INSERT INTO wp_posts (ID, post_type, post_mime_type) VALUES (?, 'attachment', 'image/jpeg')");
+        for ($id = 1001; $id < 1001 + $count; $id++) {
+            $insert->execute([$id]);
+        }
+        $pdo->commit();
+
+        $ids = array_map('strval', range(1000 + $count, 1001));
+        $this->db->enableQueryLog();
+
+        $gallery = self::gallery($ids);
+
+        $this->assertCount($count, $gallery);
+        $this->assertSame(1000 + $count, (int) $gallery->first()->attachment->ID);
+        $this->assertSame(1001, (int) $gallery->last()->attachment->ID);
+        $queries = array_column($this->db->getQueryLog(), 'query');
+        $chunks = (int) ceil($count / 1000);
+        $this->assertCount($chunks, array_filter($queries, static fn (string $sql): bool => str_contains($sql, '"wp_posts"')));
+        $this->assertCount($chunks, array_filter($queries, static fn (string $sql): bool => str_contains($sql, '"wp_postmeta"')));
+        $this->assertCount(2 * $chunks, $queries);
     }
 
     /**

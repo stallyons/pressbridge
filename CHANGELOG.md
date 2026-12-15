@@ -5,7 +5,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- `Acf\Field\Gallery`, the value of an ACF gallery field: a Collection of `Field\Image` and `Field\File`, with Corcel's `get()` (no argument) returning the gallery itself. `Corcel\Acf\Field\Gallery` aliases to it.
+
 ### Fixed
+
+- ACF relationship, post object, taxonomy and user fields holding tens of thousands of IDs no longer fail with a "too many SQL variables" error: the IDs are read 1,000 per query.
 
 - ACF groups: the `group()` typed helper (`$post->acf->group('hero')`) returns the group's sub-field values, typed by the definition the reference row names; it used to return an empty group. A group read by its full storage name (`$post->acf->outer_inner` for a group inside a group) reads its own `outer_inner_{sub}` rows instead of `inner_{sub}`.
 
@@ -14,7 +20,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - ACF repeater fields return a Collection of `Acf\Value\Row` (rows `0..n-1` from the stored row count, each sub-field typed by its definition, nested repeaters and groups included) instead of the stored row count. An empty repeater is an empty Collection. `$post->acf->raw('name')` still gives the stored count, and a type registered with `Acf::registerType('repeater', ...)` still wins.
 - ACF flexible content fields return a Collection of `Acf\Value\Layout` (one per stored layout, keyed by row number, each with `layout()` / `getType()` and its sub-fields typed by the layout's definition) instead of the stored list of layout names. Rows hidden in the admin are left out with their keys kept, and a row whose layout was deleted keeps its name with no values, as `get_field()` does. `toArray()` / JSON start with `acf_fc_layout`. `$layout->type` and `$layout->fields` work as in Corcel's ACF add-on unless a sub-field has that name. The `flexible()` typed helper is an alias of `flexibleContent()`.
 - ACF clone fields return an `Acf\Value\Group` of the cloned fields' values keyed by their source names, in seamless and group display, with or without prefixed names, instead of the stored empty string. In repeater rows, flexible layouts and groups, a seamless clone's fields sit directly in the row (under `{clone}_{field}` when the clone prefixes names) and a group-display clone is a group under its name. Clone values serialize, and a definition that clones itself stops and stays bounded. Clone definitions are read from the database and from local JSON in both the expanded and the unexpanded form.
-- ACF gallery fields return an `Acf\Field\Gallery` (a Collection) instead of the stored list of IDs: the attachments in stored order, a `Field\Image` for each image and a `Field\File` for any other file (Corcel's ACF add-on dropped them), attachments that no longer exist left out. They load in two queries whatever the gallery's size. An empty gallery is an empty `Gallery`. `$gallery->get()` with no argument returns the gallery itself, as Corcel's `Field\Gallery::get()` did, and `Corcel\Acf\Field\Gallery` aliases to it.
+- ACF gallery fields return an `Acf\Field\Gallery` (a Collection) instead of the stored list of IDs: the attachments in stored order, a `Field\Image` for each image and a `Field\File` for any other file (Corcel's ACF add-on dropped them), attachments that no longer exist left out. They load in two queries (attachments, then their meta) per 1,000 attachments. An empty gallery is an empty `Gallery`. `$gallery->get()` with no argument returns the gallery itself, as Corcel's `Field\Gallery::get()` did, and `Corcel\Acf\Field\Gallery` aliases to it.
 
 ## [2.0.0] - 2026-12-10
 

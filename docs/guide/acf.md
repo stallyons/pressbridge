@@ -86,7 +86,7 @@ The reader behind `->acf` is `Stallyons\PressBridge\Acf\AdvancedCustomFields`, t
 
 **Images and files** come back as `Stallyons\PressBridge\Acf\Field\Image` and `Stallyons\PressBridge\Acf\Field\File`, Corcel's class names. `$image->size('medium')` gives the image at a size recorded in the attachment metadata; an unknown size gives the thumbnail, or the original image when the second argument is `true`. `echo $image` prints its URL.
 
-**Galleries** come back as `Stallyons\PressBridge\Acf\Field\Gallery`, a Collection, so `foreach`, `count()`, `->first()` and `->map()` work as on any Collection. Each item is a `Field\Image` when the attachment's MIME type is `image/*`, else a `Field\File` (a PDF, a text file): Corcel's ACF add-on left those out. The attachments and their meta load in two queries whatever the gallery's size. For code written for Corcel, `$gallery->get()` with no argument returns the gallery itself; `$gallery->get(0)` is the first item.
+**Galleries** come back as `Stallyons\PressBridge\Acf\Field\Gallery`, a Collection, so `foreach`, `count()`, `->first()` and `->map()` work as on any Collection. Each item is a `Field\Image` when the attachment's MIME type is `image/*`, else a `Field\File` (a PDF, a text file): Corcel's ACF add-on left those out. The attachments and their meta load in two queries (per 1,000 attachments). For code written for Corcel, `$gallery->get()` with no argument returns the gallery itself; `$gallery->get(0)` is the first item.
 
 ## Terms, taxonomies, users and comments
 
