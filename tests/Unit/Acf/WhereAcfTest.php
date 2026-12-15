@@ -209,7 +209,7 @@ class WhereAcfTest extends TestCase
         $this->assertSame([5, 6], $this->wildcardIds('team_*_name', 'like', 'PB %'));
         $this->assertSame([6], $this->wildcardIds('team_*_name', '!=', 'PB Ann'));
         $this->assertSame([5, 6], $this->wildcardIds('team_*_name', 'EXISTS', null));
-        $this->assertSame([1, 2, 3, 4, 7, 8], $this->wildcardIds('team_*_name', 'NOT EXISTS', null));
+        $this->assertSame([1, 2, 3, 4, 7, 8, 9], $this->wildcardIds('team_*_name', 'NOT EXISTS', null));
         $this->assertSame([6], $this->wildcardIds('team_*_skills_*_label', 'PB S3'));
         $this->assertSame([5], $this->wildcardIds('team_*_links', 'contains', 42));
         $this->assertSame([8], $this->wildcardIds('a[1]_*', 'PB Bracket'));
@@ -228,6 +228,21 @@ class WhereAcfTest extends TestCase
 
         $this->assertSame([], $this->wildcardIds('team%*_name', 'PB Ann'));
         $this->assertSame([], $this->wildcardIds('t_am_*_name', 'PB Ann'));
+    }
+
+    /**
+     * A name whose literal part holds the LIKE escape (!) and wildcards (%
+     * and _) still finds its own keys: the prefix is escaped, not dropped.
+     *
+     * @group TC-135
+     */
+    #[Group('TC-135')]
+    public function test_wildcard_name_with_like_characters_matches(): void
+    {
+        $this->seedTeams();
+
+        $this->assertSame([9], $this->wildcardIds('p%!q_*_name', 'PB Escaped'));
+        $this->assertSame([9], $this->wildcardIds('p%!q_*_name', 'EXISTS', null));
     }
 
     /**
@@ -260,7 +275,7 @@ class WhereAcfTest extends TestCase
 
     private function seedTeams(): void
     {
-        for ($id = 5; $id <= 8; $id++) {
+        for ($id = 5; $id <= 9; $id++) {
             $this->db()->table('posts')->insert(['ID' => $id, 'post_title' => "Post $id", 'post_type' => 'post']);
         }
 
@@ -274,6 +289,7 @@ class WhereAcfTest extends TestCase
             [7, 'team_0_skills_label', 'PB S3'],
             [8, 'a[1]_0', 'PB Bracket'],
             [8, 'a1_0', 'PB Bracket'],
+            [9, 'p%!q_0_name', 'PB Escaped'],
         ];
 
         foreach ($rows as [$postId, $key, $value]) {

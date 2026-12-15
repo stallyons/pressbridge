@@ -26,6 +26,16 @@ class WhereAcfTest extends AcfProTestCase
         $this->assertSame([], $this->slugs(Post::whereAcf('pbp_team_*_nam', 'PB Ann')));
     }
 
+    /**
+     * A * stands for one row index only: label sits under skills_*_label,
+     * so team_*_label matches nothing.
+     */
+    public function test_wildcard_does_not_skip_levels(): void
+    {
+        $this->assertSame([], $this->slugs(Post::whereAcf('pbp_team_*_label', 'PB S3')));
+        $this->assertSame([], $this->slugs(Post::whereAcf('pbp_team_*_label', 'EXISTS', null)));
+    }
+
     public function test_nested_wildcard(): void
     {
         $this->assertSame(['pbp-repeater'], $this->slugs(Post::whereAcf('pbp_team_*_skills_*_label', 'PB S3')));
