@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Stallyons\PressBridge\Acf\Store;
 
 use Illuminate\Database\Eloquent\Model;
+use Stallyons\PressBridge\Acf\Support\FieldKey;
 use Stallyons\PressBridge\Model\Meta\Meta;
 use Stallyons\PressBridge\Model\Meta\MetaCollection;
 
@@ -41,16 +42,9 @@ final class MetaStore implements ValueStore
         $seen = [];
 
         foreach ($this->completeMeta() ?? [] as $row) {
-            $metaKey = $row->getAttribute('meta_key');
+            $name = FieldKey::referencedName($row->getAttribute('meta_key'), $row->getAttribute('meta_value'));
 
-            if (! is_string($metaKey) || strlen($metaKey) < 2 || $metaKey[0] !== '_') {
-                continue;
-            }
-
-            $name = substr($metaKey, 1);
-            $value = $row->getAttribute('meta_value');
-
-            if (isset($seen[$name]) || ! is_string($value) || ! str_starts_with($value, 'field_')) {
+            if ($name === null || isset($seen[$name])) {
                 continue;
             }
 

@@ -6,11 +6,15 @@ namespace Stallyons\PressBridge\Acf;
 
 use BadMethodCallException;
 use Illuminate\Database\Eloquent\Model;
+use InvalidArgumentException;
 use Stallyons\PressBridge\Acf\Exception\MissingFieldNameException;
 use Stallyons\PressBridge\Acf\Store\MetaStore;
+use Stallyons\PressBridge\Acf\Store\OptionsStore;
 use Stallyons\PressBridge\Acf\Store\ValueStore;
+use Stallyons\PressBridge\Acf\Support\FieldKey;
 use Stallyons\PressBridge\Acf\Support\Prefetch;
 use Stallyons\PressBridge\Model as PressBridgeModel;
+use Stallyons\PressBridge\Model\Option;
 
 /**
  * Reads a model's ACF fields: `$post->acf->field_name` and the typed helpers.
@@ -48,6 +52,26 @@ class AdvancedCustomFields
     {
         $this->owner = $owner;
         $this->store = $store ?? new MetaStore($owner);
+    }
+
+    /**
+     * A reader for an options page: the fields ACF stores in the options
+     * table under the post_id ("options" and "option" read the same rows;
+     * a custom or sub-page post_id reads its own). The connection is the
+     * one models use when null; definitions and linked objects are read on
+     * it, with its table prefix. All the post_id's rows load in one query,
+     * on the first read: keep the reader to read several fields.
+     *
+     * @throws InvalidArgumentException when the post_id is empty, holds
+     *                                  characters outside A-Z a-z 0-9 _ -, or names a post, term, user or
+     *                                  comment (read those through $post->acf and the like)
+     */
+    public static function forOptions(string $postId = 'options', ?string $connection = null): self
+    {
+        $owner = new Option;
+        $owner->setConnection($connection);
+
+        return new self($owner, new OptionsStore($owner, $postId));
     }
 
     /**
@@ -247,15 +271,7 @@ class AdvancedCustomFields
     {
         $key = $this->raw('_'.$name);
 
-        return self::isFieldKey($key) ? $key : null;
-    }
-
-    /**
-     * @phpstan-assert-if-true string $value
-     */
-    private static function isFieldKey(mixed $value): bool
-    {
-        return is_string($value) && str_starts_with($value, 'field_');
+        return FieldKey::is($key) ? $key : null;
     }
 
     /**
