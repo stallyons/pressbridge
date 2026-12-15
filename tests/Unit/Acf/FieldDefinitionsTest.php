@@ -9,15 +9,21 @@ use Illuminate\Container\Container;
 use PHPUnit\Framework\Attributes\Group;
 use Stallyons\PressBridge\Acf\Acf;
 use Stallyons\PressBridge\Acf\FieldDefinitions;
+use Stallyons\PressBridge\Database;
 use Stallyons\PressBridge\Model\Post;
+use Stallyons\PressBridge\Tests\Support\WordPressSchema;
 use Stallyons\PressBridge\Tests\TestCase;
 
 /**
- * Field definitions from PHP-registered groups and local JSON folders. The
- * database source is switched off here; the acf fixture covers it.
+ * Field definitions from PHP-registered groups and local JSON folders, and
+ * from acf-field posts in SQLite. The acf and acf-pro fixtures cover the
+ * database source against real data.
  */
 class FieldDefinitionsTest extends TestCase
 {
+    /** @var list<string> */
+    private array $dirs = [];
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -33,6 +39,15 @@ class FieldDefinitionsTest extends TestCase
         Acf::forgetFieldGroups();
         Acf::useJsonPaths([]);
         FieldDefinitions::ignoreDatabaseFor(null);
+        Database::reset();
+
+        foreach ($this->dirs as $dir) {
+            foreach ((array) glob($dir.'/*') as $file) {
+                unlink((string) $file);
+            }
+            rmdir($dir);
+        }
+
         $container = Container::getInstance();
         $container->forgetInstance('config');
         unset($container['config']);
@@ -244,5 +259,323 @@ class FieldDefinitionsTest extends TestCase
 
         $this->assertSame(['/a'], Acf::jsonPaths());
         $this->assertTrue(Acf::enabled());
+    }
+
+    /**
+     * Switches the database source on, backed by an empty SQLite site, and
+     * inserts acf-field-group / acf-field posts. Each row: [ID, post_type,
+     * post_parent, post_name, post_excerpt, post_content array].
+     *
+     * @param  list<array{0:int,1:string,2:int,3:string,4:string,5:array<string,mixed>}>  $rows
+     */
+    private function database(array $rows): FieldDefinitions
+    {
+        $capsule = Database::connect(['driver' => 'sqlite', 'database' => ':memory:']);
+        $connection = $capsule->getConnection('wordpress');
+        WordPressSchema::create($connection->getPdo(), 'wp_');
+        FieldDefinitions::ignoreDatabaseFor(null);
+
+        foreach ($rows as $order => [$id, $type, $parent, $name, $excerpt, $content]) {
+            $connection->table('posts')->insert([
+                'ID' => $id,
+                'post_type' => $type,
+                'post_parent' => $parent,
+                'post_name' => $name,
+                'post_excerpt' => $excerpt,
+                'post_title' => ucfirst($excerpt),
+                'post_content' => serialize($content),
+                'menu_order' => $order,
+            ]);
+        }
+
+        return $this->definitions();
+    }
+
+    /**
+     * A temporary folder with JSON files, removed in tearDown().
+     *
+     * @param  array<string, array<string, mixed>>  $files  file name => group
+     */
+    private function jsonFolder(array $files): string
+    {
+        $dir = sys_get_temp_dir().'/pressbridge-acf-'.bin2hex(random_bytes(4));
+        mkdir($dir);
+        $this->dirs[] = $dir;
+
+        foreach ($files as $file => $group) {
+            file_put_contents($dir.'/'.$file, (string) json_encode($group));
+        }
+
+        return $dir;
+    }
+
+    /**
+     * @group TC-131
+     */
+    #[Group('TC-131')]
+    public function test_flexible_children_are_grouped_by_parent_layout(): void
+    {
+        $definitions = $this->database([
+            [1, 'acf-field-group', 0, 'group_flex', 'Flex', []],
+            [2, 'acf-field', 1, 'field_f', 'f', ['type' => 'flexible_content', 'layouts' => [
+                'layout_h' => ['key' => 'layout_h', 'name' => 'hero', 'label' => 'Hero', 'display' => 'block'],
+                'layout_l' => ['key' => 'layout_l', 'name' => 'list', 'label' => 'List'],
+            ]]],
+            [3, 'acf-field', 2, 'field_h1', 'h1', ['type' => 'text', 'parent_layout' => 'layout_h']],
+            [4, 'acf-field', 2, 'field_l1', 'l1', ['type' => 'text', 'parent_layout' => 'layout_l']],
+            [5, 'acf-field', 2, 'field_x', 'x', ['type' => 'text', 'parent_layout' => 'layout_gone']],
+        ]);
+
+        $flexible = $definitions->find('field_f');
+        $this->assertNotNull($flexible);
+        $this->assertSame(['layout_h', 'layout_l'], array_keys($flexible['layouts']));
+        $this->assertSame(
+            ['key' => 'layout_h', 'name' => 'hero', 'label' => 'Hero'],
+            array_intersect_key($flexible['layouts']['layout_h'], ['key' => 1, 'name' => 1, 'label' => 1])
+        );
+        $this->assertSame('field_h1', $flexible['layouts']['layout_h']['sub_fields'][0]['key']);
+        $this->assertSame(['field_h1'], array_column($flexible['layouts']['layout_h']['sub_fields'], 'key'));
+        $this->assertSame(['field_l1'], array_column($flexible['layouts']['layout_l']['sub_fields'], 'key'));
+        $this->assertSame('field_f', $flexible['layouts']['layout_l']['sub_fields'][0]['parent_key']);
+        $this->assertSame('layout_l', $flexible['layouts']['layout_l']['sub_fields'][0]['parent_layout']);
+        $this->assertArrayNotHasKey('sub_fields', $flexible);
+        $this->assertNull($definitions->find('field_x'));
+        $this->assertSame('layout_h', $definitions->find('field_h1')['parent_layout'] ?? null);
+        $this->assertSame('field_f', $definitions->find('field_h1')['parent_key'] ?? null);
+    }
+
+    /**
+     * @group TC-131
+     */
+    #[Group('TC-131')]
+    public function test_json_layout_sub_fields_are_indexed(): void
+    {
+        Acf::useJsonPaths([$this->jsonFolder(['group_flex.json' => ['key' => 'group_flex', 'fields' => [
+            ['key' => 'field_f', 'name' => 'f', 'type' => 'flexible_content', 'layouts' => [
+                'layout_h' => ['key' => 'layout_h', 'name' => 'hero', 'label' => 'Hero', 'sub_fields' => [
+                    ['key' => 'field_h1', 'name' => 'h1', 'type' => 'text'],
+                ]],
+            ]],
+        ]]])]);
+        Acf::registerFieldGroup(['key' => 'group_php', 'fields' => [
+            ['key' => 'field_p', 'name' => 'p', 'type' => 'flexible_content', 'layouts' => [
+                ['key' => 'layout_p', 'name' => 'plain', 'sub_fields' => [['key' => 'field_p1', 'name' => 'p1', 'type' => 'number']]],
+            ]],
+        ]]);
+
+        $definitions = $this->definitions();
+
+        $this->assertSame('field_f', $definitions->find('field_h1')['parent_key'] ?? null);
+        $this->assertSame('layout_h', $definitions->find('field_h1')['parent_layout'] ?? null);
+        $this->assertSame('hero', $definitions->find('field_f')['layouts']['layout_h']['name'] ?? null);
+        $this->assertSame('field_h1', $definitions->find('field_f')['layouts']['layout_h']['sub_fields'][0]['key'] ?? null);
+
+        // A layout list (PHP) is keyed by the layout keys too.
+        $this->assertSame(['layout_p'], array_keys($definitions->find('field_p')['layouts'] ?? []));
+        $this->assertSame('', $definitions->find('field_p')['layouts']['layout_p']['label'] ?? null);
+        $this->assertSame('layout_p', $definitions->find('field_p1')['parent_layout'] ?? null);
+    }
+
+    /**
+     * @group TC-131
+     */
+    #[Group('TC-131')]
+    public function test_repeater_always_has_sub_fields(): void
+    {
+        Acf::registerFieldGroup(['key' => 'group_r', 'fields' => [['key' => 'field_rp', 'name' => 'rp', 'type' => 'repeater']]]);
+
+        $definitions = $this->database([
+            [1, 'acf-field-group', 0, 'group_r', 'R', []],
+            [2, 'acf-field', 1, 'field_r', 'r', ['type' => 'repeater']],
+        ]);
+
+        $this->assertSame([], $definitions->find('field_r')['sub_fields'] ?? null);
+        $this->assertSame([], $definitions->find('field_rp')['sub_fields'] ?? null);
+    }
+
+    /**
+     * @group TC-131
+     */
+    #[Group('TC-131')]
+    public function test_clone_copies_in_json_do_not_shadow_the_source(): void
+    {
+        Acf::useJsonPaths([$this->jsonFolder([
+            'a.json' => ['key' => 'group_a', 'fields' => [
+                ['key' => 'field_card', 'name' => 'card', 'type' => 'clone', 'clone' => ['group_b'], 'display' => 'group', 'prefix_name' => 1, 'sub_fields' => [
+                    ['key' => 'field_c_text', 'name' => 'pbp_card_c_text', 'type' => 'text'],
+                ]],
+            ]],
+            'b.json' => ['key' => 'group_b', 'fields' => [
+                ['key' => 'field_c_text', 'name' => 'c_text', 'type' => 'text'],
+            ]],
+        ])]);
+
+        $definitions = $this->definitions();
+
+        $this->assertSame('c_text', $definitions->find('field_c_text')['name'] ?? null);
+        $this->assertSame(['pbp_card_c_text'], array_column($definitions->find('field_card')['sub_fields'] ?? [], 'name'));
+        $this->assertSame(2, $definitions->count());
+    }
+
+    /**
+     * @group TC-131
+     */
+    #[Group('TC-131')]
+    public function test_composite_clone_key_resolves(): void
+    {
+        Acf::registerFieldGroup(['key' => 'group_src', 'fields' => [
+            ['key' => 'field_c_text', 'name' => 'c_text', 'type' => 'text'],
+        ]]);
+        Acf::registerFieldGroup(['key' => 'group_main', 'fields' => [
+            ['key' => 'field_top', 'name' => 'top', 'type' => 'clone', 'clone' => ['group_src']],
+            ['key' => 'field_rows', 'name' => 'rows', 'type' => 'repeater', 'sub_fields' => [
+                ['key' => 'field_rows_rc', 'name' => 'rc', 'type' => 'clone', 'clone' => ['group_src'], 'display' => 'seamless', 'prefix_name' => '0'],
+            ]],
+        ]]);
+
+        $definitions = $this->definitions();
+
+        $composite = $definitions->find('field_rows_rc_field_c_text');
+        $this->assertNotNull($composite);
+        $this->assertSame('text', $composite['type']);
+        $this->assertSame('c_text', $composite['name']);
+        $this->assertSame('field_rows_rc_field_c_text', $composite['key']);
+        $this->assertSame('field_rows', $composite['parent_key']);
+        $this->assertSame($composite, $definitions->find('field_rows_rc_field_c_text'));
+
+        // A top-level clone has no parent, so neither has its composite.
+        $this->assertArrayNotHasKey('parent_key', $definitions->find('field_top_field_c_text') ?? ['parent_key' => 'missing']);
+
+        $this->assertNull($definitions->find('field_nope_field_c_text'));
+        $this->assertNull($definitions->find('field_rows_rc_field_nope'));
+        $this->assertNull($definitions->find('field_c_text_field_c_text'), 'the left part must be a clone');
+
+        // Clone settings are normalised.
+        $this->assertSame(['group_src'], $definitions->find('field_rows_rc')['clone'] ?? null);
+        $this->assertSame('seamless', $definitions->find('field_rows_rc')['display'] ?? null);
+        $this->assertSame(0, $definitions->find('field_rows_rc')['prefix_name'] ?? null);
+        $this->assertSame('seamless', $definitions->find('field_top')['display'] ?? null);
+        $this->assertSame(0, $definitions->find('field_top')['prefix_name'] ?? null);
+    }
+
+    /**
+     * @group TC-131
+     */
+    #[Group('TC-131')]
+    public function test_clone_fields_expand_groups_and_fields(): void
+    {
+        $definitions = $this->database([
+            [1, 'acf-field-group', 0, 'group_src', 'Src', []],
+            [2, 'acf-field', 1, 'field_c_text', 'c_text', ['type' => 'text']],
+            [3, 'acf-field', 1, 'field_c_num', 'c_num', ['type' => 'number']],
+            [4, 'acf-field-group', 0, 'group_other', 'Other', []],
+            [5, 'acf-field', 4, 'field_extra', 'extra', ['type' => 'email']],
+            [6, 'acf-field', 4, 'field_card', 'card', ['type' => 'clone', 'clone' => ['group_src'], 'display' => 'group', 'prefix_name' => 1]],
+            [7, 'acf-field-group', 0, 'group_empty', 'Empty', []],
+        ]);
+
+        $this->assertSame(
+            ['field_c_text', 'field_c_num', 'field_extra'],
+            array_column($definitions->cloneFields(['clone' => ['group_src', 'field_extra']]), 'key')
+        );
+        $this->assertSame(
+            ['field_c_text', 'field_c_num'],
+            array_column($definitions->cloneFields($definitions->find('field_card') ?? []), 'key')
+        );
+        $this->assertSame([], $definitions->cloneFields(['clone' => ['group_nope', 'field_nope', 7]]));
+        $this->assertSame([], $definitions->cloneFields([]));
+
+        $this->assertSame(['field_extra', 'field_card'], array_column($definitions->groupFields('group_other'), 'key'));
+        $this->assertSame([], $definitions->groupFields('group_empty'));
+        $this->assertSame([], $definitions->groupFields('group_nope'));
+        $this->assertNull($definitions->find('group_src'));
+        $this->assertSame('group', $definitions->find('field_card')['display'] ?? null);
+        $this->assertSame(1, $definitions->find('field_card')['prefix_name'] ?? null);
+    }
+
+    /**
+     * @group TC-131
+     */
+    #[Group('TC-131')]
+    public function test_group_fields_come_from_json_and_php(): void
+    {
+        Acf::useJsonPaths([$this->jsonFolder(['j.json' => ['key' => 'group_j', 'fields' => [
+            ['key' => 'field_j1', 'name' => 'j1', 'type' => 'text'],
+            ['key' => 'field_j2', 'name' => 'j2', 'type' => 'text'],
+        ]]])]);
+        Acf::registerFieldGroup(['key' => 'group_p', 'fields' => [['key' => 'field_p1', 'name' => 'p1', 'type' => 'text']]]);
+
+        $definitions = $this->definitions();
+
+        $this->assertSame(['field_j1', 'field_j2'], array_column($definitions->groupFields('group_j'), 'key'));
+        $this->assertSame(['field_p1'], array_column($definitions->groupFields('group_p'), 'key'));
+        $this->assertSame(['field_j1', 'field_j2', 'field_p1'], array_column(
+            $definitions->cloneFields(['clone' => ['group_j', 'group_p']]),
+            'key'
+        ));
+        $this->assertNull($definitions->find('group_j'));
+    }
+
+    /**
+     * @group TC-131
+     */
+    #[Group('TC-131')]
+    public function test_clone_cycle_and_depth_are_bounded(): void
+    {
+        Acf::registerFieldGroup(['key' => 'group_loop', 'fields' => [
+            ['key' => 'field_a', 'name' => 'a', 'type' => 'text'],
+            ['key' => 'field_self', 'name' => 'self', 'type' => 'clone', 'clone' => ['group_loop']],
+        ]]);
+        Acf::registerFieldGroup(['key' => 'group_ab', 'fields' => [
+            ['key' => 'field_ca', 'name' => 'ca', 'type' => 'clone', 'clone' => ['field_cb']],
+            ['key' => 'field_cb', 'name' => 'cb', 'type' => 'clone', 'clone' => ['field_ca', 'field_a']],
+        ]]);
+
+        $chain = [];
+
+        for ($i = 0; $i < 30; $i++) {
+            $chain[] = ['key' => "field_d{$i}", 'name' => "d{$i}", 'type' => 'clone', 'clone' => ['field_d'.($i + 1)]];
+        }
+
+        $chain[] = ['key' => 'field_d30', 'name' => 'd30', 'type' => 'text'];
+        Acf::registerFieldGroup(['key' => 'group_chain', 'fields' => $chain]);
+
+        $definitions = $this->definitions();
+
+        $this->assertSame(['field_a'], array_column($definitions->cloneFields($definitions->find('field_self') ?? []), 'key'));
+
+        // ca -> cb -> (ca: back to the start, dropped; a: kept).
+        $expanded = $definitions->cloneFields($definitions->find('field_ca') ?? []);
+        $this->assertSame(['field_cb'], array_column($expanded, 'key'));
+        $this->assertSame(['field_a'], array_column($expanded[0]['sub_fields'], 'key'));
+
+        // A chain of 30 clones stops at 16 levels: the 16th list is empty.
+        $level = $definitions->cloneFields($definitions->find('field_d0') ?? []);
+
+        for ($depth = 1; $depth < 16; $depth++) {
+            $this->assertSame(['field_d'.$depth], array_column($level, 'key'), "level {$depth}");
+            $level = $level[0]['sub_fields'];
+        }
+
+        $this->assertSame([], $level);
+    }
+
+    /**
+     * @group TC-131
+     */
+    #[Group('TC-131')]
+    public function test_count_excludes_group_and_composite_keys(): void
+    {
+        $definitions = $this->database([
+            [1, 'acf-field-group', 0, 'group_src', 'Src', []],
+            [2, 'acf-field', 1, 'field_c_text', 'c_text', ['type' => 'text']],
+            [3, 'acf-field-group', 0, 'group_main', 'Main', []],
+            [4, 'acf-field', 3, 'field_rows', 'rows', ['type' => 'repeater']],
+            [5, 'acf-field', 4, 'field_rows_rc', 'rc', ['type' => 'clone', 'clone' => ['group_src']]],
+        ]);
+
+        $this->assertNotNull($definitions->find('field_rows_rc_field_c_text'));
+        $this->assertNull($definitions->find('group_main'));
+        $this->assertSame(3, $definitions->count());
     }
 }
