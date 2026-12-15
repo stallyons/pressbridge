@@ -1,4 +1,4 @@
-# When the package's docs/ change on main, or a release is tagged, it asks
+# When the package's docs/ change on main or develop, or a release is tagged, it asks
 # stallyons/docs to rebuild https://docs.stallyons.com. The docs site also
 # rebuilds nightly, so a missed notification only delays an update.
 #
@@ -9,7 +9,8 @@ name: Notify docs site
 
 on:
   push:
-    branches: [main]
+    # develop is listed while docs.stallyons.com serves packages from develop (see projects.json).
+    branches: [main, develop]
     tags: ['v*']
     paths: ['docs/**']
   workflow_dispatch:
