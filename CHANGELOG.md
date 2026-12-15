@@ -12,6 +12,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - The ACF guide comes before the ACF Pro guide in the documentation site's sidebar.
 - The docs-site notification job skips, instead of failing, until its app secrets are set.
 
+### Documentation
+
+- The README is shorter: it keeps the Corcel comparison, the steps for Corcel users, a short quick start, the tested versions and compatibility, and links to the guides for the feature tour, ACF and the doctor.
+- The documentation home page leads with Laravel 13 support, WordPress 6.8+ logins, WooCommerce HPOS orders and ACF Pro fields.
+- The compatibility reference explains how the tests use real WordPress, WooCommerce and ACF databases.
+
 ## [2.1.0] - 2026-12-16
 
 ACF Pro support: repeater, flexible content, clone and gallery fields return typed values on posts, terms, users, comments, options pages and ACF blocks, tested against ACF Pro 6.8.13. Plus `whereAcf()` row wildcards, faster meta reads and a rewritten README.
