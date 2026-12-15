@@ -52,7 +52,7 @@ final class FieldDefinitions
     public const CLONE_CHAIN = '_pb_clone_chain';
 
     /** How many clones deep cloneFields() expands clones within clones. */
-    private const MAX_CLONE_DEPTH = 16;
+    public const MAX_CLONE_DEPTH = 16;
 
     /** @var array<string, self> keyed by "connection|prefix" */
     private static array $instances = [];

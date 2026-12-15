@@ -127,7 +127,7 @@ class AdvancedCustomFields
             $field = null;
 
             if (ContainerTypes::isNamed($type) && Types::isBuiltIn($type)) {
-                $field = ['name' => $name, 'type' => $type] + ($this->definition($name) ?? []);
+                $field = ContainerTypes::readAs(['type' => $type] + ($this->definition($name) ?? []), $name);
             }
 
             return Types::cast($type, $this->raw($name), $field, $this->owner, $this);
@@ -150,7 +150,7 @@ class AdvancedCustomFields
         if (ContainerTypes::isNamed($fieldType)) {
             // A container's rows are named after the name it was read by
             // (a sub-field read by its full storage name reads its own rows).
-            $field['name'] = $name;
+            $field = ContainerTypes::readAs($field, $name);
         }
 
         return Types::cast($fieldType, $raw, $field, $this->owner, $this);

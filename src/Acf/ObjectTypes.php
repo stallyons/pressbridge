@@ -261,7 +261,9 @@ final class ObjectTypes
      * The group's sub-field values, read from the {group}_{sub} rows. Each
      * is typed by the definition its reference row names; when that does
      * not resolve, by the sub-field definition the group holds. A container
-     * inside a group reads its rows by the full prefix ({outer}_{inner}_{sub}).
+     * inside a group reads its rows by the full prefix ({outer}_{inner}_{sub});
+     * a seamless clone puts its fields in the group (read at {group}_{source}
+     * without a prefix).
      *
      * @param  array<array-key, mixed>|null  $field
      */
@@ -275,16 +277,6 @@ final class ObjectTypes
             return new Group($values);
         }
 
-        foreach ($subFields as $sub) {
-            $subName = is_array($sub) ? ($sub['name'] ?? null) : null;
-
-            if (! is_array($sub) || ! is_string($subName) || $subName === '') {
-                continue;
-            }
-
-            $values[$subName] = ContainerTypes::subValue($name.'_'.$subName, $sub, $owner, $reader, '');
-        }
-
-        return new Group($values);
+        return new Group(ContainerTypes::rowValues($subFields, $name.'_', $owner, $reader, ContainerTypes::chain($field)));
     }
 }

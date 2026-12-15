@@ -174,7 +174,8 @@ class FlexibleContentTest extends TestCase
     }
 
     /**
-     * Only integer indexes hide a row [O-2].
+     * Only integer indexes hide a row: a string, bool, float or null index in
+     * the "disabled" list hides nothing.
      *
      * @group TC-126
      */

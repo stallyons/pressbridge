@@ -8,7 +8,6 @@ use Illuminate\Support\Collection;
 use Stallyons\PressBridge\Acf\Field\File;
 use Stallyons\PressBridge\Acf\Field\Image;
 use Stallyons\PressBridge\Acf\Value\Group;
-use Stallyons\PressBridge\Acf\Value\Layout;
 use Stallyons\PressBridge\Model\Post;
 use Stallyons\PressBridge\Model\Term;
 use Stallyons\PressBridge\Model\User;
@@ -17,8 +16,8 @@ use Stallyons\PressBridge\Model\User;
  * Turns a PressBridge ACF value into the shape get_field() returns, as the
  * acf-pro fixture manifest records it:
  *
- * - a flexible layout (a Group with layout()) → ['acf_fc_layout' => name] + values;
- * - a row or group → its values;
+ * - a row, group or flexible layout → its toArray() (a layout's starts with
+ *   `acf_fc_layout`, as get_field() gives it);
  * - a Collection (rows, layouts, gallery items, models) → array, keys kept;
  * - an image or file → the attachment ID;
  * - a post, term or user → ['class' => 'WP_Post'|'WP_Term'|'WP_User', 'id' => ...];
@@ -48,10 +47,6 @@ final class GetFieldShape
      */
     public static function shallow(mixed $value): mixed
     {
-        if ($value instanceof Layout) {
-            return ['acf_fc_layout' => $value->layout()] + $value->toArray();
-        }
-
         if ($value instanceof Group) {
             return $value->toArray();
         }

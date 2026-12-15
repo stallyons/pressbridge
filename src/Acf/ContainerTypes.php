@@ -6,19 +6,29 @@ namespace Stallyons\PressBridge\Acf;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
+use Stallyons\PressBridge\Acf\Value\Deferred;
+use Stallyons\PressBridge\Acf\Value\Group;
 use Stallyons\PressBridge\Acf\Value\Layout;
 use Stallyons\PressBridge\Acf\Value\Row;
+use Stallyons\PressBridge\Model as PressBridgeModel;
 
 /**
  * The casters of the ACF types that hold other fields' values in rows of
- * their own (repeater, flexible content), and the sub-value resolution
- * they share with groups.
+ * their own (repeater, flexible content) or copy other fields (clone), and
+ * the sub-value resolution they share with groups.
  *
  * A sub-field's value is stored under its full storage name: the container's
  * storage name, the row index and the sub-field name (`team_0_name`; a
  * nested repeater's rows are `team_0_skills_1_label`). Its definition comes
  * from the reference row of that name, else from the sub-field definition
  * the container holds.
+ *
+ * A clone's fields are stored under `{clone}_{source}` when the clone
+ * prefixes names, else under the source name in the container the clone
+ * sits in (`{path}{source}`). A seamless clone inside a row or group puts
+ * its fields straight into it. A clone that reaches itself again, through
+ * other clones or through containers, stops there; the containers a clone
+ * copies are built when they are read.
  *
  * @internal
  */
@@ -37,6 +47,9 @@ final class ContainerTypes
     /** How deep containers may nest before the stored value is returned as is. */
     private const MAX_DEPTH = 32;
 
+    /** How many seamless clones within clones one value splices in. */
+    private const MAX_SPLICES = 256;
+
     private static int $depth = 0;
 
     /**
@@ -53,7 +66,34 @@ final class ContainerTypes
                 $raw,
                 static fn (): Collection => self::flexible($raw, $field, $owner, $reader)
             ),
+            'clone' => static fn (mixed $raw, ?array $field, Model $owner, AdvancedCustomFields $reader): mixed => self::nested(
+                $raw,
+                static fn (): Group => self::cloned($field, $owner, $reader)
+            ),
         ];
+    }
+
+    /**
+     * A container's definition as read by $storageName: `name` set to it
+     * and, unless it has one, the path it sits in: what $storageName holds
+     * before the definition's own name (`team_0_` for `team_0_card` named
+     * `card`), else ''.
+     *
+     * @param  array<array-key, mixed>  $definition
+     * @return array<array-key, mixed>
+     */
+    public static function readAs(array $definition, string $storageName): array
+    {
+        if (! is_string($definition[self::PATH] ?? null)) {
+            $own = $definition['name'] ?? null;
+            $definition[self::PATH] = is_string($own) && $own !== '' && str_ends_with($storageName, '_'.$own)
+                ? substr($storageName, 0, -strlen($own))
+                : '';
+        }
+
+        $definition['name'] = $storageName;
+
+        return $definition;
     }
 
     /**
@@ -67,7 +107,8 @@ final class ContainerTypes
     /**
      * The typed value of a sub-field stored under $storageName. Its
      * definition is the one its reference row names, else $sub. A container
-     * sub-field is cast with `name` = $storageName and the path it sits in.
+     * sub-field is cast with `name` = $storageName, the path it sits in and
+     * the clone chain $sub carries.
      *
      * @param  array<array-key, mixed>  $sub  the sub-field definition the container holds
      */
@@ -84,6 +125,10 @@ final class ContainerTypes
         if (self::isNamed($type)) {
             $definition['name'] = $storageName;
             $definition[self::PATH] = $parentPath;
+
+            if (isset($sub[FieldDefinitions::CLONE_CHAIN])) {
+                $definition[FieldDefinitions::CLONE_CHAIN] = $sub[FieldDefinitions::CLONE_CHAIN];
+            }
         }
 
         return Types::cast($type, $raw, $definition, $owner, $reader);
@@ -91,12 +136,15 @@ final class ContainerTypes
 
     /**
      * One row's values by sub-field name: each sub-field read at
-     * `{$rowPath}{name}`.
+     * `{$rowPath}{name}`, except that a seamless clone puts its fields in
+     * the row by their source names. A container in the row carries the
+     * clone chain of the container holding the row.
      *
      * @param  array<array-key, mixed>  $subFields
+     * @param  list<string>  $chain  the clone chain of the container holding the row
      * @return array<string, mixed>
      */
-    public static function rowValues(array $subFields, string $rowPath, Model $owner, AdvancedCustomFields $reader): array
+    public static function rowValues(array $subFields, string $rowPath, Model $owner, AdvancedCustomFields $reader, array $chain = []): array
     {
         $values = [];
 
@@ -107,10 +155,44 @@ final class ContainerTypes
                 continue;
             }
 
+            if ($chain !== [] && is_string($sub['type'] ?? null) && self::isNamed($sub['type'])) {
+                $sub[FieldDefinitions::CLONE_CHAIN] = $chain;
+            }
+
+            if (self::isSeamless($sub)) {
+                $budget = self::MAX_SPLICES;
+                $spliced = [];
+
+                foreach (self::cloneValues($sub, $rowPath.$name, $rowPath, $owner, $reader, $budget, $spliced) as $source => $value) {
+                    $values[$source] = $value;
+                }
+
+                continue;
+            }
+
             $values[$name] = self::subValue($rowPath.$name, $sub, $owner, $reader, $rowPath);
         }
 
         return $values;
+    }
+
+    /**
+     * The clone chain a container's definition carries (none outside clones).
+     *
+     * @param  array<array-key, mixed>|null  $field
+     * @return list<string>
+     */
+    public static function chain(?array $field): array
+    {
+        $chain = [];
+
+        foreach (is_array($field[FieldDefinitions::CLONE_CHAIN] ?? null) ? $field[FieldDefinitions::CLONE_CHAIN] : [] as $key) {
+            if (is_string($key)) {
+                $chain[] = $key;
+            }
+        }
+
+        return $chain;
     }
 
     /**
@@ -181,7 +263,7 @@ final class ContainerTypes
 
         if (is_array($subFields)) {
             for ($i = 0; $i < $count; $i++) {
-                $rows[$i] = new Row(self::rowValues($subFields, "{$name}_{$i}_", $owner, $reader), $i);
+                $rows[$i] = new Row(self::rowValues($subFields, "{$name}_{$i}_", $owner, $reader, self::chain($field)), $i);
             }
 
             return new Collection($rows);
@@ -226,7 +308,7 @@ final class ContainerTypes
         if (is_array($layouts)) {
             foreach ($names as $i => $layoutName) {
                 $subFields = self::layoutSubFields($layouts, $layoutName);
-                $values = $subFields === null ? [] : self::rowValues($subFields, "{$name}_{$i}_", $owner, $reader);
+                $values = $subFields === null ? [] : self::rowValues($subFields, "{$name}_{$i}_", $owner, $reader, self::chain($field));
                 $rows[$i] = new Layout($layoutName, $values, $i);
             }
 
@@ -240,6 +322,173 @@ final class ContainerTypes
         }
 
         return new Collection($rows);
+    }
+
+    /**
+     * The clone's value: its source fields' values by source name, in both
+     * display modes. A clone met again inside its own value is empty.
+     *
+     * @param  array<array-key, mixed>|null  $field
+     */
+    private static function cloned(?array $field, Model $owner, AdvancedCustomFields $reader): Group
+    {
+        $name = $field['name'] ?? null;
+
+        if ($field === null || ! is_string($name) || $name === '' || self::isCycle($field)) {
+            return new Group([]);
+        }
+
+        $path = $field[self::PATH] ?? null;
+        $budget = self::MAX_SPLICES;
+        $spliced = [];
+
+        return new Group(self::cloneValues($field, $name, is_string($path) ? $path : '', $owner, $reader, $budget, $spliced));
+    }
+
+    /**
+     * The values of a clone's source fields by source name. Each is read at
+     * `{$storageName}_{source}` when the clone prefixes names, else at
+     * `{$path}{source}`. A seamless clone among the sources adds its own
+     * fields (at most $budget of them in all, each clone once per storage
+     * path); a container among them is built when it is read. Later sources
+     * win over earlier ones of the same name.
+     *
+     * @param  array<array-key, mixed>  $clone
+     * @param  array<string, true>  $spliced  the seamless clones already added, as "key|path"
+     * @return array<string, mixed>
+     */
+    private static function cloneValues(array $clone, string $storageName, string $path, Model $owner, AdvancedCustomFields $reader, int &$budget, array &$spliced): array
+    {
+        if (self::isCycle($clone)) {
+            return [];
+        }
+
+        $base = empty($clone['prefix_name']) ? $path : $storageName.'_';
+        $key = $clone['key'] ?? null;
+        $chain = array_merge(self::chain($clone), [is_string($key) ? $key : '']);
+        $values = [];
+
+        foreach (self::cloneSources($clone, $storageName, $path, $owner) as [$name, $source]) {
+            $type = $source['type'] ?? null;
+
+            if (is_string($type) && self::isNamed($type) && ! isset($source[FieldDefinitions::CLONE_CHAIN])) {
+                $source[FieldDefinitions::CLONE_CHAIN] = $chain;
+            }
+
+            if (self::isSeamless($source)) {
+                $id = ($source['key'] ?? '').'|'.$base.$name;
+
+                if ($budget <= 0 || isset($spliced[$id])) {
+                    continue;
+                }
+
+                $budget--;
+                $spliced[$id] = true;
+
+                foreach (self::cloneValues($source, $base.$name, $base, $owner, $reader, $budget, $spliced) as $sourceName => $value) {
+                    $values[$sourceName] = $value;
+                }
+
+                continue;
+            }
+
+            $values[$name] = is_string($type) && self::isNamed($type)
+                ? self::defer(static fn (): mixed => self::subValue($base.$name, $source, $owner, $reader, $base))
+                : self::subValue($base.$name, $source, $owner, $reader, $base);
+        }
+
+        return $values;
+    }
+
+    /**
+     * A clone's source fields as [source name, definition] pairs, in order.
+     * The fields an expanded JSON export holds under the clone (named
+     * `{clone}_{source}` when the clone prefixes names) when it has them,
+     * else the fields the clone list names.
+     *
+     * @param  array<array-key, mixed>  $clone
+     * @return list<array{string, array<array-key, mixed>}>
+     */
+    private static function cloneSources(array $clone, string $storageName, string $path, Model $owner): array
+    {
+        $subFields = $clone['sub_fields'] ?? null;
+
+        if (is_array($subFields)) {
+            $own = $path !== '' && str_starts_with($storageName, $path) ? substr($storageName, strlen($path)) : $storageName;
+            $prefix = empty($clone['prefix_name']) ? null : $own.'_';
+        } elseif ($owner instanceof PressBridgeModel) {
+            $subFields = FieldDefinitions::forModel($owner)->cloneFields($clone);
+            $prefix = null;
+        } else {
+            return [];
+        }
+
+        $sources = [];
+
+        foreach ($subFields as $source) {
+            $name = is_array($source) ? ($source['name'] ?? null) : null;
+
+            if (! is_array($source) || ! is_string($name) || $name === '') {
+                continue;
+            }
+
+            if ($prefix !== null && str_starts_with($name, $prefix) && $name !== $prefix) {
+                $name = substr($name, strlen($prefix));
+            }
+
+            $sources[] = [$name, $source];
+        }
+
+        return $sources;
+    }
+
+    /**
+     * Whether the definition is a seamless clone read by the built-in
+     * caster (its fields go straight into the row holding it).
+     *
+     * @param  array<array-key, mixed>  $definition
+     */
+    private static function isSeamless(array $definition): bool
+    {
+        return ($definition['type'] ?? null) === 'clone'
+            && ($definition['display'] ?? null) !== 'group'
+            && Types::isBuiltIn('clone');
+    }
+
+    /**
+     * Whether the clone was reached through itself, or is past the clone
+     * depth limit.
+     *
+     * @param  array<array-key, mixed>  $clone
+     */
+    private static function isCycle(array $clone): bool
+    {
+        $chain = self::chain($clone);
+        $key = $clone['key'] ?? null;
+
+        return (is_string($key) && in_array($key, $chain, true)) || count($chain) >= FieldDefinitions::MAX_CLONE_DEPTH;
+    }
+
+    /**
+     * A value built on first read, at the container depth it would have
+     * been built at now.
+     *
+     * @param  callable(): mixed  $build
+     */
+    private static function defer(callable $build): Deferred
+    {
+        $depth = self::$depth;
+
+        return new Deferred(static function () use ($build, $depth): mixed {
+            $outer = self::$depth;
+            self::$depth = $depth;
+
+            try {
+                return $build();
+            } finally {
+                self::$depth = $outer;
+            }
+        });
     }
 
     /**
