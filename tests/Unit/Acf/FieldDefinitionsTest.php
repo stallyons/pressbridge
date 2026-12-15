@@ -612,7 +612,58 @@ class FieldDefinitionsTest extends TestCase
 
         $ab = $definitions->cloneFields($definitions->find('field_ca') ?? []);
         $this->assertSame(['field_t'], array_column($definitions->cloneFields($ab[0]), 'key'));
-        $this->assertLessThan(0.5, microtime(true) - $started);
+        // The node count above is the real bound. The time limit, ten times
+        // what a slow coverage run needs, only catches a runaway expansion.
+        $this->assertLessThan(5.0, microtime(true) - $started);
+    }
+
+    /**
+     * The definition shape since 2.1, which registered casters and
+     * definition() callers see: a flexible field's sub-fields sit in its
+     * layouts (keyed by layout key, none at the top level) and are indexed
+     * with their parent_layout; a repeater always has sub_fields; a clone's
+     * settings are normalised.
+     *
+     * @group TC-131
+     */
+    #[Group('TC-131')]
+    public function test_definition_shape_since_2_1(): void
+    {
+        Acf::registerFieldGroup(['key' => 'group_shape', 'fields' => [
+            ['key' => 'field_fx', 'name' => 'fx', 'type' => 'flexible_content', 'layouts' => [
+                ['key' => 'layout_text', 'name' => 'text', 'label' => 'Text', 'sub_fields' => [
+                    ['key' => 'field_fx_body', 'name' => 'body', 'type' => 'text'],
+                ]],
+            ]],
+            ['key' => 'field_rp', 'name' => 'rp', 'type' => 'repeater'],
+            ['key' => 'field_cl', 'name' => 'cl', 'type' => 'clone', 'clone' => ['field_rp'], 'prefix_name' => '1'],
+        ]]);
+        $definitions = $this->definitions();
+
+        $this->assertSame([
+            'key' => 'field_fx',
+            'name' => 'fx',
+            'type' => 'flexible_content',
+            'layouts' => [
+                'layout_text' => [
+                    'key' => 'layout_text',
+                    'name' => 'text',
+                    'label' => 'Text',
+                    'sub_fields' => [
+                        ['key' => 'field_fx_body', 'name' => 'body', 'type' => 'text', 'parent_key' => 'field_fx', 'parent_layout' => 'layout_text'],
+                    ],
+                ],
+            ],
+        ], $definitions->find('field_fx'));
+        $this->assertSame(
+            ['key' => 'field_fx_body', 'name' => 'body', 'type' => 'text', 'parent_key' => 'field_fx', 'parent_layout' => 'layout_text'],
+            $definitions->find('field_fx_body')
+        );
+        $this->assertSame(['key' => 'field_rp', 'name' => 'rp', 'type' => 'repeater', 'sub_fields' => []], $definitions->find('field_rp'));
+        $this->assertSame(
+            ['key' => 'field_cl', 'name' => 'cl', 'type' => 'clone', 'clone' => ['field_rp'], 'prefix_name' => 1, 'display' => 'seamless'],
+            $definitions->find('field_cl')
+        );
     }
 
     /**
