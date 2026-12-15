@@ -38,10 +38,12 @@ class BlockTest extends AcfProTestCase
         $post = $this->post('pbp-block');
         $read = [];
         $raw = [];
-        Blocks::registerRenderer('acf/*', function (Block $block, RenderContext $context) use (&$read, &$raw): string {
+        $rawHeading = [];
+        Blocks::registerRenderer('acf/*', function (Block $block, RenderContext $context) use (&$read, &$raw, &$rawHeading): string {
             $fields = $context->acf($block);
             $read[] = $fields->all();
             $raw[] = $fields->raw('members');
+            $rawHeading[] = $fields->raw('heading');
 
             return '';
         });
@@ -71,5 +73,13 @@ class BlockTest extends AcfProTestCase
         $this->assertNull($read[1]['members'] ?? null);
         $this->assertSame([], $read[1]);
         $this->assertSame($blocks[1]['data']['members'], $raw[1]);
+
+        // The documented difference: get_field() returns block 1's
+        // unreferenced values as they are; PressBridge types only fields
+        // with references, so it reads null and keeps the raw value.
+        $this->assertIsArray($blocks[1]['fields'] ?? null);
+        $this->assertSame('PB Raw', $blocks[1]['fields']['heading'] ?? null);
+        $this->assertNull($read[1]['heading'] ?? null);
+        $this->assertSame('PB Raw', $rawHeading[1]);
     }
 }

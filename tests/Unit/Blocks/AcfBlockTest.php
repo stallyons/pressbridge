@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Stallyons\PressBridge\Tests\Unit\Blocks;
 
+use __PHP_Incomplete_Class;
 use Illuminate\Support\Collection;
 use PDO;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -20,7 +21,6 @@ use Stallyons\PressBridge\Database;
 use Stallyons\PressBridge\Model\Post;
 use Stallyons\PressBridge\Tests\Support\WordPressSchema;
 use Stallyons\PressBridge\Tests\TestCase;
-use stdClass;
 
 /**
  * `$context->acf($block)` reads an ACF block's data attribute like post
@@ -176,8 +176,9 @@ class AcfBlockTest extends TestCase
             'list' => 'a:1:{i:0;s:1:"x";}',
         ]], '', [], []));
 
-        $this->assertNotInstanceOf(stdClass::class, $fields->raw('heading'));
-        $this->assertNotInstanceOf(stdClass::class, $fields->heading);
+        // allowed_classes => false, as for meta: an incomplete class, never a stdClass.
+        $this->assertInstanceOf(__PHP_Incomplete_Class::class, $fields->raw('heading'));
+        $this->assertInstanceOf(__PHP_Incomplete_Class::class, $fields->heading);
         $this->assertSame(['x'], $fields->raw('list'));
     }
 
@@ -195,7 +196,11 @@ class AcfBlockTest extends TestCase
         $members = self::fields(new Block('acf/sp-team', ['data' => $data], '', [], []))->members;
 
         $this->assertInstanceOf(Collection::class, $members);
-        $this->assertLessThanOrEqual(count($data), $members->count());
+        // Capped at the store size (14 entries), the rows past the data null-filled.
+        $this->assertCount(14, $data);
+        $this->assertSame(14, $members->count());
+        $this->assertSame('PB Bob', $members[1]->name);
+        $this->assertNull($members[13]->name);
     }
 
     /**
