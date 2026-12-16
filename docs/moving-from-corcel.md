@@ -9,6 +9,8 @@ PressBridge keeps Corcel's class names, method names, scopes and config keys. Fo
 
 > Corcel is MIT-licensed and was created by Junior Grossi and contributors. PressBridge builds on the ideas and API Corcel established. Thank you.
 
+![Moving from Corcel in 3 steps: preview with a dry run, rewrite the safe references, upgrade to Laravel 13](images/moving-from-corcel-steps.png)
+
 ## 1. Switch with one command
 
 Run these in order:
@@ -250,12 +252,12 @@ If you have no `config/pressbridge.php` yet, PressBridge reads your old `config/
 ## 6. Version map
 | Your Laravel | Corcel you used | PressBridge |
 |---|---|---|
-| 5.1 to 5.8 | 2.1 to 2.8 | `^1.0` (planned, after 2.0.0) |
-| 6, 7, 8 | 3.x, 4.x, 5.x | `^1.0` (planned, after 2.0.0) |
+| 5.1 to 5.8 | 2.1 to 2.8 | `^1.0` (deferred) |
+| 6, 7, 8 | 3.x, 4.x, 5.x | `^1.0` (deferred) |
 | 9, 10, 11, 12 | 6.x, 7.x, 8.x, 9.x | `^2.0` |
 | 13 | not supported | `^2.0` |
 
-On Laravel 9 to 13, `composer require stallyons/pressbridge` picks the 2.x line for you. The 1.x line for Laravel 5.1 to 8 is planned, after 2.0.0; until it is released, Composer finds no PressBridge version for those Laravel versions.
+On Laravel 9 to 13, `composer require stallyons/pressbridge` picks the 2.x line for you. A 1.x line for Laravel 5.1 to 8 is deferred; we'll decide after the first months of 2.x, so tell us in an issue if you need it. Until then, Composer finds no PressBridge version for those Laravel versions.
 
 ## 7. Problems?
 Open an issue with the output of `php artisan pressbridge:doctor` at https://github.com/stallyons/pressbridge/issues.

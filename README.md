@@ -44,6 +44,8 @@ PressBridge supports **Laravel 13**, **WordPress 6.8+ password logins** and **Wo
 
 ## Coming from Corcel?
 
+![Moving a small Laravel app from Corcel to PressBridge: the dry run lists three references, the rewrite changes two, and the post list still loads on Laravel 13](docs/images/pressbridge-demo.gif)
+
 ```bash
 composer require stallyons/pressbridge
 php artisan pressbridge:from-corcel --dry-run   # lists every reference in your app, changes nothing
@@ -53,6 +55,14 @@ php artisan pressbridge:from-corcel             # rewrites the safe ones, after 
 The command also lists what you need to change by hand. Then read the [behaviour changes](docs/moving-from-corcel.md#4-what-is-different-on-purpose) before you deploy: `published()`, JSON output and the `Order` model differ, and "remember me" users log in once more.
 
 To keep your `Corcel\` imports for now, turn on the Corcel aliases instead; see [Moving from Corcel without code changes](docs/moving-from-corcel.md#moving-from-corcel-without-code-changes). [Moving from Corcel](docs/moving-from-corcel.md) covers every step, the `corcel` auth driver, and every deliberate difference.
+
+## How it works
+
+Eloquent models over the WordPress database. PressBridge never loads WordPress's PHP code.
+
+<img src="docs/images/how-pressbridge-works.png" width="720" alt="How PressBridge for Laravel works: your Laravel app uses PressBridge models for posts, users, logins, ACF and WooCommerce, which read the WordPress database tables; orders on HPOS or posts are read by the same code">
+
+See [How PressBridge works](docs/concepts/how-it-works.md) for what reading the database rules out.
 
 ## Install and quick start
 

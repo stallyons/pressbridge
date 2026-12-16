@@ -93,7 +93,7 @@ composer fixtures:build-all                  # rebuild every version, then every
 ## Branches and versions
 - `develop`: ongoing 2.x work (installable as `2.x-dev`). CI runs on every push here.
 - `main`: stable code. Each release is merged from `develop` and tagged (`v2.0.0`, `v2.1.0`, ...).
-- `1.x`: legacy line for Laravel 5.1–8 (created after 2.0.0).
+- `1.x`: legacy line for Laravel 5.1–8. A 1.x line for Laravel 5.1 to 8 is deferred; we'll decide after the first months of 2.x, so tell us in an issue if you need it.
 - Versions follow [Semantic Versioning](https://semver.org/). There's no `version` field in `composer.json`: Packagist reads versions from git tags.
 
 ## Maintainers

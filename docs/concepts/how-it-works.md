@@ -7,6 +7,8 @@ description: PressBridge reads and writes the WordPress database without running
 
 PressBridge talks to the WordPress database and nothing else. It never loads WordPress's PHP code, never runs its hooks or filters, and does not need WordPress on the same server. Each model maps a WordPress table, and the data comes back the way WordPress stored it.
 
+![How PressBridge for Laravel works: your Laravel app uses PressBridge models for posts, users, logins, ACF and WooCommerce, which read the WordPress database tables; orders on HPOS or posts are read by the same code](../images/how-pressbridge-works.png)
+
 ## What reading the database rules out
 
 Some WordPress behaviour exists only while WordPress runs. PressBridge cannot see it:
